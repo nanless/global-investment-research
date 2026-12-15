@@ -42,7 +42,7 @@ from typing import Any
 if __package__:
     from .models_v2 import promotion_gate
     from . import gold_reader_review, policy_claim_review, reader_edition_language
-    from . import fund_observations, non_equity_funds, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
+    from . import publish_research_note, fund_observations, non_equity_funds, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from . import market_observation_tape, post_edition_evidence
     from .pages_release import LAB_ONLY_PAGES as PAGES_LAB_ONLY_PAGES, record_output_ownership, verify_output_ownership
@@ -76,7 +76,7 @@ if __package__:
 else:
     from models_v2 import promotion_gate
     import gold_reader_review, policy_claim_review, reader_edition_language
-    import fund_observations, non_equity_funds, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
+    import publish_research_note, fund_observations, non_equity_funds, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     import market_observation_tape, post_edition_evidence
     from pages_release import LAB_ONLY_PAGES as PAGES_LAB_ONLY_PAGES, record_output_ownership, verify_output_ownership
@@ -1296,7 +1296,7 @@ _HARD_INFRA_RE = re.compile(
     r"_edition_patch\.json|_ledger_patch\.json|_rsi_patch\.json|_audit_patch\.json|"
     r"_rollover_patch\.json|_archive_patch\.json|"
     r"AGENTS\.md|SKILL\.md|GEMINI\.md|audit_ledger\.md|gold-research-publishing|"
-    r"5-plus-1-research-playbook(?:\.md)?|directives-and-snapshot-schema(?:\.md)?|"
+    r"5-plus-1-research-playbook(?:\.md)?|research-and-red-team-playbook(?:\.md)?|pure-web-gates-and-svg-engine(?:\.md)?|directives-and-snapshot-schema(?:\.md)?|"
     r"矢量\s*SVG\s*图表完成逐像素|"
     r"\btextutil\b)",
     flags=re.IGNORECASE,
@@ -15355,7 +15355,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         footer_ts="" if fresh_front else eq_as_of_disp,
         gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
         site_profile=profile,
-        content_html=(midday_snapshot_html if (not is_reader and eq_state["edition_id"] < "2026-12-01_1130") else "") + build_cockpit_page(
+        content_html=publish_research_note.front(REPO_ROOT, eq_state["as_of_cst"]) + (midday_snapshot_html if (not is_reader and eq_state["edition_id"] < "2026-12-01_1130") else "") + build_cockpit_page(
             gold_snap,
             eq_state,
             latest_by_market,

@@ -338,7 +338,7 @@ S3_INTERNAL_ENG_LEAK_RE = re.compile(
     r"realtime_monitor\.py|wechat_notify\.py|"
     r"_edition_patch\.json|_ledger_patch\.json|_rsi_patch\.json|_audit_patch\.json|"
     r"_rollover_patch\.json|_archive_patch\.json|"
-    r"AGENTS\.md|SKILL\.md|GEMINI\.md|audit_ledger\.md|gold-research-publishing)(?![A-Za-z0-9_])",
+    r"AGENTS\.md|SKILL\.md|GEMINI\.md|audit_ledger\.md|gold-research-publishing|research-and-red-team-playbook|pure-web-gates-and-svg-engine)(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
 # Reader-facing internal terms / repo markdown paths banned on all active, flagship, scorecard & post-cutover pages.
