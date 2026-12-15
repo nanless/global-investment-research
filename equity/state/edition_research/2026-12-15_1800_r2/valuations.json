@@ -1,0 +1,61 @@
+{
+  "edition_id": "2026-12-15_1800_r2",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-15T21:47:34+08:00",
+      "finished_at": "2026-12-15T21:49:02+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-14"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-15T21:49:14+08:00",
+      "finished_at": "2026-12-15T21:50:59+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-14"
+      ],
+      "output_sha256": "993b094212d254cab65d694c56e76cf711def2d1ce13864b897c5be5dc691e1d",
+      "summary": "港交所收盘凭证 2026-12-15 received 27/27\n2026-12-15T21:50:59.271060+08:00 231 {'双源相符': 231} {'同日相符': 231} {'已按全年稀释收益复算': 137, '年度后拆股需调整': 3, '按股本调整估算': 1, '未核年报每股收益': 87, '年度盈利非正': 3}"
+    },
+    {
+      "started_at": "2026-12-15T21:52:18+08:00",
+      "finished_at": "2026-12-15T21:54:07+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-14"
+      ],
+      "output_sha256": "33e9e3f160daa9686fde0a6d85ffe3610e033997d513f2cf5f3e4995f9a89631",
+      "summary": "港交所收盘凭证 2026-12-15 received 27/27\nA/H 池外 A 股收盘凭证 2/2\n2026-12-15T21:54:06.730753+08:00 231 {'双源相符': 231} {'同日相符': 231} {'已按全年稀释收益复算': 72, '年度后拆股需调整': 3, '按股本调整估算': 1, '本期除权原表待核': 65, '未核年报每股收益': 87, '年度盈利非正': 3}"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-12-15_1800",
-  "as_of_cst": "2026-12-15T19:10:00+08:00",
+  "edition_id": "2026-12-15_1800_r2",
+  "as_of_cst": "2026-12-15T22:08:00+08:00",
   "horizon_days": 14,
   "policy_briefs": [
     {
@@ -22,7 +22,8 @@
         "non_us_global_satellite"
       ],
       "source_url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966084.html",
-      "time_cst": "10:00"
+      "time_cst": "10:00",
+      "known_at": "2026-12-15T19:04:13+08:00"
     },
     {
       "id": "cn_overnight_20261215",
@@ -41,7 +42,8 @@
         "hk_stock"
       ],
       "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026121508492533413/index.html",
-      "time_cst": "09:20"
+      "time_cst": "09:20",
+      "known_at": "2026-12-15T19:04:11+08:00"
     },
     {
       "id": "cn_settlement_20261215",
@@ -61,7 +63,8 @@
         "gold",
         "non_us_global_satellite"
       ],
-      "source_url": "https://www.safe.gov.cn/safe/2026/1215/28253.html"
+      "source_url": "https://www.safe.gov.cn/safe/2026/1215/28253.html",
+      "known_at": "2026-12-15T19:04:12+08:00"
     },
     {
       "id": "trade_pause_20261215",
@@ -82,7 +85,8 @@
         "non_us_global_satellite"
       ],
       "source_url": "https://www.mfa.gov.cn/fyrbt_673021/202612/t20261215_12080229.shtml",
-      "time_cst": "17:45"
+      "time_cst": "17:45",
+      "known_at": "2026-12-15T19:06:47+08:00"
     },
     {
       "id": "oracle_20261215",
@@ -101,7 +105,8 @@
         "a_share",
         "non_us_global_satellite"
       ],
-      "source_url": "https://investor.oracle.com/investor-news/news-details/2026/Oracle-announces-Strong-Q2-Results-beating-revenue-guidance-by-nearly-1-billion/default.aspx"
+      "source_url": "https://investor.oracle.com/investor-news/news-details/2026/Oracle-announces-Strong-Q2-Results-beating-revenue-guidance-by-nearly-1-billion/default.aspx",
+      "known_at": "2026-12-15T19:01:59+08:00"
     },
     {
       "id": "hk_short_20261215",
@@ -118,7 +123,9 @@
         "hk_stock",
         "a_share"
       ],
-      "source_url": "https://www.hkex.com.hk/eng/stat/smstat/ssturnover/ncms/ASHTMAIN.HTM"
+      "source_url": "https://www.hkex.com.hk/eng/stat/smstat/ssturnover/ncms/ASHTMAIN.HTM",
+      "known_at": "2026-12-15T19:10:00+08:00",
+      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
     },
     {
       "id": "gold_settle_20261215",
@@ -137,7 +144,8 @@
         "rates_bonds_core"
       ],
       "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-15&end_date=2026-12-15",
-      "time_cst": "15:30"
+      "time_cst": "15:30",
+      "known_at": "2026-12-15T18:59:07+08:00"
     },
     {
       "id": "ndx_halt_20261215",
@@ -154,7 +162,9 @@
         "a_share",
         "us_stock"
       ],
-      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-15/513100_20261215_PTY3.pdf"
+      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-15/513100_20261215_PTY3.pdf",
+      "known_at": "2026-12-15T19:10:00+08:00",
+      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
     },
     {
       "id": "hk_capital_20261215",
@@ -172,7 +182,9 @@
         "rates_bonds_core",
         "non_us_global_satellite"
       ],
-      "source_url": "https://www.bis.org/media-releases/20261215-basel-committee-finds-hong-kong-sar-compliant-basel-iii-credit-and-operational-risk-weighted"
+      "source_url": "https://www.bis.org/media-releases/20261215-basel-committee-finds-hong-kong-sar-compliant-basel-iii-credit-and-operational-risk-weighted",
+      "known_at": "2026-12-15T19:10:00+08:00",
+      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
     },
     {
       "id": "cn_energy_20261215",
@@ -192,7 +204,8 @@
         "non_us_global_satellite"
       ],
       "source_url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966079.html",
-      "time_cst": "10:00"
+      "time_cst": "10:00",
+      "known_at": "2026-12-15T19:04:10+08:00"
     },
     {
       "id": "nyautn_20261215",
@@ -208,7 +221,9 @@
       "affected_markets": [
         "gold"
       ],
-      "source_url": "https://www.sge.com.cn/jjsnotice/10007714"
+      "source_url": "https://www.sge.com.cn/jjsnotice/10007714",
+      "known_at": "2026-12-15T19:10:00+08:00",
+      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
     },
     {
       "id": "shfe_limits_20261215",
@@ -225,7 +240,8 @@
         "gold",
         "a_share"
       ],
-      "source_url": "https://www.shfe.com.cn/publicnotice/notice/202612/t20261215_834475.html"
+      "source_url": "https://www.shfe.com.cn/publicnotice/notice/202612/t20261215_834475.html",
+      "known_at": "2026-12-15T19:04:10+08:00"
     },
     {
       "id": "cn_nav_20261215",
@@ -241,7 +257,9 @@
       "affected_markets": [
         "a_share"
       ],
-      "source_url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=510300"
+      "source_url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=510300",
+      "known_at": "2026-12-15T19:10:00+08:00",
+      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
     },
     {
       "id": "hk_prior_20261215",
@@ -257,71 +275,74 @@
       "affected_markets": [
         "hk_stock"
       ],
-      "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261214e.htm#short_selling"
+      "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261214e.htm#short_selling",
+      "known_at": "2026-12-15T19:10:00+08:00",
+      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
     },
     {
       "id": "nyfed_20261215",
-      "date_cst": "2026-12-14",
+      "date_cst": "2026-12-15",
       "region": "US",
       "category": "central_bank",
       "impact_tier": "P1",
       "home_featured": false,
       "authority": "纽约联邦储备银行",
-      "headline": "加息后的有效联邦基金利率保持在4.14%",
-      "summary": "纽约联储公布的12月11日有效联邦基金利率为4.14%，与前一交易日持平。",
-      "market_impact": "计算当日两年期美债与政策利率差，须配对12月11日的两年期收益率，避免跨日错配。",
+      "headline": "美国有效联邦基金利率为4.14%",
+      "summary": "12月14日有效联邦基金利率为4.14%，同日两年美债收益率4.72%，两者相差58个基点。",
+      "market_impact": "短端利差仍高于黄金观察线。担保隔夜融资利率另列。",
       "affected_markets": [
         "gold",
         "us_stock",
         "rates_bonds_core"
       ],
-      "source_url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json"
+      "source_url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
+      "known_at": "2026-12-15T22:04:00+08:00",
+      "time_cst": "22:00"
     },
     {
       "id": "overnight_20261215",
-      "date_cst": "2026-12-14",
+      "date_cst": "2026-12-15",
       "region": "US",
       "category": "liquidity_treasury",
       "impact_tier": "P1",
       "home_featured": false,
       "authority": "纽约联邦储备银行",
-      "headline": "有担保隔夜融资利率降至4.13%",
-      "summary": "12月11日有担保隔夜融资利率为4.13%，前一交易日为4.15%，下降2个基点。",
+      "headline": "美国担保隔夜融资利率小幅上升",
+      "summary": "12月14日有担保隔夜融资利率为4.14%，前一交易日为4.13%，上涨1个基点。",
       "market_impact": "核查美国短端融资压力时，同时留意付息准备金利率和临时融资工具用量。",
       "affected_markets": [
         "us_stock",
         "rates_bonds_core",
         "gold"
       ],
-      "source_url": "https://markets.newyorkfed.org/api/rates/secured/sofr/last/5.json"
-    }
-  ],
-  "events": [
+      "source_url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
+      "known_at": "2026-12-15T21:49:31+08:00",
+      "time_cst": "21:00"
+    },
     {
-      "event_id": "us_nov_ppi_20261215",
+      "id": "us_ppi_20261215",
       "date_cst": "2026-12-15",
-      "end_date_cst": "2026-12-15",
-      "date_precision": "exact",
       "time_cst": "21:30",
+      "known_at": "2026-12-15T21:46:26+08:00",
       "region": "US",
       "category": "macro_data",
-      "impact_tier": "P1",
-      "title": "美国 11 月生产者价格指数（PPI）",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "美国劳工统计局",
+      "headline": "美国能源价格回落，服务价格继续上涨",
+      "summary": "11月美国最终需求生产者价格经季调环比下降0.1%，同比上涨5.7%。能源环比下降6.8%，服务上涨0.5%。剔除食品、能源和贸易服务后上涨0.4%。",
+      "market_impact": "能源拖低总指数，服务成本仍在上升。若通胀预期比名义收益率降得更快，实际利率仍可能升高。",
       "affected_markets": [
+        "a_share",
+        "hk_stock",
         "us_stock",
         "rates_bonds_core",
         "gold"
       ],
-      "expected_consensus": "美国劳工统计局预定美东时间上午8:30发布。先分开看能源和服务价格，再看前值是否修订。",
-      "market_transmission": "直接影响市场对 12/23 核心 PCE 的预估模型，牵动长端美债与利率敏感资产。",
-      "watch_triggers": {
-        "upside_bull": "核心服务与医疗分项温和，缓和二次通胀担忧。",
-        "downside_bear": "上游与服务分项超预期上行，强化高息持续时间预期。"
-      },
-      "pre_event_stance": "结合 12/10 CPI 共同评估 11 月核心 PCE，不据单月分项提前押注利率转向。",
-      "source_url": "https://www.bls.gov/schedule/2026/12_sched_list.htm",
-      "monitor_window_min": 60
-    },
+      "source_url": "https://www.bls.gov/news.release/ppi.nr0.htm"
+    }
+  ],
+  "events": [
     {
       "event_id": "hk_07682_20261216",
       "date_cst": "2026-12-16",

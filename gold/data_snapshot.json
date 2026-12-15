@@ -1,7 +1,7 @@
 {
-  "edition_id": "2026-12-15_1800",
-  "as_of_bjt": "2026-12-15 19:05 CST",
-  "as_of_short": "2026-12-15 19:05",
+  "edition_id": "2026-12-15_1800_r2",
+  "as_of_bjt": "2026-12-15 22:05 CST",
+  "as_of_short": "2026-12-15 22:05",
   "master_version": "V7.2 零门槛·真深度普通人终审定版",
   "daily_alert_level": "L1",
   "daily_alert_label": "🟡 L1 右侧 1/4 红灯，追涨与金矿 0% · 左侧实物底仓上限 3.27%",
@@ -26,17 +26,17 @@
       "id": "rate_spread",
       "name": "第 2 关：两年期利差降下来",
       "passed": false,
-      "reading": "12/11两年美债4.74%减同日有效联邦基金利率4.14%得+60基点",
+      "reading": "12/14两年美债4.72%减同日有效联邦基金利率4.14%得+58基点",
       "threshold": "需降到 55 基点以内",
-      "detail": "高于55基点门槛5基点。12/14两年美债4.72%，暂待同日有效利率。"
+      "detail": "高于55基点门槛3基点。两端均用12月14日观察值。"
     },
     {
       "id": "vix",
       "name": "第 3 关：美股恐慌回落",
       "passed": true,
-      "reading": "12/14官收24.61，12/15 18:59报24.02",
+      "reading": "12/14官收24.61，12/15 22:03报23.67",
       "threshold": "低于 30，或低于 35 且较十日峰值回落至少 10%",
-      "detail": "两者均低于30。较12/10十日收盘峰26.23回落8.43%，按绝对水平过关。"
+      "detail": "两者均低于30。较12/10十日收盘峰26.23回落9.76%，按绝对水平过关。"
     },
     {
       "id": "ny_close",
@@ -85,7 +85,12 @@
     "new_buy_pct": 0.0,
     "new_buy_allowed": false,
     "gold_new_buy_allowed": false,
-    "note": "右侧只过恐慌一关，追涨、杠杆和金矿股及金矿基金严锁0%。左侧五项满足，距高点回撤33.89%，低于200日均线13.83%，境内溢价0.49元，央行连续25个月增持，年化实现波动32.09%高于隐含波动30.58%。空仓或轻仓仅限左侧实物底仓上限3.27%内分3批限价承接低费实物黄金ETF。"
+    "note": "右侧只过恐慌一关，追涨、杠杆和金矿股及金矿基金严锁0%。左侧五项满足，距高点回撤33.89%，低于200日均线13.83%，境内溢价0.49元，央行连续25个月增持，年化实现波动32.09%高于隐含波动30.58%。空仓或轻仓仅限左侧实物底仓上限3.27%内分3批限价承接低费实物黄金ETF。",
+    "input_receipts": {
+      "dfii10_sha256": "55c4fd40917daef32d9a26a43f44ef598df3df3e9b71fba4b64f1b1cd3e8ad2b",
+      "dfii10_received_at": "2026-12-15T19:01:21+08:00",
+      "commodity_sha256": "ab531386e84b49475f12861e06216bc34167f1b99a9430a04c379aa3e6ef387a"
+    }
   },
   "index_matrix": [
     {
@@ -319,7 +324,7 @@
   "usd_jpy_live": 161.86,
   "usd_jpy_reference_date": "2026-12-14",
   "usd_jpy_reference_source": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A?startPeriod=2026-12-01&endPeriod=2026-12-15&format=csvdata",
-  "us2y_pct": 4.74,
+  "us2y_pct": 4.72,
   "us2y_treasury_official_pct": 4.72,
   "us10y_pct": 4.86,
   "us10y_prev_close_pct": 4.88,
@@ -327,11 +332,11 @@
   "us_nominal_treasury_observation_date": "2026-12-14",
   "us_nominal_treasury_source": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv",
   "effr_pct": 4.14,
-  "effr_observation_date": "2026-12-11",
+  "effr_observation_date": "2026-12-14",
   "effr_source": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
-  "effr_verified_at": "2026-12-15 18:59",
-  "spread_2y_ff_bp": 60,
-  "spread_2y_ff_range": "+60 基点（12/11两年期4.74%减同日有效利率4.14%）",
+  "effr_verified_at": "2026-12-15 22:04",
+  "spread_2y_ff_bp": 58,
+  "spread_2y_ff_range": "+58 基点（12/14两年期4.72%减同日有效利率4.14%）",
   "dfii10_live_pct": 2.78,
   "dfii10_treasury_date": "2026-12-14",
   "dfii10_treasury_source": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv",
@@ -380,11 +385,11 @@
   "ttf_gas_eur": null,
   "vix_close": 24.61,
   "vix_change_pct": 5.85,
-  "vix_live": 24.02,
-  "vix_live_as_of": "2026-12-15 18:59",
+  "vix_live": 23.67,
+  "vix_live_as_of": "2026-12-15 22:03",
   "vix_live_source": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json",
-  "vix_live_received_at": "2026-12-15T18:59:07+08:00",
-  "vix_live_source_observed_at": "2026-12-15T18:59:01+08:00",
+  "vix_live_received_at": "2026-12-15T22:04:01+08:00",
+  "vix_live_source_observed_at": "2026-12-15T22:03:46+08:00",
   "vix_ux1_settle": null,
   "vix_ux2_settle": null,
   "vix_9d_close": 25.27,
@@ -552,9 +557,9 @@
   "hy_oas_bp": 380,
   "ccc_oas_bp": 1380,
   "coreweave_cds_bp": null,
-  "sofr_pct": 4.13,
-  "sofr_observation_date": "2026-12-11",
-  "sofr_iorb_bp": -2,
+  "sofr_pct": 4.14,
+  "sofr_observation_date": "2026-12-14",
+  "sofr_iorb_bp": -1,
   "on_rrp_usd_m": 329,
   "srf_usd_b": 0.002,
   "tga_usd_b": 805.54,
@@ -717,20 +722,6 @@
       "next_review": "2026-12-16_0730"
     },
     {
-      "id": "gold_1214_effr_sofr_pending",
-      "market": "gold",
-      "category": "delayed_official",
-      "severity": "info",
-      "item": "美国12月14日两项隔夜利率待公布",
-      "detail": "有担保隔夜利率与有效联邦基金利率分别在北京时间今晚约21时和22时公布。",
-      "impact": "暂用12月11日同日利差60基点。",
-      "next_review": "2026-12-16_0730",
-      "release_schedule": {
-        "not_before_cst": "2026-12-15 21:00",
-        "source_url": "https://www.newyorkfed.org/markets/reference-rates/sofr"
-      }
-    },
-    {
       "id": "gold_1214_fred_dfii10_pending",
       "market": "gold",
       "category": "delayed_official",
@@ -876,8 +867,8 @@
   "mechanical_calendar": [
     {
       "title": "① 12/15 晚 · 美国物价与短期利差",
-      "line1": "• 21:30 美国11月生产者价格指数",
-      "line2": "• 22:00 核对12月14日有效利率",
+      "line1": "• 11月生产者价格环比降0.1%",
+      "line2": "• 两年美债高于有效利率58基点",
       "bg": "#fef2f2",
       "brd": "#f87171",
       "hdr": "#b91c1c",
@@ -1021,12 +1012,23 @@
   },
   "observation_notes": {
     "domestic_parity": "12月15日15:30现货3,705.41美元乘在岸汇率6.6982除31.1034768，平价797.97元，纯金798.46元溢价0.49元。上海金791.46和798.40元为两次集中定价，第二次历19轮，不能把起始分钟视作成交分钟。",
-    "rates_official_vs_market": "财政部12/14十年实际利率2.78%，美联储数据库12/11为2.79%，12/11两年利差60基点。",
-    "vix_window": "12/14收24.61，较12/11的23.25涨5.85%。12/15 18:59报24.02。",
+    "rates_official_vs_market": "财政部12/14十年实际利率2.78%，美联储数据库12/11为2.79%，12/14两年利差58基点。",
+    "vix_window": "12/14收24.61，较12/11的23.25涨5.85%。12/15 22:03报23.67。",
     "cross_ratios": "12月14日现货金3,665.67美元，与同日现货银41.933、现货铂1,282.70、布油结算84.78、美油结算77.52和标普收盘6,984.58比较，各品种收市时间不同。"
   },
   "lbma_pm_fix_date": "2026-12-14",
   "lbma_am_fix_date": "2026-12-04",
   "lbma_silver_noon_fix_date": "2026-12-04",
-  "igln_nav_usd": 71.38
+  "igln_nav_usd": 71.38,
+  "evening_update": {
+    "spot_gold_usd": 3688.75,
+    "spot_gold_at": "2026-12-15T21:49:00+08:00",
+    "source_url": "https://hq.sinajs.cn/list=hf_XAU",
+    "source_received_at": "2026-12-15T21:49:30+08:00",
+    "reference": "18:58为原稿跨资产对比时刻。21:49仅作盘中补充，不替代纽约收盘或上海同分钟折算。",
+    "spot_high_usd": 3712.7,
+    "comex_gc_high_usd": 3734.5,
+    "cross_asset_comparison_at": "2026-12-15 18:58–18:59",
+    "comex_source_url": "https://hq.sinajs.cn/list=hf_GC"
+  }
 }

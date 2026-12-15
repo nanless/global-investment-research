@@ -1,8 +1,8 @@
 {
   "schema_version": "2.0",
-  "edition_id": "2026-12-15_1800",
+  "edition_id": "2026-12-15_1800_r2",
   "as_of_date": "2026-12-15",
-  "as_of_label": "2026年12月15日（周二）19:10 晚刊",
+  "as_of_label": "2026年12月15日（周二）22:08 晚刊",
   "headline": "沪市隔夜逆回购收0.965%，十年期中债降至1.5010%。19只跨境基金临停后，纳指科技参考溢价仍达38.34%。",
   "subtitle": "12月15日晚刊｜先算用钱日期，再查净值、价差与退出条件。",
   "gold_mutex_note": "黄金右侧仅过一关，红灯暂停新买，追涨、杠杆和金矿股及金矿基金均为0%。左侧实物黄金底仓（Track A）上限3.27%，仅限低费实物黄金ETF，分三批限价，分别为0.98%、1.31%、0.98%。",
@@ -2125,12 +2125,12 @@
       "on_exchange_code": "513520 / 513000 / 513880 / 159866",
       "on_exchange_fee": "穿透0.38%–0.50%｜主动1.40%",
       "on_exchange_premium_pct": null,
-      "otc_codes": "华安联接 020712｜摩根日本 007280",
-      "direct_app_limit": "当日申购状态及限额待核，查管理人最新公告和直销页面。",
+      "otc_codes": "华安联接 A 020712、C 020713｜摩根日本 007280",
+      "direct_app_limit": "华安日经联接 A 类 020712、C 类 020713 自 12 月 11 日起单日每基金账户累计申购及定投上限 1,000 元，直销同样适用。代销受理及后续调整另核。摩根日本 007280 的额度待核。",
       "alipay_limit": "支付宝及其他代销的当日额度待核，分别查看对应份额。",
       "risk_note": "场内临停和场外申赎分列，以各自有效公告为准。",
       "verification_note": "盘中估算只用于观察价格偏离，正式净值须对齐估值日。",
-      "source_url": "https://www.huaan.com.cn/upload2010/2026/01/14/004715164_c460866e-2127-322d-a590-e9e96da24abd.pdf",
+      "source_url": "https://www.huaan.com.cn/upload2010/2026/12/10/001928066_0_86ab7662-e9bf-310d-b427-2bd1fabded55.pdf",
       "on_exchange_premium_note": "513520 12/15 15:00 收盘1.959元，同刻参考净值1.8950元，折溢价+3.38%。 513000同刻折溢价待核。 513880同刻折溢价待核。 159866同刻折溢价待核。",
       "source_urls": [
         "https://qt.gtimg.cn/q=sh513520"
@@ -2138,7 +2138,7 @@
     },
     {
       "track": "德国与法国市场",
-      "fund_company": "嘉实 / 华安 / 建信",
+      "fund_company": "嘉实 159561 / 华安 513030、513080",
       "on_exchange_code": "159561(德) / 513030(德) / 513080(法)",
       "on_exchange_fee": "0.60% / 1.00% / 0.65%（直投无双层费）",
       "on_exchange_premium_pct": null,
@@ -2152,7 +2152,8 @@
       "source_urls": [
         "https://qt.gtimg.cn/q=sz159561",
         "https://qt.gtimg.cn/q=sh513030",
-        "https://qt.gtimg.cn/q=sh513080"
+        "https://qt.gtimg.cn/q=sh513080",
+        "https://www.huaan.com.cn/funds/513080/index.shtml"
       ]
     },
     {

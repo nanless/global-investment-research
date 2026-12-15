@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-12-15_1800",
+  "edition_id": "2026-12-15_1800_r2",
   "as_of_date": "2026-12-15",
   "updated_at": "2026-12-15",
-  "as_of_label": "2026年12月15日（周二）19:10 晚刊",
+  "as_of_label": "2026年12月15日（周二）22:08 晚刊",
   "total_etfs": 181,
   "counts_by_market": {
     "a-share": 51,
@@ -4646,7 +4646,7 @@
       "yield_or_pe": "标普 Fwd PE 17.26x｜SEC ~1.05%",
       "top_holdings": "AAPL 7.7%、NVDA 7.6%、MSFT 5.9%、AMZN、GOOGL",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 81.77，同日官方净值 81.7759，均以 USD 计，收盘价差 -0.01%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "小额（<$60,000）离岸美股账户定投标普 500 的绝对成本冠军，比 VOO 再省 1 个基点。",
       "risk_boundary": "美股当前红灯防守期（1.0/6，28% 防弹衣+62% 短美债），标普前十大科技集中度达 37.3%。",
@@ -4671,6 +4671,12 @@
           "source_url": "https://stockanalysis.com/etf/spym/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘81.77美元，成交34,551,329份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spym.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "SPYM 的发行人披露同日单位净值 81.7759 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -4697,7 +4703,7 @@
       "thesis_deep": "全球首只突破万亿美元的指数里程碑，流动性与跟踪误差近乎完美。",
       "risk_boundary": "美债收益率继续上升可能引起价格下跌，持有期内须预留波动空间。",
       "action_role": "长线核心宽基",
-      "otc_feeder": "超 $60,000 换爱尔兰 CSPX / VUAA",
+      "otc_feeder": "同指数的爱尔兰份额可比较 CSPX 与 VUAA。税务申报应按持有人身份与全部相关资产核对。",
       "gold_locked": false,
       "updated_at": "2026-12-15",
       "evidence": [
@@ -5004,7 +5010,7 @@
       "yield_or_pe": "12月14日收盘414.88美元。",
       "top_holdings": "NVDA(17%–19%)、TSM(10%)、AVGO(6.5%–7%)、TXN、AMD",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 414.88，同日官方净值 414.719，均以 USD 计，收盘价差 +0.04%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "一键打包英伟达+台积电+博通三大算力霸主，规避单一公司国会听证或订单黑天鹅。",
       "risk_boundary": "利率上行或盈利预期下修可能压低估值。科技仓位限制不因日期变化自动解除。",
@@ -5024,6 +5030,12 @@
           "source_url": "https://stockanalysis.com/etf/smh/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘414.88美元，成交11,564,908份。"
+        },
+        {
+          "source_url": "https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/downloads/fundhistoprices/?vecs=true",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "SMH 的发行人披露同日单位净值 414.719 USD，与同币种收盘价分别核对。"
         }
       ]
     },
@@ -5044,7 +5056,7 @@
       "yield_or_pe": "PE ~24.6x / Fwd 16.1x",
       "top_holdings": "AAPL(18%)、NVDA(13%)、MSFT(12.8%)、AVGO、AMD",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 153.19，同日官方净值 153.18，均以 USD 计，收盘价差 +0.01%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "纯度极高的美股软硬件科技龙头通道，但苹果 18% 高权重需结合伪防御估值审视。",
       "risk_boundary": "利率上行或盈利预期下修可能压低估值。科技仓位限制不因日期变化自动解除。",
@@ -5069,6 +5081,12 @@
           "source_url": "https://stockanalysis.com/etf/xlk/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘153.19美元，成交11,146,350份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlk.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLK 的发行人披露同日单位净值 153.18 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -5090,7 +5108,7 @@
       "yield_or_pe": "PE 15.8x / Fwd 14.8x｜股息 1.47%",
       "top_holdings": "BRK.B(13.6%)、JPM(10.7%)、V(9.0%)、MA(6.6%)、BAC",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 53.66，同日官方净值 53.6763，均以 USD 计，收盘价差 -0.03%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "4.94% 10Y vs 3.95% SOFR 正斜率曲线支撑大行息差，是红灯期 28% 防弹衣核心板块。",
       "risk_boundary": "信用利差走阔、私募信贷赎回压力上升时，关注融资成本和违约损失。",
@@ -5116,6 +5134,12 @@
           "source_url": "https://stockanalysis.com/etf/xlf/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘53.66美元，成交47,983,846份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlf.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLF 的发行人披露同日单位净值 53.6763 USD，与同币种收盘价分别核对。"
         }
       ]
     },
@@ -5136,7 +5160,7 @@
       "yield_or_pe": "PE 13.2x / Fwd 10.5x｜股息 2.45%",
       "top_holdings": "XOM(23.8%)、CVX(18.8%)、COP(7.3%)（前十 78.4%）",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 58.28，同日官方净值 58.289，均以 USD 计，收盘价差 -0.02%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "滞胀与高油价冲击下的头号对冲盾，10.5x 远期估值提供全美 11 行业最厚安全垫。",
       "risk_boundary": "油价回落可能压低能源企业盈利及分红。",
@@ -5161,6 +5185,12 @@
           "source_url": "https://stockanalysis.com/etf/xle/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘58.28美元，成交36,272,509份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xle.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLE 的发行人披露同日单位净值 58.289 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -5182,7 +5212,7 @@
       "yield_or_pe": "Fwd PE 19.4x｜股息 ~1.4%",
       "top_holdings": "LLY(16.8%)、JNJ(9.9%)、ABBV(7.9%)、MRK、UNH",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 178.4，同日官方净值 178.395，均以 USD 计，收盘价差 +0.00%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "美股真正的非周期防御板块，远期估值显著低于伪防御必选消费 XLP（21.4x）。",
       "risk_boundary": "关注美国医保药价谈判与 UNH 监管扰动，用行业 ETF 分散单股政策雷。",
@@ -5207,6 +5237,12 @@
           "source_url": "https://stockanalysis.com/etf/xlv/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘178.40美元，成交12,488,911份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlv.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLV 的发行人披露同日单位净值 178.395 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -5228,7 +5264,7 @@
       "yield_or_pe": "PE 25.5x / Fwd 21.4x｜股息仅 2.4%",
       "top_holdings": "WMT(11.7%)、COST(9.6%)、PG(7.9%)、KO(7.5%)、PM",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 89.05，同日官方净值 89.0523，均以 USD 计，收盘价差 -0.00%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "消费必需品基金同时暴露于估值和成分股集中风险。用同日口径核对股票股息率与短期国库券收益率，并分别计入价格波动、税费与再投资风险。",
       "risk_boundary": "关注头部持仓集中、估值和零售企业业绩。成分股估值回落或盈利预期下降时，消费必需品基金也可能下跌。",
@@ -5253,6 +5289,12 @@
           "source_url": "https://stockanalysis.com/etf/xlp/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘89.05美元，成交12,989,188份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlp.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLP 的发行人披露同日单位净值 89.0523 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -5274,7 +5316,7 @@
       "yield_or_pe": "PE 25.5x / Fwd 22.1x｜股息 ~1.18%",
       "top_holdings": "GE 航空、RTX、CAT、GEV、UNP",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 162.15，同日官方净值 162.114，均以 USD 计，收盘价差 +0.02%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "横跨全球军备周期、民航发动机与 AI 数据中心燃机电力设备三大强景气主线。",
       "risk_boundary": "22x 远期估值已计入较高景气预期，宜等回踩而非高位追买。",
@@ -5299,6 +5341,12 @@
           "source_url": "https://stockanalysis.com/etf/xli/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘162.15美元，成交8,065,495份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xli.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLI 的发行人披露同日单位净值 162.114 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -5320,7 +5368,7 @@
       "yield_or_pe": "PE 仅 ~15.9x｜股息 ~1.26%",
       "top_holdings": "META(20.4%)、GOOGL+GOOG(19.3%)、APP、DIS",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 108.85，同日官方净值 108.867，均以 USD 计，收盘价差 -0.02%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国普通股息的协定预扣率取决于税收居民、受益所有人及适用文件。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "实质为低估值谷歌+Meta AI 广告双龙头加电信压舱，性价比高于纯硬件科技。",
       "risk_boundary": "谷歌与 Meta 均处万亿级 AI 资本开支烧钱期，红灯期同样锁仓等待回踩。",
@@ -5345,6 +5393,12 @@
           "source_url": "https://stockanalysis.com/etf/xlc/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘108.85美元，成交5,957,545份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlc.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLC 的发行人披露同日单位净值 108.867 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -5952,7 +6006,7 @@
       "yield_or_pe": "AI 算力用电+传统电力防御双逻辑",
       "top_holdings": "NEE、SO、DUK、CEG、AEP",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 42.15，同日官方净值 42.1479，均以 USD 计，收盘价差 +0.00%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "2026 费率降至 0.08%；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "兼具电力防御属性与美国 AI 数据中心核电/绿电长期负荷增长主题，较伪防御 XLP 具备基本面增量。",
       "risk_boundary": "类债利率敏感度高，10Y 美债逼近 5% 时估值承压，宜在防弹衣中均衡配置。",
@@ -5977,6 +6031,12 @@
           "source_url": "https://stockanalysis.com/etf/xlu/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘42.15美元，成交31,815,117份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlu.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLU 的发行人披露同日单位净值 42.1479 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -5998,7 +6058,7 @@
       "yield_or_pe": "AMZN+TSLA 双巨头权重超四成",
       "top_holdings": "AMZN、TSLA、HD、MCD、LOW",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 115.43，同日官方净值 115.43，均以 USD 计，收盘价差 +0.00%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "2026 费率降至 0.08%；实质为电商+电车+家装消费弹性载体；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "美国居民消费韧性与亚马逊云/零售、特斯拉自动驾驶主题的高弹性集中载体。",
       "risk_boundary": "双巨头集中度极高且对高利率与关税敏感，红灯期严禁盲追。",
@@ -6023,6 +6083,12 @@
           "source_url": "https://stockanalysis.com/etf/xly/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘115.43美元，成交5,959,224份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xly.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLY 的发行人披露同日单位净值 115.43 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -6044,7 +6110,7 @@
       "yield_or_pe": "工业气体+化工+铜金矿企混合",
       "top_holdings": "LIN、SHW、APD、FCX、ECL",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 49.1，同日官方净值 49.0868，均以 USD 计，收盘价差 +0.03%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "2026 费率降至 0.08%；注意含少量金矿权重须联动关注金属周期；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "涵盖全球工业气体寡头、涂料与铜矿资源，是对冲全球制造业再通胀的顺周期工具。",
       "risk_boundary": "强美元与制造业放缓期表现滞后，目前暂列观察等待大宗需求拐点。",
@@ -6069,6 +6135,12 @@
           "source_url": "https://stockanalysis.com/etf/xlb/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘49.10美元，成交11,040,951份。"
+        },
+        {
+          "source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlb.xlsx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "XLB 的发行人披露同日单位净值 49.0868 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -6142,7 +6214,7 @@
       "yield_or_pe": "单股权重设上限（8%）更分散",
       "top_holdings": "NVDA、AVGO、AMD、QCOM、TXN（设备+模拟+算力均衡）",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 129.36，同日官方净值 129.3，均以 USD 计，收盘价差 +0.05%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "单股权重封顶约 8% 降低单票集中风险（不含台积电主权重）；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "较 SMH 更均衡配置模拟芯片、射频、设备与算力龙头，适合不愿在英伟达单票押注近两成权重的投资者。",
       "risk_boundary": "美股红灯期科技新增仓位锁死 0%，严守跨市场 AI 总仓 <=20% 纪律。",
@@ -6167,6 +6239,12 @@
           "source_url": "https://stockanalysis.com/etf/soxx/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘129.36美元，成交38,463,738份。"
+        },
+        {
+          "source_url": "https://www.ishares.com/us/products/239705/ishares-semiconductor-etf-soxx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "SOXX 的发行人披露同日单位净值 129.3 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -6338,7 +6416,7 @@
       "yield_or_pe": "累积型自动滚存（IE00B53SZB19）",
       "top_holdings": "纳斯达克 100 全成分",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 1517.2，同日官方净值 1491.92，均以 USD 计，收盘价差 +1.69%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美国遗产税适用性按个人身份与份额注册地和结构判断；比美版 QQQM（0.15%）贵 15 个基点，适合超 $60,000 大额长持；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免",
       "thesis_deep": "爱尔兰注册的累积份额，提供纳斯达克 100 指数敞口。",
       "risk_boundary": "利率上行或盈利预期下修可能压低估值。科技仓位限制不因日期变化自动解除。",
@@ -6363,6 +6441,12 @@
           "source_url": "https://markets.ft.com/data/etfs/tearsheet/historical?s=CNDX:LSE:USD",
           "as_of": "2026-12-14",
           "note": "12月14日伦敦美元柜台CNDX收盘1517.2000美元，较上一交易日-0.28%。"
+        },
+        {
+          "source_url": "https://www.ishares.com/uk/individual/en/products/253741/ishares-nasdaq-100-ucits-etf",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "CNDX 的发行人披露同日单位净值 1491.92 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -6417,7 +6501,8 @@
           "as_of": "2026-12-14",
           "note": "12月14日收盘对同日单位净值71.3800美元的价差为-0.42%，估值时点可能不同。"
         }
-      ]
+      ],
+      "fund_structure": "physical_gold_etc"
     },
     {
       "code": "CSPX",
@@ -6436,7 +6521,7 @@
       "yield_or_pe": "12月14日收盘764.42美元。",
       "top_holdings": "AAPL、NVDA、MSFT、AMZN、GOOGL（标普 500 全成分）",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 764.42，同日官方净值 754.85，均以 USD 计，收盘价差 +1.27%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美爱协定美股股息内部预扣 15%（自动滚存无派息再投摩擦）；持有爱尔兰注册份额，须按个人身份和标的法律结构判断美国遗产税适用性；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "通过爱尔兰注册的累积份额跟踪标普 500。比较成交深度、报价与税务，使用相同市场、份额和币种。",
       "risk_boundary": "单股价格逾 600 美元不适合小额定投（小额定投用同费率低单价 VUAA）；遵守美股红灯仓位纪律。",
@@ -6456,6 +6541,12 @@
           "source_url": "https://markets.ft.com/data/etfs/tearsheet/historical?s=CSPX:LSE:USD",
           "as_of": "2026-12-14",
           "note": "12月14日伦敦美元柜台CSPX收盘764.4200美元，较上一交易日-0.67%。"
+        },
+        {
+          "source_url": "https://www.ishares.com/uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf-cspx",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "CSPX 的发行人披露同日单位净值 754.85 USD，与同币种收盘价分别核对。"
         }
       ]
     },
@@ -6476,7 +6567,7 @@
       "yield_or_pe": "覆盖 23 个发达国家（不含新兴市场）｜ISIN: IE00B4L5Y983",
       "top_holdings": "AAPL、NVDA、MSFT、AMZN、GOOGL（美股约七成+欧日英加）",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 135.66，同日官方净值 134.36，均以 USD 计，收盘价差 +0.97%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "自动累积型（Acc）；不含中国/印度等新兴市场，适合已重仓 A/港股的投资者避免重复暴露；持有爱尔兰注册份额，须按个人身份和标的法律结构判断美国遗产税适用性；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "对已持有大量 A 股与港股的中国投资者而言，SWDA 纯发达市场结构比含新兴市场的 VWRA 更干净互补。",
       "risk_boundary": "TER 0.20% 略高于降费后的 VWRA（0.14%），且美股占比约七成仍受美股周期主导。",
@@ -6507,6 +6598,12 @@
           "source_url": "https://markets.ft.com/data/etfs/tearsheet/historical?s=IWDA:LSE:USD",
           "as_of": "2026-12-14",
           "note": "12月14日伦敦美元柜台IWDA收盘135.6600美元，较上一交易日-0.68%。"
+        },
+        {
+          "source_url": "https://www.ishares.com/uk/individual/en/products/251882/ishares-core-msci-world-ucits-etf-swda",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "SWDA 的发行人披露同日单位净值 134.36 USD，与同币种收盘价分别核对。"
         }
       ],
       "updated_at": "2026-12-15"
@@ -6828,7 +6925,7 @@
       "yield_or_pe": "含韩国三星/SK 海力士 + 台积电 + 中印巴",
       "top_holdings": "台积电、三星电子、SK 海力士、腾讯控股、阿里巴巴",
       "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_note": "2026-12-14 收盘 69.02，同日官方净值 69.04，均以 USD 计，收盘价差 -0.03%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "MSCI 体系纳入韩国市场，科技半导体权重高于 VWO；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "同时打包台积电与韩国 HBM 存储双巨头（三星+SK 海力士）的新兴市场头号旗舰，适合全球科技分散。",
       "risk_boundary": "受强美元与全球半导体存储周期波动影响较大；大额户注意美国 6 万美元遗产税红线。",
@@ -6854,6 +6951,12 @@
           "source_url": "https://stockanalysis.com/etf/iemg/history/",
           "as_of": "2026-12-14",
           "note": "美东12月14日常规收盘69.02美元，成交17,347,967份。"
+        },
+        {
+          "source_url": "https://www.ishares.com/us/products/244050/ishares-core-msci-emerging-markets-etf-iemg-us-class",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "IEMG 的发行人披露同日单位净值 69.04 USD，与同币种收盘价分别核对。"
         }
       ]
     },
@@ -7144,7 +7247,7 @@
       "thesis_deep": "摆脱中美单一市场依赖的欧洲工业与软件龙头通道（法国奢侈品另看 513080，0.65%）。",
       "risk_boundary": "欧洲制造业增长乏力叠加 1.00% 偏高费率，仅作 5% 以内非美分散卫星。",
       "action_role": "非美分散卫星",
-      "otc_feeder": "场外联接：000614(A) / 015016(C，非005763！) 全渠道限购 1,000 元/日",
+      "otc_feeder": "华安德国联接 A 类 000614、C 类 015016 的当日申购、定投额度按份额和渠道另核。",
       "gold_locked": false,
       "updated_at": "2026-12-15",
       "evidence": [
@@ -7409,7 +7512,7 @@
       "thesis_deep": "国内交投最活跃的日经 225 通道，半导体设备与出口龙头弹性大于东证指数（513800）。",
       "risk_boundary": "近期易出现逾 2% 阶段溢价，严禁追高溢价；12 月日央行议息期波动放大。",
       "action_role": "高危回避",
-      "otc_feeder": "无场外联接基金！全市场唯一纯日经联接为华安020712（限10元/日）；主动日股看摩根007280（直销1万vs支付宝2,000）",
+      "otc_feeder": "同类产品与本基金分开核对。华安日经联接 A 类 020712、C 类 020713 自 12 月 11 日起单日每基金账户累计申购及定投上限 1,000 元，直销同样适用。代销受理及后续调整另核。摩根日本 007280 为主动基金，直销与代销额度均待核。",
       "gold_locked": false,
       "updated_at": "2026-12-15",
       "evidence": [
@@ -7460,6 +7563,12 @@
           "source_url": "https://qt.gtimg.cn/q=sh513520",
           "as_of": "2026-12-15",
           "note": "12月15日行情所列收盘1.959元及参考净值1.8950元，非当日正式净值。"
+        },
+        {
+          "source_url": "https://www.huaan.com.cn/upload2010/2026/12/10/001928066_0_86ab7662-e9bf-310d-b427-2bd1fabded55.pdf",
+          "field": "otc_feeder",
+          "as_of": "2026-12-10",
+          "note": "第 1–2 页列明 020712、020713 的申购与定投累计限额和直销约定。"
         }
       ],
       "underlying_fee_pct": 0.14,
@@ -9198,12 +9307,12 @@
       "liquidity": "12月14日伦敦美元柜台IUIT收盘43.0800美元，较上一交易日-0.25%。",
       "yield_or_pe": "自动累积滚存（Acc）｜ISIN: IE00B3WJKG14",
       "top_holdings": "AAPL、NVDA、MSFT、AVGO、ORCL（高度集中头部算力与软件巨头）",
-      "premium_status": "normal",
-      "premium_note": "12月14日收盘尚未核到同日同币种单位净值。查清柜台币种和买卖价差后再比较成本。",
+      "premium_status": "high_risk",
+      "premium_note": "2026-12-14 收盘 43.08，同日官方净值 42.14，均以 USD 计，收盘价差 +2.23%。挂牌和净值计价时刻可能不同。",
       "tax_and_rules": "美爱协定美股股息内部预扣 15%（自动累积无派息摩擦）；持有爱尔兰注册份额，须按个人身份和标的法律结构判断美国遗产税适用性；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "累积份额集中跟踪标普 500 成份股中的信息技术行业。行业敞口与等权标普 500 差异较大。",
       "risk_boundary": "利率上行或盈利预期下修可能压低估值。科技仓位限制不因日期变化自动解除。",
-      "action_role": "等绿灯主攻",
+      "action_role": "高危回避",
       "otc_feeder": "红灯防御期优先等权 XDEW（0.15%）；小额美版对照 XLK（0.08%）",
       "gold_locked": false,
       "updated_at": "2026-12-15",
@@ -9231,6 +9340,12 @@
           "source_url": "https://markets.ft.com/data/etfs/tearsheet/historical?s=IUIT:LSE:USD",
           "as_of": "2026-12-14",
           "note": "12月14日伦敦美元柜台IUIT收盘43.0800美元，较上一交易日-0.25%。"
+        },
+        {
+          "source_url": "https://www.ishares.com/uk/individual/en/products/280510/ishares-s-p-500-information-technology-sector-ucits-etf",
+          "field": "premium_note",
+          "as_of": "2026-12-14",
+          "note": "IUIT 的发行人披露同日单位净值 42.14 USD，与同币种收盘价分别核对。"
         }
       ]
     },
@@ -9720,7 +9835,7 @@
       "thesis_deep": "通过嘉实德国 DAX ETF 跟踪德国大盘股票。人民币交易仍有欧元敞口，份额规模和上市场内成交额分别核对。",
       "risk_boundary": "历史上在额度紧缺期曾出现过短期资金爆炒溢价与临停，严禁追高；受欧洲能源高价与欧债波动影响。",
       "action_role": "非美分散卫星",
-      "otc_feeder": "无场外联接；无股票户需场外定投德股可看华安 000614(A) / 015016(C，限1,000元/日)",
+      "otc_feeder": "同类替代产品为华安德国联接，和嘉实 ETF 分开核对。华安联接 A 类 000614、C 类 015016 的当日申购、定投额度按份额和渠道另核。",
       "gold_locked": false,
       "updated_at": "2026-12-15",
       "evidence": [
@@ -9866,7 +9981,10 @@
       ],
       "underlying_fee_pct": 0.8,
       "lookthrough_ter_pct": 1.05,
-      "fund_structure": "sz_sgx_cross_listed_feeder"
+      "fund_structure": "sz_sgx_cross_listed_feeder",
+      "risk_flags": [
+        "fee_basis_disputed"
+      ]
     }
   ]
 }

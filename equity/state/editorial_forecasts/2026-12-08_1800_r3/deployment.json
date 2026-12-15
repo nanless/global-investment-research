@@ -1,0 +1,48 @@
+{
+  "commit": "a1422af907879733652b3afe64166d44e42f602e",
+  "public_at": "2026-12-08T16:52:32Z",
+  "proof": "https://api.github.com/repos/nanless/global-investment-research/deployments/8385086334/statuses/24272217844",
+  "edition_id": "2026-12-08_1800_r3",
+  "manuscripts_sha256": "69456a6b46ccebfff2ff64ec6166d0a7895b8115f1612e7772ac6c3693d319a5",
+  "rules_evidenced_before_window": 0,
+  "rules_already_started": 0,
+  "checked_at": "2026-12-15T13:51:48.907496+00:00",
+  "scorecard_rows": {
+    "cd62206f0c07dc34449953bbaa124058eaba46d6a706922bedc385812a263aa6": {
+      "commit": "a1422af907879733652b3afe64166d44e42f602e",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 14,
+      "source_sha256": "24ce3574bced7dead08990437069e0a58cdedd56ae6905bda3d28b07d14eaa47"
+    },
+    "9491e9dc7116b55c83e922d0f7744d5c84e5f655bc46bd8e529d2e222500701c": {
+      "commit": "a1422af907879733652b3afe64166d44e42f602e",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 15,
+      "source_sha256": "24ce3574bced7dead08990437069e0a58cdedd56ae6905bda3d28b07d14eaa47"
+    },
+    "cf2b3a7464575dadee4d161cd5b9f397892f6eab6e82ea837f528622aa4d0bc0": {
+      "commit": "a1422af907879733652b3afe64166d44e42f602e",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 16,
+      "source_sha256": "24ce3574bced7dead08990437069e0a58cdedd56ae6905bda3d28b07d14eaa47"
+    },
+    "5d191c86ee08cf1564685b55ae982e724bd4d2a1f17d0998e58d1cc9010e5c1a": {
+      "commit": "a1422af907879733652b3afe64166d44e42f602e",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 17,
+      "source_sha256": "24ce3574bced7dead08990437069e0a58cdedd56ae6905bda3d28b07d14eaa47"
+    },
+    "ea0ea55111cd94528240eb88c69f49751d11e19aaac632ddff1337939edcc765": {
+      "commit": "a1422af907879733652b3afe64166d44e42f602e",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 18,
+      "source_sha256": "24ce3574bced7dead08990437069e0a58cdedd56ae6905bda3d28b07d14eaa47"
+    },
+    "0dfc426cc5666a66b8cf49558e64d277ae124cb47dc6c4e903860d7fe6da87eb": {
+      "commit": "a1422af907879733652b3afe64166d44e42f602e",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 19,
+      "source_sha256": "24ce3574bced7dead08990437069e0a58cdedd56ae6905bda3d28b07d14eaa47"
+    }
+  }
+}

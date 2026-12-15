@@ -1,0 +1,120 @@
+{
+  "edition_id": "2026-12-15_1800_r2",
+  "as_of_cst": "2026-12-15T22:08:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-12-15_1800_晚报_黄金深度研报_r2.md",
+      "sha256": "075870f14a6f801ce60c5f3ac81e02d8eb3ab331c3bbe76144860899918e28ab",
+      "judgment": "上海纯金收盘只比国际折算价高每克 0.49 元，国内买家没有明显追价。预计未来两个交易日该差价仍不超过每克 5 元。美国实际利率仍偏高，右侧只过一关，继续暂停追涨，金矿股和金矿基金为零。",
+      "mechanism": "国际现货金和在岸美元汇率决定基础克价。境内交易需求若能由正常供应满足，现货价会随折算价波动。若国内供应变紧或需求集中，差价扩大，低溢价这一分批条件将先失效。",
+      "support": "上金所纯金周二收 798.46 元，涨 0.95 元，同一分钟的国际折算价比昨天高 1.92 元，国内溢价缩小。沪金主力总持仓下降 1,094 手，未见持仓同步扩张。[上金所日终行情](https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-15&end_date=2026-12-15) · [上期所交易日报](https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261215.dat)",
+      "contrary": "上海金下午集中定价从 796.60 元逐轮上调至 798.40 元，前几轮买入申报多于卖出申报。若这种买方需求延续至次日收市，可能削弱供需平衡的判断，使国内溢价扩大。[上金所定价轮次](https://www.sge.com.cn/sjzx/shanghaiAuAuto?start_date=2026-12-15&end_date=2026-12-15)",
+      "calculation": "12 月 15 日 15:30 每盎司现货金 3,705.41 美元按同分钟在岸汇率 6.6982 折合每克 797.97 元，上海纯金的每克溢价为 `798.46 - 797.97 = 0.49` 元，约占折算价 0.06%。[上金所现货价格](https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-15&end_date=2026-12-15)",
+      "invalidation": "北京时间 2026-12-17 18:00 前，若 12 月 16 日或 17 日任一次 15:30 上金所纯金收盘相对同分钟国际折算价溢价超过 5 元/克，则撤回低溢价判断并暂停左侧分批。若缺同分钟数据，保留待核。右侧仍须四关同时满足后才重算预算。[上金所每日行情](https://www.sge.com.cn/sjzx/quotation_daily_new)",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-12-15_1800_a_share_r2.md",
+      "sha256": "c89b17c65b1fb7817f2d6b27f31325aa06c7ba4c21715b000346d91da483c212",
+      "judgment": "截至北京时间 2026 年 12 月 15 日 22:08，芯片回升尚未带动多数行业转强，股票与转债基金合计上限仍为四成。",
+      "mechanism": "短期资金价格回落有利于持有股票，但零售和投资恢复偏慢，企业盈利增长仍需订单和回款确认。成交持续萎缩使少数大公司的反弹很难带动整体行情。",
+      "support": "12 月 15 日沪深 300 收于 3,991.33 点，仍低于四千点，沪深成交较前日减少 1,380 亿元。申万 31 个一级行业中有 22 个下跌。[中证指数沪深300日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261214&endDate=20261215)",
+      "contrary": "11 月高技术制造业增加值同比增长 18.3%，今天科创 50 收盘上涨 0.80%，中证 500 次月期指折价也在缩小。若订单扩散至更多行业并伴随成交放大，将削弱防守判断。[国家统计局11月经济数据](https://www.stats.gov.cn/zwfwck/sjfb/202612/t20261215_1966084.html)",
+      "calculation": "沪深 300 盈利收益率约 7.60%，同期十年期国债收益率约 1.50%，两者之差按显示精度为 `7.60% - 1.50% = 6.10%`。[中债收益率曲线](https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_zh)",
+      "invalidation": "北京时间 2026-12-17 18:00 前，若上证守住 3,500 点、沪深 300 收盘高于 4,050 点、沪深成交连续两天超过 18,000 亿元且中证 500 次月结算年化贴水低于 8%，撤销防守判断并重新评估上限。沪深 300 跌破 3,720 点则暂停分批。[中证500日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000905&startDate=20261214&endDate=20261215)",
+      "rules": [
+        {
+          "id": "20261215.r2.a_share.price",
+          "version": 1,
+          "session_date": "2026-12-17",
+          "expires_at": "2026-12-17T15:00:00+08:00",
+          "window_start": "2026-12-17T09:30:00+08:00",
+          "label": "沪深300单项收盘观察",
+          "target": "沪深300常规收盘",
+          "source_quote": "单独记录一项价格条件。12月17日按交易地日期，若沪深300常规收盘严格高于4,050.00点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。仅这一项不能解除防守。",
+          "rule": {
+            "type": "all",
+            "criteria": [
+              {
+                "series": "idx_sh000300",
+                "op": ">",
+                "threshold": 4050,
+                "unit": "点"
+              }
+            ]
+          },
+          "scenario_weight": null
+        }
+      ]
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-12-15_1800_hk_stock_r2.md",
+      "sha256": "a9472d2c8076c321e3c8202c7bd12e68ebfae5d519a8e6b24784c48611271165",
+      "judgment": "港股今天有资金在低位承接，但多数行业仍在下跌。离岸账户股票上限维持三成半，内地港股通账户维持两成半。",
+      "mechanism": "内地资金通过宽基基金买入一篮子股票，可以减缓部分权重股的跌势。若港元融资成本继续上升，企业利息开支增加，投资者未必愿意给出更高估值。",
+      "support": "12 月 15 日恒生综合指数下跌 0.93%，收于 3,184.22 点。覆盖面较广的指数同步回落，说明弱势超出少数科技股。[恒生综合指数日终表](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsci&language=zh-hk)",
+      "contrary": "沪深两路港股通净买入合计约 102.77 亿港元，扣除盈富基金后仍为正。如果买盘持续并带动更多行业回升，将削弱短期防守判断。[港交所两路买卖成交及十大活跃股](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261215e.js)",
+      "calculation": "按港交所公布的沪深渠道买卖额分别相减，折合亿港元后保留两位小数，再合计得到南向净买入 `73.13 + 29.64 = 102.77` 亿港元。[港股通当日成交](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261215e.js)",
+      "invalidation": "在北京时间 2026-12-17 19:00 前，若恒指收盘高于 22,800 点、主板成交超过 2,200 亿港元、港元卖空占比低于 18% 且剔除盈富后南向仍净买，则撤销防守判断重评。若银行体系总结余低于 400 亿港元，则暂停分批。[金管局每日数据](https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity)",
+      "rules": [
+        {
+          "id": "20261215.r2.hk_stock.price",
+          "version": 1,
+          "session_date": "2026-12-17",
+          "expires_at": "2026-12-17T16:10:00+08:00",
+          "window_start": "2026-12-17T09:30:00+08:00",
+          "label": "恒生指数单项收盘观察",
+          "target": "恒生指数常规收盘",
+          "source_quote": "单独记录一项价格条件。12月17日按交易地日期，若恒生指数常规收盘严格高于22,800.00点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。仅这一项不能解除防守。",
+          "rule": {
+            "type": "all",
+            "criteria": [
+              {
+                "series": "idx_hkHSI",
+                "op": ">",
+                "threshold": 22800,
+                "unit": "点"
+              }
+            ]
+          },
+          "scenario_weight": null
+        }
+      ]
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-12-15_1800_us_stock_r2.md",
+      "sha256": "e3a96090ec1997e2b9b2a84ac7712c4c16561c73c94dd708a0fc89909597c71e",
+      "judgment": "标普跌破首档，芯片、小盘与等权同步下跌。股票上限维持28%，科技不追涨，场内跨境基金溢价过高就先等。",
+      "mechanism": "实际利率高，未来收入折算到今天就更不值钱。建机房先付钱、客户分期付款，现金流不足的公司更容易受到融资成本上升的影响。",
+      "support": "周一标普收6,984.58点，低于200日均线5.29%，费城半导体跌3.07%。十年期美债仍达4.86%，高于解除防守所需水平。[标普指数公司](https://www.spglobal.com/spdji/en/indices/equity/sp-500/) · [美国财政部](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv)",
+      "contrary": "甲骨文云基础设施收入增长146%，经营现金流同比增长210%。若客户付款加快、资本开支增速放缓，将削弱高利率持续挤压科技公司现金流的判断。[甲骨文季度公告](https://www.sec.gov/Archives/edgar/data/1341439/000119312526495937/orcl-ex99_1.htm)",
+      "calculation": "以点为单位，用标普500周一收盘减去上周五收盘，`6984.58 - 7066.17 = -81.59`。[指数收盘记录](https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv)",
+      "invalidation": "北京时间2026-12-18 06:00前，若标普连续两日收于7,374.58点以上、十年美债低于4.70%且恐慌指数收于20点以下，重评防守判断。若十年美债高于5.25%或恐慌连续两日收于30点以上，立即暂停加仓。[芝加哥期权交易所](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv)",
+      "rules": [
+        {
+          "id": "20261215.r2.us_stock.price",
+          "version": 1,
+          "session_date": "2026-12-17",
+          "expires_at": "2026-12-18T05:00:00+08:00",
+          "window_start": "2026-12-17T22:30:00+08:00",
+          "label": "标普500单项收盘观察",
+          "target": "标普500常规收盘",
+          "source_quote": "单独记录一项价格条件。12月17日按交易地日期，若标普500常规收盘严格高于7,374.58点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。仅这一项不能解除防守。",
+          "rule": {
+            "type": "all",
+            "criteria": [
+              {
+                "series": "idx_SPX",
+                "op": ">",
+                "threshold": 7374.58,
+                "unit": "点"
+              }
+            ]
+          },
+          "scenario_weight": null
+        }
+      ]
+    }
+  },
+  "sealed_at": "2026-12-15T14:17:49.462363+00:00"
+}

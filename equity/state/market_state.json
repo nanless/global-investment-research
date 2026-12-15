@@ -1,7 +1,7 @@
 {
   "schema_version": "2.1",
-  "as_of_cst": "2026-12-15T19:10:00+08:00",
-  "edition_id": "2026-12-15_1800",
+  "as_of_cst": "2026-12-15T22:08:00+08:00",
+  "edition_id": "2026-12-15_1800_r2",
   "period_slug": "2026_12",
   "schedule_cst": [
     "07:30",
@@ -18,8 +18,8 @@
   "rsi_enabled": true,
   "ssot_links": {
     "gold_snapshot_path": "../gold/data_snapshot.json",
-    "gold_snapshot_as_of": "2026-12-15 19:05",
-    "gold_edition_id": "2026-12-15_1800"
+    "gold_snapshot_as_of": "2026-12-15 22:05",
+    "gold_edition_id": "2026-12-15_1800_r2"
   },
   "markets": {
     "a_share": {
@@ -45,7 +45,7 @@
       "erp_ttm_pct": 6.1,
       "erp_fwd_pct": 6.31,
       "stock_pool_count": 76,
-      "latest_daily": "daily/2026-12-15_1800_a_share.md",
+      "latest_daily": "daily/2026-12-15_1800_a_share_r2.md",
       "flagship_last_updated": "2026-12-15",
       "index_matrix": [
         {
@@ -248,7 +248,7 @@
           "observation_date": "2026-12-15",
           "as_of": "2026-12-15 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://www.cnfin.com/yw-lb/detail/20261215/4509278_1.html",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000832&startDate=20261214&endDate=20261215",
           "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000832&startDate=20261211&endDate=20261214",
           "rank": 12,
           "tier_label": "辅助观察"
@@ -297,7 +297,7 @@
       "delisted_blocked_tickers": [
         "00011.HK"
       ],
-      "latest_daily": "daily/2026-12-15_1800_hk_stock.md",
+      "latest_daily": "daily/2026-12-15_1800_hk_stock_r2.md",
       "flagship_last_updated": "2026-12-15",
       "index_matrix": [
         {
@@ -382,7 +382,7 @@
       "hsahp_previous_value": 137.11,
       "hsahp_quote_status": "官收",
       "hsahp_as_of": "2026-12-15 16:09 官收",
-      "evening_flow_note": "12月15日恒指下跌0.92%，主板成交缩至1,657.93亿港元，恒生综合十二行业仅能源与电讯上涨。沪深港股通净买入102.77亿港元，扣除盈富后仍净买78.60亿，含其他基金。港元卖空占主板成交比重从21.37%降至20.44%。一个月港元拆息升到3.74482%，金管局12月14日收市结余540.65亿港元，15日同额为预测数。关注三巽16日除牌与新股挂牌风险。"
+      "evening_flow_note": "12月15日恒指下跌0.92%，主板成交缩至1,657.93亿港元，恒生综合十二行业仅能源与电讯上涨。沪深港股通净买入102.77亿港元，扣除盈富后仍净买78.60亿，含其他基金。港元卖空占主板成交比重从21.37%降至20.44%。一个月港元拆息升到3.74482%，金管局12月15日收市结余实报540.65亿港元，与14日持平。关注三巽16日除牌与新股挂牌风险。"
     },
     "us_stock": {
       "lamp": "red",
@@ -405,7 +405,7 @@
       "erp_ttm_pct": -0.47,
       "erp_fwd_pct": 0.76,
       "stock_pool_count": 80,
-      "latest_daily": "daily/2026-12-15_1800_us_stock.md",
+      "latest_daily": "daily/2026-12-15_1800_us_stock_r2.md",
       "flagship_last_updated": "2026-12-15",
       "index_matrix": [
         {
@@ -492,7 +492,7 @@
           "observation_date": "2026-12-14",
           "previous_observation_date": "2026-12-11",
           "as_of": "2026-12-14 16:00 EST 常规收盘",
-          "quote_status": "官收",
+          "quote_status": "收盘参考",
           "comparison_basis": "previous_close",
           "source_url": "https://stockanalysis.com/etf/iwm/history/",
           "previous_source_url": "https://stockanalysis.com/etf/iwm/history/",
@@ -510,7 +510,7 @@
           "observation_date": "2026-12-14",
           "previous_observation_date": "2026-12-11",
           "as_of": "2026-12-14 16:00 EST 常规收盘",
-          "quote_status": "官收",
+          "quote_status": "收盘参考",
           "comparison_basis": "previous_close",
           "source_url": "https://stockanalysis.com/etf/rsp/history/",
           "previous_source_url": "https://stockanalysis.com/etf/rsp/history/",
@@ -557,12 +557,12 @@
       "pe_fwd_observation_date": "2026-12-01",
       "erp_ttm_pct_observation_date": "2026-12-14",
       "erp_fwd_pct_observation_date": "2026-12-14",
-      "premarket_evening_note": "12月15日19:10，美股尚未开盘。标普500周一收6984.58点，较200日均线低5.29%，费城半导体下跌3.07%，恐慌指数收24.61点。19:00标普期货比前结算涨约0.40%。甲骨文二财季云收入同比增长80%，自由现金流负244亿美元。今晚21:30关注美国生产端物价。境内19只跨境基金今日临停，明早深市已公告11只。股票上限28%，科技追高新仓0%。滚动市盈率按12月11日盈利不变估算，前瞻口径沿用12月1日假设。"
+      "premarket_evening_note": "12月15日22:08，美股尚未开盘。标普500周一收6984.58点，较200日均线低5.29%，费城半导体下跌3.07%，恐慌指数收24.61点。19:00标普期货比前结算涨约0.40%。甲骨文二财季云收入同比增长80%，自由现金流负244亿美元。美国生产者价格环比下降0.1%，但服务价格上涨0.5%。境内19只跨境基金今日临停，明早深市已公告11只。股票上限28%，科技追高新仓0%。滚动市盈率按12月11日盈利不变估算，前瞻口径沿用12月1日假设。"
     },
     "gold_mirror_readonly": {
       "source": "../gold/data_snapshot.json",
-      "edition_id": "2026-12-15_1800",
-      "as_of_short": "2026-12-15 19:05",
+      "edition_id": "2026-12-15_1800_r2",
+      "as_of_short": "2026-12-15 22:05",
       "tier_code": "Tier 0",
       "lamp": "red",
       "tier_label": "红灯停（暂不新买 · 新仓 0%）",
@@ -630,7 +630,12 @@
         "new_buy_pct": 0.0,
         "new_buy_allowed": false,
         "gold_new_buy_allowed": false,
-        "note": "右侧只过恐慌一关，追涨、杠杆和金矿股及金矿基金严锁0%。左侧五项满足，距高点回撤33.89%，低于200日均线13.83%，境内溢价0.49元，央行连续25个月增持，年化实现波动32.09%高于隐含波动30.58%。空仓或轻仓仅限左侧实物底仓上限3.27%内分3批限价承接低费实物黄金ETF。"
+        "note": "右侧只过恐慌一关，追涨、杠杆和金矿股及金矿基金严锁0%。左侧五项满足，距高点回撤33.89%，低于200日均线13.83%，境内溢价0.49元，央行连续25个月增持，年化实现波动32.09%高于隐含波动30.58%。空仓或轻仓仅限左侧实物底仓上限3.27%内分3批限价承接低费实物黄金ETF。",
+        "input_receipts": {
+          "dfii10_sha256": "55c4fd40917daef32d9a26a43f44ef598df3df3e9b71fba4b64f1b1cd3e8ad2b",
+          "dfii10_received_at": "2026-12-15T19:01:21+08:00",
+          "commodity_sha256": "ab531386e84b49475f12861e06216bc34167f1b99a9430a04c379aa3e6ef387a"
+        }
       },
       "index_matrix": [
         {
@@ -848,7 +853,7 @@
     ],
     "rates_fx_chain": {
       "us10y_pct": 4.86,
-      "us2y_pct": 4.74,
+      "us2y_pct": 4.72,
       "us2y_treasury_official_pct": 4.72,
       "us30y_pct": 5.24,
       "dfii10_pct": 2.78,
@@ -870,26 +875,24 @@
       "hkma_base_rate_pct": 4.5,
       "hibor_1m_pct": 3.74482,
       "hibor_3m_pct": 3.69714,
-      "sofr_pct": 4.13,
-      "sofr_observation_date": "2026-12-11",
-      "sofr_hibor1m_carry_bp": 38.518,
+      "sofr_pct": 4.14,
+      "sofr_observation_date": "2026-12-14",
+      "sofr_hibor1m_carry_bp": 39.518,
       "hkma_agg_bal_hkd_100m": 540.65,
-      "hkma_agg_bal_observation_date": "2026-12-14",
+      "hkma_agg_bal_observation_date": "2026-12-15",
       "hkma_aggregate_balance_forecasts_hkd_100m": [
-        540.65,
         541.01,
-        541.01,
-        533.11
+        541.01
       ],
       "hkd_cny_mid": 0.85608,
       "hkd_cny_mid_date": "2026-12-15",
       "usd_jpy": 161.8653524270039,
       "effr_pct": 4.14,
-      "effr_observation_date": "2026-12-11",
+      "effr_observation_date": "2026-12-14",
       "effr_source_url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
       "us30y_treasury_official_pct": 5.24,
       "dfii10_live_pct": 2.78,
-      "spread_2y_ff_bp": 60,
+      "spread_2y_ff_bp": 58,
       "usd_cny_1130": null,
       "usd_cnh_live": 6.7018,
       "usd_hkd_live": 7.8326,
@@ -899,9 +902,17 @@
       "eur_usd": 1.0738,
       "gbp_usd": 1.2829,
       "fomc_target_range": "4.00%–4.25%",
-      "sofr_hibor1m_carry_basis": "12月11日美元担保隔夜利率4.13%减12月15日一个月港元拆息3.74482%。跨日、跨期限比较，仅作融资成本参考。",
-      "us2y_observation_date": "2026-12-11",
-      "us2y_treasury_date": "2026-12-14"
+      "sofr_hibor1m_carry_basis": "12月14日美元担保隔夜利率4.14%减12月15日一个月港元拆息3.74482%。跨日、跨期限比较，仅作融资成本参考。",
+      "us2y_observation_date": "2026-12-14",
+      "us2y_treasury_date": "2026-12-14",
+      "us10y_treasury_date": "2026-12-14",
+      "us30y_treasury_date": "2026-12-14",
+      "hkma_agg_bal_source_url": "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-monetary-base?pagesize=5",
+      "hkma_aggregate_balance_forecast_as_of": "2026-12-14",
+      "hkma_aggregate_balance_forecast_dates": [
+        "2026-12-16",
+        "2026-12-17"
+      ]
     },
     "ah_premium_radar": {
       "hsahp_index": 136.68,
@@ -2303,7 +2314,7 @@
         }
       ],
       "evening_note": "12月15日按沪深交易所收盘、腾讯与雅虎财经交叉核对的港股收盘和港元中间价0.85608计算。27对中4对A股较便宜，宁德时代低18.71%、药明康德低6.43%、招商银行低2.92%、中际旭创低1.56%。华虹和中芯的A股分别贵205.08%和178.33%。紫金矿业溢价16.86%，金矿股新仓仍为0%。两地股价时点不同，实际换汇还需计入点差。",
-      "as_of": "2026-12-15 19:10",
+      "as_of": "2026-12-15 22:08",
       "hkd_cny_mid": 0.85608
     },
     "commodity_mirror": {
@@ -2386,7 +2397,7 @@
     },
     "crisis_correlation_brake": {
       "vix_close": 24.61,
-      "vix_live": 24.02,
+      "vix_live": 23.67,
       "vix_intraday_high": null,
       "vix_brake_threshold": 30.0,
       "usdjpy_level": 161.8653524270039,
@@ -2421,9 +2432,10 @@
       "srf_usd_b": 0.002,
       "btc_usd": 45288,
       "brake_triggered": false,
-      "vix_live_as_of": "2026-12-15T18:59:00+08:00",
-      "vix_live_source_observed_at": "2026-12-15T18:59:01+08:00",
-      "vix_live_source": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json"
+      "vix_live_as_of": "2026-12-15T22:03:00+08:00",
+      "vix_live_source_observed_at": "2026-12-15T22:03:46+08:00",
+      "vix_live_source": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json",
+      "vix_live_received_at": "2026-12-15T22:04:01+08:00"
     },
     "action_consistency_locks": {
       "gold_new_buy_blocked_by_gold_project": true,
@@ -2446,7 +2458,7 @@
     "hk_stock": {
       "mainland_connect_policy": "12月15日南向资金合计净买入102.77亿港元，剔除盈富基金后仍净买入78.60亿港元。南向买入未阻止恒生科技指数下跌1.00%。",
       "hkex_microstructure": "恒生指数收22,126.36点，恒生综合指数收3,184.22点。恒生沪深港通两地股价溢价指数跌至136.68，27对样本中有4对的内地股价低于港股折算价。",
-      "peg_us_rate_valve": "12月14日收市总结余540.65亿港元。金管局当时预计15日540.65亿、16日541.01亿、17日541.01亿，预测与实收分开判断。15日11:15一个月期港元拆息3.74482%，三个月期3.69714%。19:02美元兑港元买入价7.8326。",
+      "peg_us_rate_valve": "12月15日收市总结余实报540.65亿港元。16日和17日的541.01亿为14日作出的预测，后续可能修订。15日11:15一个月期港元拆息3.74482%，三个月期3.69714%。19:02美元兑港元买入价7.8326。",
       "cross_border_geopolitics": "跨境投资限制须核对适用企业、交易类型和实施日，不能从指数下跌倒推企业受到新限制。",
       "dividend_tax_cut_enacted": false,
       "next_anchors": [
@@ -2458,15 +2470,15 @@
     "us_stock": {
       "political_fiscal": "关注政府融资需求对长端利率的影响，预算消息和实际发债分开核对。",
       "tariff_toolbox": "出口管制和对外投资限制以正式文件的适用范围为准，行业订单变化需等公司披露。",
-      "fed_independence_qra": "12月14日美国两年、十年和三十年期国债收益率分别为4.72%、4.86%和5.24%，十年期实际收益率2.78%。12月11日两年期收益率4.74%，比同日有效联邦基金利率高60个基点。",
+      "fed_independence_qra": "12月14日美国两年、十年和三十年期国债收益率分别为4.72%、4.86%和5.24%，十年期实际收益率2.78%。12月14日有效联邦基金利率为4.14%，两年期国债与同日有效利率的差距由11日60个基点收窄至58个基点。",
       "tech_antitrust_ai_power": "甲骨文第二财季营收同比增长38%至221亿美元，云业务收入增长80%至143亿美元。收入增长不能说明数据中心投入已收回，下一步看经营现金流能否覆盖资本支出。",
       "sector_regulation": "12月11日美国高收益债利差380个基点，低评级企业中评级为CCC及以下的债券利差1,380个基点。比特币按银发〔2026〕42号仅观察风险偏好，配置比例为0%。",
       "next_anchors": [
-        "12月15日21:30关注美国生产者价格。",
+        "11月生产者价格环比下降0.1%，待核对美国债市收盘。",
         "12月16日21:30关注美国零售数据。",
         "12月17日关注英国与欧洲央行决议，18日关注美国衍生品到期。"
       ],
-      "fed_rates_liquidity": "12月14日美联储隔夜逆回购余额3.29亿美元，常备回购合计200万美元。12月11日有担保隔夜融资利率4.13%，低于准备金余额利率2个基点。",
+      "fed_rates_liquidity": "12月14日美联储隔夜逆回购余额3.29亿美元，常备回购合计200万美元。12月14日有担保隔夜融资利率4.14%，低于准备金余额利率1个基点。",
       "equity_structure_risk": "标普500收6,984.58点，低于200日均线7,374.58点。12月15日沪深19只跨境基金早盘临时停牌，其中17只跟踪纳斯达克系列指数或标普500。复牌后仍须独立核实溢价。"
     }
   },
@@ -2481,22 +2493,6 @@
         "not_before_cst": "2026-12-16 08:30",
         "source_url": "https://www.sse.com.cn/market/othersdata/margin/sum/"
       },
-      "due_session": "2026-12-16_0730"
-    },
-    {
-      "id": "csindex_1215_cb_pending",
-      "market": "a_share",
-      "item": "中证转债指数收盘值待指数公司日表补核",
-      "detail": "中证指数历史行情暂仅列至12月14日，12月15日收盘取新华财经公开报道。",
-      "impact": "交易所收盘后报道显示转债下跌，暂不依此调整配置。",
-      "due_session": "2026-12-16_0730"
-    },
-    {
-      "id": "hkma_1215_balance_pending",
-      "market": "hk_stock",
-      "item": "金管局十二月十五日银行体系收市总结余待公布",
-      "detail": "金管局最新实报为十二月十四日的540.65亿港元，十五日同额是预测值，十六和十七日预测均为541.01亿港元。",
-      "impact": "等待日终实报，若低于400亿港元立即暂停新增股票仓位。",
       "due_session": "2026-12-16_0730"
     },
     {
@@ -2519,7 +2515,7 @@
       "id": "us_filings_1215_index",
       "market": "us_stock",
       "item": "部分美国公司的申报只查到日期",
-      "detail": "美国监管机构的批量查询受限，79家采用交易所日期索引查找线索，摩根大通未取得同口径索引。",
+      "detail": "三市231家公告索引中151家已核，32家仅取得部分索引，另48家本次查询未能补齐。不能从检索失败推断公司没有发布新公告。",
       "impact": "不能用日期级记录判断公告的盘前盘后时序。仅在取得原文时使用具体财务数据。",
       "due_session": "2026-12-16_0730"
     },
@@ -2527,20 +2523,8 @@
       "id": "etf_1215_nav_pending",
       "market": "a_share",
       "item": "部分基金当日正式净值尚未公布",
-      "detail": "境内116只上市基金中，已取得98只12月14日净值及18只12月11日净值。部分跨境基金估值还会随海外收盘更新。",
+      "detail": "境内116只上市基金中，已取得100只12月14日净值及16只12月11日净值。部分跨境基金估值还会随海外收盘更新。",
       "impact": "收盘参考净值用于估算交易偏离，前一日正式净值仅作历史比较。",
-      "due_session": "2026-12-16_0730"
-    },
-    {
-      "id": "nyfed_1214_effr_sofr_pending",
-      "market": "us_stock",
-      "item": "美国12月14日两项隔夜利率待公布",
-      "detail": "有担保隔夜利率与有效联邦基金利率分别在北京时间今晚约21时和22时公布。",
-      "impact": "暂用12月11日同日利差60基点。",
-      "release_schedule": {
-        "not_before_cst": "2026-12-15 21:00",
-        "source_url": "https://www.newyorkfed.org/markets/reference-rates/sofr"
-      },
       "due_session": "2026-12-16_0730"
     }
   ],
@@ -2833,7 +2817,7 @@
     }
   ],
   "rates_bonds_core": {
-    "as_of": "2026-12-15 19:10",
+    "as_of": "2026-12-15 22:08",
     "lamp": "yellow",
     "lamp_label": "黄灯控久期",
     "headline": "12月15日中债十年期降至1.5010%，三十年期降至1.9380%，比前一日分别低0.67和1.58个基点。沪市隔夜逆回购收在0.965%。短期要用的钱先看何时可取，长期债券还要估算利率反弹时的损失。",
@@ -2853,8 +2837,8 @@
       "note": "中债国债曲线两年期1.08%、五年期1.2380%。央行隔夜逆回购投放1,815亿元、到期3,190亿元，另有14天期4,000亿元，短端合计净投放2,625亿元。计入半年期买断式逆回购净回笼1,000亿元，合计净投放1,625亿元。银行间隔夜、七天加权利率分别为1.2459%、1.2766%。交易所短融基金511360收114.298元，三十年国债基金511090收124.690元。中证不动产信托全收益指数932047收925.73点，价格指数932006收672.60点。"
     },
     "us_rates": {
-      "us2y_pct": 4.74,
-      "us2y_observation_date": "2026-12-11",
+      "us2y_pct": 4.72,
+      "us2y_observation_date": "2026-12-14",
       "two_year_official_pct": 4.72,
       "two_year_official_date": "2026-12-14",
       "us10y_pct": 4.86,
@@ -2867,11 +2851,11 @@
       "t10yie_fred_pct": 2.08,
       "t10yie_pct": 2.08,
       "t10yie_fred_observation_date": "2026-12-14",
-      "sofr_pct": 4.13,
+      "sofr_pct": 4.14,
       "effr_pct": 4.14,
-      "sofr_observation_date": "2026-12-11",
-      "effr_observation_date": "2026-12-11",
-      "note": "12月14日美国财政部两年、十年、三十年期收益率分别为4.72%、4.86%、5.24%，十年实际利率2.78%。美联储数据库的十年实际利率读到12月11日，通胀补偿读到14日。短端利差按12月11日同日两年期4.74%减有效联邦基金利率4.14%，为60个基点。"
+      "sofr_observation_date": "2026-12-14",
+      "effr_observation_date": "2026-12-14",
+      "note": "12月14日美国财政部两年、十年、三十年期收益率分别为4.72%、4.86%、5.24%，十年实际利率2.78%。美联储数据库的十年实际利率读到12月11日，通胀补偿读到14日。短端按14日同日两年期4.72%减有效利率4.14%，为58个基点。"
     },
     "cn_us_10y_spread_bp": -335.9,
     "unhedged_usd_fx_drag": {
@@ -2972,7 +2956,7 @@
     ]
   },
   "non_us_global_satellite": {
-    "as_of": "2026-12-15 19:10",
+    "as_of": "2026-12-15 22:08",
     "headline": "12月15日，亚洲五项基准收跌，欧洲四项指数在北京时间18:49也低于前收盘。日本东证跌0.77%，德国股指盘中跌0.73%。中韩半导体基金逆势上涨，收盘溢价约10.92%，买入价偏高可能抵消行业收益。",
     "allocation_guardrail": "非美市场仅用于分散风险。先查申购赎回安排，再把买入价与同一时刻的参考净值比较。场内溢价达到2%便暂停追价。",
     "markets": [
@@ -3221,7 +3205,7 @@
       "category": "partial_data",
       "severity": "info",
       "item": "阶梯示例和钱包估算须按本期账户上限复核",
-      "detail": "港股二档只触发重新评估，离岸账户上限35%、港股通25%，不按45%至50%加仓。境内股票与转债合计上限40%，美股28%。黄金左侧每10万元最多3,270元，先扣已有持仓，估算表四舍五入不能增加额度。",
+      "detail": "港股二档触发重新评估，离岸账户上限35%、港股通25%。境内股票与转债合计上限40%，美股28%。已有股票、转债与挂单占用额度，黄金左侧每10万元最多3,270元，先扣已有持仓。",
       "impact": "低费实物黄金基金看518660和518850。518880和159934属于流动性对照，年费合计0.60%，不可归入0.20%的低费组。右侧、杠杆及金矿股仍为零。",
       "next_review": "2026-12-16_0730"
     },
@@ -3240,32 +3224,12 @@
       }
     },
     {
-      "id": "csindex_1215_cb_pending",
-      "market": "a_share",
-      "category": "delayed_official",
-      "severity": "info",
-      "item": "中证转债指数收盘值待指数公司日表补核",
-      "detail": "中证指数历史行情暂仅列至12月14日，12月15日收盘取新华财经公开报道。",
-      "impact": "交易所收盘后报道显示转债下跌，暂不依此调整配置。",
-      "next_review": "2026-12-16_0730"
-    },
-    {
-      "id": "hkma_1215_balance_pending",
-      "market": "hk_stock",
-      "category": "delayed_official",
-      "severity": "info",
-      "item": "金管局十二月十五日银行体系收市总结余待公布",
-      "detail": "金管局最新实报为十二月十四日的540.65亿港元，十五日同额是预测值，十六和十七日预测均为541.01亿港元。",
-      "impact": "等待日终实报，若低于400亿港元立即暂停新增股票仓位。",
-      "next_review": "2026-12-16_0730"
-    },
-    {
       "id": "research-us-annual",
       "market": "us_stock",
       "category": "delayed_official",
       "severity": "info",
       "item": "美股年度报告批量查询受限",
-      "detail": "本次查询未能取得完整年度申报集，已单独核对甲骨文季度公告与纳指成分调整。",
+      "detail": "美国申报接口本轮复查仍受限。11月30日留存年报覆盖71家，按原报告期使用。甲骨文季报另查公司原文。",
       "impact": "保留此前核实的年度数据，未逐一取得的新文件不推断为没有更新。",
       "next_review": "2026-12-16_0730"
     },
@@ -3288,16 +3252,6 @@
       "detail": "储蓄险须核计划书保证现金流与退保现价，私募与标品信托须核合格投资者门槛、托管与费用条款；资产管理信托新规将于2027年1月1日生效，本期未引入单一产品收益承诺。",
       "impact": "相关渠道仅呈现合规制度边界与防雷规则，实操以本人持牌合同原件为准。",
       "next_review": "2026-12-20_1800"
-    },
-    {
-      "id": "research-reconcile-public",
-      "market": "global",
-      "category": "partial_data",
-      "severity": "info",
-      "item": "部分早期修订稿需按实际刊名逐条核对",
-      "detail": "12月10日黄金早报使用修订版刊名，按初版标题检索未能匹配。本次按原先公开的日期、条件和终值核对到期判断。",
-      "impact": "新到期判断由原文逐条核对，旧刊的批量比对尚未恢复。",
-      "next_review": "2026-12-16_0730"
     },
     {
       "id": "research-market-quotes",
@@ -3335,7 +3289,7 @@
       "category": "partial_data",
       "severity": "info",
       "item": "部分美国公司的申报只查到日期",
-      "detail": "美国监管机构的批量查询受限，79家采用交易所日期索引查找线索，摩根大通未取得同口径索引。",
+      "detail": "三市231家公告索引中151家已核，32家仅取得部分索引，另48家本次查询未能补齐。不能从检索失败推断公司没有发布新公告。",
       "impact": "不能用日期级记录判断公告的盘前盘后时序。仅在取得原文时使用具体财务数据。",
       "next_review": "2026-12-16_0730"
     },
@@ -3345,28 +3299,19 @@
       "category": "delayed_official",
       "severity": "info",
       "item": "部分基金当日正式净值尚未公布",
-      "detail": "境内116只上市基金中，已取得98只12月14日净值及18只12月11日净值。部分跨境基金估值还会随海外收盘更新。",
+      "detail": "境内116只上市基金中，已取得100只12月14日净值及16只12月11日净值。部分跨境基金估值还会随海外收盘更新。",
       "impact": "收盘参考净值用于估算交易偏离，前一日正式净值仅作历史比较。",
       "next_review": "2026-12-16_0730"
-    },
-    {
-      "id": "nyfed_1214_effr_sofr_pending",
-      "market": "us_stock",
-      "category": "delayed_official",
-      "severity": "info",
-      "item": "美国12月14日两项隔夜利率待公布",
-      "detail": "有担保隔夜利率与有效联邦基金利率分别在北京时间今晚约21时和22时公布。",
-      "impact": "暂用12月11日同日利差60基点。",
-      "next_review": "2026-12-16_0730",
-      "release_schedule": {
-        "not_before_cst": "2026-12-15 21:00",
-        "source_url": "https://www.newyorkfed.org/markets/reference-rates/sofr"
-      }
     }
   ],
-  "as_of_label": "截至 2026-12-15 19:10 北京时间",
+  "as_of_label": "截至 2026-12-15 22:08 北京时间",
   "frozen_research_inputs": {
-    "path": "equity/state/frozen_research/editions/2026-12-15_1800.json",
-    "sha256": "e68e318b122d6f8fa2accaf9dc3f013cc9f57e69d733b7f31f9f0d29c7259bc2"
+    "path": "equity/state/frozen_research/editions/2026-12-15_1800_r2.json",
+    "sha256": "e0d50d411ebf6ca9de55f78589543e51d115fad9cbd9b6aedbc4de10a33e89d5"
+  },
+  "research_correction": {
+    "parent_edition": "2026-12-15_1800",
+    "parent_sha256": "4a11315570acd30084616407ab0f5e8721fd81b7c0f098c5dd615a8ffbc27005",
+    "reason": "保留初刊，分列晚间美国生产者价格、纽约联储同日隔夜利率与香港收市总结余，校正持仓预算、估值分母、基金柜台和历史净值日期，补齐收盘与首发凭证。"
   }
 }

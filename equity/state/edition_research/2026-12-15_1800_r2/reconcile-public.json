@@ -1,0 +1,34 @@
+{
+  "edition_id": "2026-12-15_1800_r2",
+  "step": "reconcile-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-15T21:46:18+08:00",
+      "finished_at": "2026-12-15T21:46:29+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-15_1800_r2"
+      ],
+      "output_sha256": "5fefecc323fb44f528d47c8dec338b5c09efde835f395ed86962fd140975e16e",
+      "summary": "fatal: path 'gold/daily/2026-12-10_0730_早报_黄金深度研报.md' does not exist in '3cab0fb1b754464d4dd0bacd81d90a3c2b3618eb'\nTraceback (most recent call last):\n  File \"~/.local/share/uv/python/cpython-3.12.13-macos-aarch64-none/lib/python3.12/subprocess.py\", line 571, in run\n    raise CalledProcessError(retcode, process.args,\nsubprocess.CalledProcessError: Command '['git', '-C', '.', 'show', '3cab0fb1b754464d4dd0bacd81d90a3c2b3618eb:gold/daily/2026-12-10_0730_早报_黄金深度研报.md']' returned non-zero exit status 128."
+    },
+    {
+      "started_at": "2026-12-15T21:51:35+08:00",
+      "finished_at": "2026-12-15T21:51:51+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-15_1800_r2"
+      ],
+      "output_sha256": "f816883fc932f41b7d019cf53ea1b164a5ae94087b5487cdea72b2a5fb5acf61",
+      "summary": "新核实公开时间 5 期，尚待公开凭证 4 期。"
+    }
+  ]
+}

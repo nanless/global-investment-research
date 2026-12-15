@@ -9439,6 +9439,24 @@
         "authority": "纽约联邦储备银行",
         "available_at": "2026-12-15T19:18:37.828920+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:nyfed_20261215",
+        "title": "美国有效联邦基金利率为4.14%",
+        "detail": "12月14日有效联邦基金利率为4.14%，同日两年美债收益率4.72%，两者相差58个基点。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
+        "markets": [
+          "gold",
+          "us_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "纽约联邦储备银行",
+        "available_at": "2026-12-15T22:08:54.000710+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "brief:overnight_20261215": [
@@ -9458,6 +9476,24 @@
         "reference_date": "2026-12-14",
         "authority": "纽约联邦储备银行",
         "available_at": "2026-12-15T19:18:37.828920+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:overnight_20261215",
+        "title": "美国担保隔夜融资利率小幅上升",
+        "detail": "12月14日有担保隔夜融资利率为4.14%，前一交易日为4.13%，上涨1个基点。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "纽约联邦储备银行",
+        "available_at": "2026-12-15T22:08:54.000710+08:00",
         "provenance": "现行政策日历"
       }
     ],
@@ -9517,6 +9553,28 @@
         "scheduled_time_cst": "开市起",
         "date_precision": "window_tbd",
         "available_at": "2026-12-15T19:18:37.828920+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_ppi_20261215": [
+      {
+        "event_id": "brief:us_ppi_20261215",
+        "title": "美国能源价格回落，服务价格继续上涨",
+        "detail": "11月美国最终需求生产者价格经季调环比下降0.1%，同比上涨5.7%。能源环比下降6.8%，服务上涨0.5%。剔除食品、能源和贸易服务后上涨0.4%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.bls.gov/news.release/ppi.nr0.htm",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "美国劳工统计局",
+        "available_at": "2026-12-15T22:08:54.000710+08:00",
         "provenance": "现行政策日历"
       }
     ]

@@ -1,0 +1,19 @@
+{
+  "edition_id": "2026-12-15_1800_r2",
+  "step": "companies",
+  "attempts": [
+    {
+      "started_at": "2026-12-15T21:46:04+08:00",
+      "finished_at": "2026-12-15T21:46:18+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "company_event_research.py",
+        "sync",
+        "--refresh-sectors"
+      ],
+      "output_sha256": "96c7f27211710a04d12180af58cc6ef8c1f63dba782cec0224141843ae2ec623",
+      "summary": "{\"companies\": 231, \"industry_basis\": {\"issuer_evidence\": 227, \"research_mapping\": 4}, \"with_exposures\": 30, \"events\": 334}"
+    }
+  ]
+}
