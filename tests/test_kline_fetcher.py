@@ -1073,6 +1073,22 @@ class TestSanityFiltersAndCacheMerge(unittest.TestCase):
             self.assertEqual(rec["bars"], [friday])
         self.assertTrue(after("uk-stock", "2026-11-30"))
 
+    def test_index_proxy_requires_cash_bar_even_on_distribution_day(self):
+        specs = {spec.id: spec for spec in fk.load_instrument_specs("all")}
+        for key in ("idx_RUT", "idx_SPXEW"):
+            spec = specs[key]
+            fetcher = fk.KlineFetcher(Mock(), Mock())
+            rows = [["2026-11-25", "10", "11", "12", "9", "100"]]
+            fetcher.http.request_text.return_value = json.dumps({"data": {spec.provider_symbol: {"day": rows}}})
+            values, _, error = fetcher.fetch_instrument(spec)
+            self.assertIsNone(error)
+            self.assertEqual(values[0][4], 11)
+            self.assertEqual(fetcher.price_adjustments[key], "unadjusted")
+            self.assertIn("/kline/kline?", fetcher.http.request_text.call_args.args[0])
+            fetcher.http.request_text.return_value = json.dumps({"data": {spec.provider_symbol: {"qfqday": rows}}})
+            with patch.object(fetcher, "_fetch_sina_us", return_value=([], "sina")):
+                self.assertFalse(fetcher.fetch_instrument(spec)[0])
+
     def test_cash_market_rejects_non_session_days_in_live_and_fallback_rows(self):
         specs = {spec.id: spec for spec in fk.load_instrument_specs("all")}
         calendar = [{"date_cst": "2026-11-26", "markets_affected": ["us_stock"], "type": "partial_holiday"}]

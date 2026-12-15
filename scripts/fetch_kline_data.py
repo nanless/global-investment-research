@@ -2167,10 +2167,20 @@ class KlineFetcher:
 
         elif kind == "us_index":
             try:
-                raw_bars, basis = self._fetch_tencent_us_raw(spec.provider_symbol)
+                # US funds standing in for indexes are compared against the
+                # published cash close, including on ex-distribution dates.
+                proxy = spec.id in {"idx_RUT", "idx_SPXEW"}
+                if proxy:
+                    symbol = urllib.parse.quote(spec.provider_symbol, safe=".")
+                    url = f"https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param={symbol},day,,,{self.bars_limit}"
+                    raw_bars, basis = _tencent_kline_with_basis(self.http.request_text(url), spec.provider_symbol)
+                    if basis != "unadjusted":
+                        raise ValueError("Index proxy requires unadjusted closes")
+                else:
+                    raw_bars, basis = self._fetch_tencent_us_raw(spec.provider_symbol)
                 bars = _cash_price(raw_bars, basis)
                 if bars:
-                    return bars, "tencent_usfqkline", None
+                    return bars, "tencent_us_kline" if proxy else "tencent_usfqkline", None
                 errors.append("tencent_usfqkline:empty")
             except Exception as exc:
                 errors.append(f"tencent_us:{type(exc).__name__}")
