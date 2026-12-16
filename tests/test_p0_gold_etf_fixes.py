@@ -17,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT / "equity"))
 
 import lint_equity  # noqa: E402
 from scripts import (  # noqa: E402
+    edition_research,
     fund_execution_status,
     fund_observations,
     lint_site,
@@ -815,6 +816,23 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
             self.assertFalse(row["paired_iopv_available"])
             self.assertIn("当期同刻折溢价待核", row["on_exchange_premium_note"])
 
+    def test_previous_session_quote_expires_across_weekend_and_year_boundary(self):
+        code = "513100"
+        row = {"on_exchange_code": code, "on_exchange_premium_pct": 2.0,
+               "source_urls": ["https://qt.gtimg.cn/q=sh513100"],
+               "on_exchange_premium_note": "513100 12/31 15:00 收盘1.020元，同刻参考净值1.000元，折溢价+2.00%。"}
+        catalog = {"qdii_channel_comparison": [row]}
+        for cutoff, visible in (("2021-12-31T18:00:00+08:00", True),
+                                ("2022-01-03T09:55:00+08:00", False)):
+            with self.subTest(cutoff=cutoff):
+                at = datetime.fromisoformat(cutoff)
+                self.assertEqual(edition_research.latest_close("a-share", at, []), "2021-12-31")
+                view = fund_observations.channels_view(catalog, [], {}, cutoff[:10], cutoff)
+                observed = view["qdii_channel_comparison"][0]
+                self.assertEqual(observed["paired_iopv_available"], visible)
+                self.assertEqual(observed["on_exchange_premium_pct"], 2.0 if visible else None)
+                self.assertEqual("当期同刻折溢价待核" in observed["on_exchange_premium_note"], not visible)
+
     def test_live_qdii_comparisons_preserve_per_fund_prices_and_times(self) -> None:
         """Check each quoted fund independently, including partial groups and catalogue-only codes."""
         state = REPO_ROOT / "equity/state"
@@ -824,6 +842,11 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
         self.assertEqual(catalog["edition_id"], market["edition_id"])
         self.assertEqual(universe["edition_id"], market["edition_id"])
         day, cutoff = catalog["as_of_date"], market["as_of_cst"]
+        # A morning table records the last completed mainland close. Its
+        # paired values must still reconcile but cannot become today's IOPV.
+        close_day = edition_research.latest_close(
+            "a-share", datetime.fromisoformat(cutoff), market["calendar_overrides"]
+        )
         funds = {item["code"]: item for item in universe["etfs"]}
         rows = fund_observations.qdii_comparison_items(catalog)
         view = fund_observations.channels_view(catalog, universe["etfs"], {}, day, cutoff)
@@ -854,14 +877,32 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
                         self.assertIn(f"{code} 当期同刻折溢价待核", rendered["on_exchange_premium_note"])
                         continue
                     match = quoted[code]
-                    stamp = datetime.strptime(day[:4] + "/" + match["stamp"] + "+0800", "%Y/%m/%d %H:%M%z")
-                    self.assertEqual(stamp.date().isoformat(), day)
+                    stamp = datetime.strptime(close_day[:4] + "/" + match["stamp"] + "+0800", "%Y/%m/%d %H:%M%z")
+                    self.assertEqual(stamp.date().isoformat(), close_day)
+                    self.assertEqual(stamp.strftime("%H:%M"), "15:00")
                     self.assertLessEqual(stamp, datetime.fromisoformat(cutoff))
                     price, iopv = Decimal(match["price"]), Decimal(match["iopv"])
                     self.assertGreater(price, 0)
                     self.assertGreater(iopv, 0)
                     pct = round((price / iopv - 1) * 100, 2)
                     self.assertEqual(Decimal(match["pct"]), pct)
+                    self.assertIsNotNone(fund_observations._catalogue_comparison(
+                        raw, code, close_day, cutoff, None, single=len(codes) == 1
+                    ), code)
+                    if close_day != day:
+                        self.assertIsNone(obs, code)
+                        self.assertFalse(rendered["paired_iopv_available"])
+                        self.assertIsNone(rendered["on_exchange_premium_pct"])
+                        self.assertIn(f"{code} 当期同刻折溢价待核", rendered["on_exchange_premium_note"])
+                        self.assertNotIn(match[0], rendered["on_exchange_premium_note"])
+                        if code in funds:
+                            prior = fund_observations.SYNC.search(funds[code]["premium_note"])
+                            self.assertIsNotNone(prior, code)
+                            self.assertEqual(prior[1] + " " + prior[2], match["stamp"])
+                            self.assertEqual((Decimal(prior[3]), Decimal(prior[4])), (price, iopv))
+                        if len(codes) == 1:
+                            self.assertEqual(raw["on_exchange_premium_pct"], float(pct))
+                        continue
                     if code in funds:
                         self.assertIsNotNone(obs, code)
                         self.assertEqual(datetime.fromisoformat(obs["observed_at"]), stamp)
