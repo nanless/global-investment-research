@@ -86,6 +86,32 @@ def loss_range(principal: Decimal, basis: Decimal, low: int, high: int) -> tuple
                  for price in (high, low))
 
 
+_MASTER_ORDER = re.compile(
+    r"空仓或轻仓者仅限(?:在)?\s*左侧实物黄金底仓上限\s*(\d+(?:\.\d+)?)\s*%"
+    r"\s*内分\s*\d+\s*批限价承接低费实物黄金\s*ETF"
+)
+
+
+def historical_master_prose(text: str) -> str:
+    """Retire execution instructions in an older baseline, including embedded card text."""
+    text = _MASTER_ORDER.sub(r"基准日的实物底仓示例为\1%，该额度已到期", text)
+    text = re.sub(
+        r"(\d+万元)家庭资产的底仓上限为([\d,]+元)，已持部分先扣除",
+        r"按当时的比例，\1家庭资产对应\2，仅供复盘", text,
+    )
+    text = re.sub(r"当前(?=过[一二三四零]关|\s*\d/4|实测状态|追涨、杠杆)", "基准日", text)
+    return text.replace("买金红绿灯：", "基准日买金红绿灯：")
+
+
+def master_as_of_notice(snapshot: dict) -> str:
+    label = escape(str(snapshot.get("as_of_short") or "上期"))
+    return (
+        f'<aside class="callout callout-guard"><strong>长期研究基准为 {label}。</strong>'
+        '下文的灯号、金额与分批示例只用于回顾当时条件。'
+        '<a href="../daily/gold-latest.html">查看最新黄金日报与有效条件</a></aside>'
+    )
+
+
 def reviewed_master_markdown(manuscript: str, snapshot: dict) -> str:
     """Correct the identified first-print examples for display while keeping the signed source."""
     edition = str(snapshot.get("edition_id", ""))

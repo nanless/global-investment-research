@@ -63,6 +63,26 @@ class GoldReaderReviewTest(unittest.TestCase):
         self.assertIn("基准 800 元/克", review.reviewed_master_markdown(
             original, {**snap, "sge_au9999_day_rmb": 800},))
 
+    def test_old_master_budgets_are_history_even_when_todays_gate_is_closed(self):
+        from scripts import lint_site
+        for spacing in ("", " "):
+            order = ("空仓或轻仓者仅限在左侧实物黄金底仓上限" + spacing + "3.51%" + spacing
+                     + "内分3批限价承接低费实物黄金" + spacing + "ETF")
+            raw = json.dumps({"actions": ["10万元家庭资产的底仓上限为3,510元，已持部分先扣除。",
+                                           order, "当前过一关 1/4"]}, ensure_ascii=False)
+            text = review.historical_master_prose(raw)
+            actions = json.loads(text)["actions"]
+            self.assertIn("3,510元，仅供复盘", actions[0])
+            self.assertIn("3.51%，该额度已到期", actions[1])
+            self.assertNotIn("限价承接", text)
+            self.assertIn("基准日过一关", text)
+            doc = lint_site.parse_html_file("reports/gold.html", Path("gold.html"), "<p>" + actions[1] + "</p>")
+            errors = []
+            lint_site._check_gold_tier0_mutex(doc, errors)
+            self.assertEqual(errors, [])
+            self.assertIn(order, raw)
+        self.assertIn("../daily/gold-latest.html", review.master_as_of_notice({"as_of_short": "上期"}))
+
     def test_current_master_wallet_uses_its_own_price_precision(self):
         manuscript = (ROOT / "gold" / review.MASTER_TITLE).read_text(encoding="utf-8")
         snapshot = json.loads((ROOT / "gold/master_snapshot.json").read_bytes())

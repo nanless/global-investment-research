@@ -14552,9 +14552,14 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     R.gold_report.REPORT_TIMESTAMP = str(g_snap_master.get("as_of_bjt", ""))
     R.gold_report.REPORT_SHORT_DATE = str(g_snap_master.get("as_of_short", ""))
     g_cover = R.gold_report.build_cover_html()
+    master_text = gold_reader_review.reviewed_master_markdown(gold_md, g_snap_master)
+    if g_snap_master.get("edition_id") != gold_snap.get("edition_id"):
+        g_cover = (gold_reader_review.master_as_of_notice(g_snap_master)
+                   + gold_reader_review.historical_master_prose(g_cover))
+        master_text = gold_reader_review.historical_master_prose(master_text)
     g_body_raw, _ = R.gold_report.convert_md_to_html_body(
         normalize_relative_md_links(protect_backticked_comments(_clean_soft_filenames(
-            gold_reader_review.reviewed_master_markdown(gold_md, g_snap_master)
+            master_text
         ))),
         docx_mode=False,
     )
