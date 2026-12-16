@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import non_equity_commodities as c
+from scripts.providers import eia_fallback as fallback
 
 
 class CommodityForecastTests(unittest.TestCase):
@@ -182,6 +183,39 @@ class CommodityForecastTests(unittest.TestCase):
             stocks = c.warehouse_source("2026-11-30")["stocks"]
         self.assertEqual(stocks, {"cu": [0, -4], "au": [120, 2]})
 
+    def test_gold_only_receipt_cannot_replace_market_snapshot(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp) / c.STORE
+            folder.mkdir(parents=True)
+            def put(obj):
+                raw = c.encoded(obj)
+                p = folder / (sha256(raw).hexdigest() + ".json")
+                p.write_bytes(raw)
+                return p
+
+            market = put({"captured_at": "2026-11-30T07:00:00+00:00"})
+            gold = put({"captured_at": "2026-11-30T08:00:00+00:00",
+                        "purpose": "gold_d1_completed_ny_sessions", "daily": {"cmd_XAU": {}}})
+            future = put({"captured_at": "2026-11-30T10:00:00+00:00"})
+            pointer = {"sha256": future.stem, "captured_at": c.archive_file(future)["captured_at"]}
+            (folder / "latest.json").write_bytes(c.encoded(pointer))
+            cutoff = "2026-11-30T09:00:00+00:00"
+            def reader(digest):
+                return c.archive_file(folder / (digest + ".json"))
+
+            picked, _ = fallback.select_commodity_archive(folder, cutoff, pointer=pointer, reader=reader)
+            self.assertEqual(picked, market.stem)
+            with patch.object(c, "calculate", side_effect=RuntimeError("inspected")) as calculate:
+                with self.assertRaisesRegex(RuntimeError, "inspected"):
+                    c.load_verified(Path(tmp), known_at=cutoff)
+                calculate.assert_called_once_with(c.archive_file(market))
+            with self.assertRaises(ValueError):
+                fallback.select_commodity_archive(folder, cutoff, reader=reader, pointer={
+                    "sha256": gold.stem, "captured_at": reader(gold.stem)["captured_at"]})
+            gold.write_bytes(b"damaged")
+            with self.assertRaises(ValueError):
+                c.load_verified(Path(tmp), known_at=cutoff)
+
     def test_immutable_forward_replay_uses_first_received_and_detects_corruption(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -224,6 +258,8 @@ class CommodityForecastTests(unittest.TestCase):
                     }
                 )
 
+            put({"captured_at": "2026-12-01T07:00:00+00:00",
+                 "purpose": "gold_d1_completed_ny_sessions", "daily": {"cmd_XAU": {}}})
             first = add("2026-12-01", 102)
             add("2026-12-02", 97)
             pending = c.forward_review(folder, [pack], datetime.fromisoformat(issued))

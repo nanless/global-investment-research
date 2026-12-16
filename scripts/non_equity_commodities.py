@@ -30,11 +30,13 @@ if __package__:
     from . import fetch_kline_data as kl
     from .non_equity_rates import read_payloads, settlement_receipts
     from .providers import eia_weekly_inventory
+    from .providers.eia_fallback import is_gold_only_receipt
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import fetch_kline_data as kl
     from non_equity_rates import read_payloads, settlement_receipts
     from providers import eia_weekly_inventory
+    from providers.eia_fallback import is_gold_only_receipt
     from state_transaction import state_read_lock, state_write_lock, install_locked
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1831,6 +1833,8 @@ def forward_review(folder, ledgers, cutoff):
             if not re.fullmatch("[0-9a-f]{64}", f.stem):
                 continue
             state = archive_file(f)
+            if is_gold_only_receipt(state):
+                continue
             if f.stem in origins:
                 if state["captured_at"] != origins.pop(f.stem):
                     raise ValueError("登记与行情接收时间不符")
@@ -2261,7 +2265,10 @@ def load_verified(root=ROOT, known_at=None):
                     b = f.read_bytes()
                     if sha256(b).hexdigest() != f.stem:
                         raise ValueError("历史商品资料已改变")
-                    t = datetime.fromisoformat(json.loads(b)["captured_at"])
+                    payload = json.loads(b)
+                    if is_gold_only_receipt(payload):
+                        continue
+                    t = datetime.fromisoformat(payload["captured_at"])
                     if t <= cutoff:
                         candidates.append((t, f))
             if not candidates:
@@ -2305,6 +2312,8 @@ def load_verified(root=ROOT, known_at=None):
     if sha256(raw).hexdigest() != file.stem:
         raise ValueError("商品资料与冻结摘要不符")
     doc = json.loads(raw)
+    if is_gold_only_receipt(doc):
+        raise ValueError("商品资料指针不能指向黄金单项凭证")
     if file.stem == k and doc["captured_at"] != pointer["captured_at"]:
         raise ValueError("最新商品资料时刻不符")
     result = calculate(doc)

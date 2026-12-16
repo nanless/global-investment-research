@@ -929,11 +929,18 @@ def archived_real_yield_points(indicator, *, max_date=None):
     return real_yield_map
 
 
+def is_gold_only_receipt(payload):
+    """D1 daily-price receipts share the store, but cannot settle broad commodity trials."""
+    return payload.get("purpose") == "gold_d1_completed_ny_sessions"
+
+
 def select_commodity_archive(folder, cutoff, *, pointer, reader):
     """Read the eligible snapshot through the caller's closure-aware object reader."""
     digest = str(pointer["sha256"])
     if cutoff is None or available_by(cutoff, received_at=pointer.get("captured_at")):
         payload = reader(digest)
+        if is_gold_only_receipt(payload):
+            raise ValueError("商品资料指针不能指向黄金单项凭证")
         if pointer.get("captured_at") != payload.get("captured_at"):
             raise ValueError("商品归档指针与收件时间不符")
         return digest, payload
@@ -942,6 +949,8 @@ def select_commodity_archive(folder, cutoff, *, pointer, reader):
         if path.stem == digest or not re.fullmatch(r"[a-f0-9]{64}", path.stem):
             continue
         candidate = reader(path.stem)
+        if is_gold_only_receipt(candidate):
+            continue
         captured = candidate.get("captured_at")
         if available_by(cutoff, received_at=captured):
             candidates.append((datetime.fromisoformat(captured), path.stem, candidate))
