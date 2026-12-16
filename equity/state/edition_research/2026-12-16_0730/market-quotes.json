@@ -1,0 +1,30 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "market-quotes",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:57:42+08:00",
+      "finished_at": "2026-12-16T09:58:21+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "92e93c520f287e6e0e42327f5cc50294bc15a65c6cd89c8bce3f3b6f4eae9312",
+      "summary": "{'match': 72} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'missing')]"
+    },
+    {
+      "started_at": "2026-12-16T10:01:25+08:00",
+      "finished_at": "2026-12-16T10:01:52+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "86817ae82dbab6d141de80377d8849c99017729447f18cb8a3314e29b67a5272",
+      "summary": "{'match': 72} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    }
+  ]
+}

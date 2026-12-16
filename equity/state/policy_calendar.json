@@ -1,214 +1,369 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-12-15_1800_r2",
-  "as_of_cst": "2026-12-15T22:08:00+08:00",
-  "horizon_days": 14,
+  "edition_id": "2026-12-16_0730",
+  "as_of_cst": "2026-12-16T09:55:00+08:00",
+  "horizon_days": 15,
   "policy_briefs": [
     {
-      "id": "cn_activity_20261215",
-      "date_cst": "2026-12-15",
-      "region": "CN",
-      "category": "macro_data",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "国家统计局",
-      "headline": "工业增长快于消费，投资仍在收缩",
-      "summary": "11月规模以上工业增加值同比增长4.6%，社会消费品零售总额增长0.5%。前11个月固定资产投资同比下降8.9%，扣除房地产开发后仍下降6.0%。",
-      "market_impact": "工业增加值按可比价格计算，零售额按现价计算。判断企业有没有积压，还需核对库存、订单与回款。",
-      "affected_markets": [
-        "a_share",
-        "hk_stock",
-        "rates_bonds_core",
-        "non_us_global_satellite"
-      ],
-      "source_url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966084.html",
-      "time_cst": "10:00",
-      "known_at": "2026-12-15T19:04:13+08:00"
-    },
-    {
-      "id": "cn_overnight_20261215",
-      "date_cst": "2026-12-15",
+      "id": "cn_omo_20261216",
+      "date_cst": "2026-12-16",
       "region": "CN",
       "category": "central_bank",
       "impact_tier": "P0",
       "home_featured": true,
       "authority": "中国人民银行",
-      "headline": "隔夜逆回购投放1,815亿元",
-      "summary": "央行第243号公告列明，12月15日隔夜逆回购中标量1,815亿元，操作利率1.25%，满足了一级交易商的全部投标需求。",
-      "market_impact": "这是隔夜一项的投放额。判断跨年资金松紧，还需扣除到期量，并观察更长期限的回购利率。",
-      "affected_markets": [
-        "rates_bonds_core",
-        "a_share",
-        "hk_stock"
-      ],
-      "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026121508492533413/index.html",
-      "time_cst": "09:20",
-      "known_at": "2026-12-15T19:04:11+08:00"
-    },
-    {
-      "id": "cn_settlement_20261215",
-      "date_cst": "2026-12-15",
-      "region": "CN",
-      "category": "liquidity_treasury",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "国家外汇管理局",
-      "headline": "11月银行结汇比售汇多532亿美元",
-      "summary": "11月银行结汇2,881亿美元，售汇2,349亿美元。同期银行代客涉外收入58,662亿元人民币，对外付款52,693亿元。",
-      "market_impact": "结售汇统计的是兑换，跨境收付统计的是资金进出。两者可能错月，不能直接用差额预测明天的人民币汇率。",
+      "headline": "央行开展535亿元隔夜逆回购，利率维持1.25%",
+      "summary": "12月16日，一级交易商投标535亿元，全部中标。15日同期限操作为1,815亿元，利率同为1.25%。",
+      "market_impact": "只比较这两笔，16日续作额比到期额少1,280亿元。财政资金收付和其他期限操作还会改变市场资金量。",
       "affected_markets": [
         "a_share",
         "hk_stock",
-        "rates_bonds_core",
-        "gold",
-        "non_us_global_satellite"
-      ],
-      "source_url": "https://www.safe.gov.cn/safe/2026/1215/28253.html",
-      "known_at": "2026-12-15T19:04:12+08:00"
-    },
-    {
-      "id": "trade_pause_20261215",
-      "date_cst": "2026-12-15",
-      "region": "CN",
-      "category": "regulation_trade",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "外交部",
-      "headline": "关税暂停期是否延长，中方尚未在记者会上确认",
-      "summary": "记者提问涉及把关税暂停期延至明年1月之后。外交部发言人表示，中美元首互动的消息将适时发布，答复没有给出新的生效日期或税率。",
-      "market_impact": "出口订单仍按现有条款估算。待双方公布税目、生效日和适用范围后，再重算关税成本。",
-      "affected_markets": [
-        "a_share",
-        "hk_stock",
-        "us_stock",
-        "gold",
-        "non_us_global_satellite"
-      ],
-      "source_url": "https://www.mfa.gov.cn/fyrbt_673021/202612/t20261215_12080229.shtml",
-      "time_cst": "17:45",
-      "known_at": "2026-12-15T19:06:47+08:00"
-    },
-    {
-      "id": "oracle_20261215",
-      "date_cst": "2026-12-15",
-      "region": "US",
-      "category": "market_structure",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "甲骨文公司",
-      "headline": "甲骨文云基础设施收入增146%，增长能否转成现金",
-      "summary": "甲骨文公布2027财年第二季度收入221亿美元，同比增长38%。其中云基础设施收入100亿美元，同比增长146%。按美国会计准则计算，每股收益1.58美元。",
-      "market_impact": "需求增长有了收入证据。后续还要比较设备投入和经营现金流，不能把未履约合同一次计入利润。",
-      "affected_markets": [
-        "us_stock",
-        "hk_stock",
-        "a_share",
-        "non_us_global_satellite"
-      ],
-      "source_url": "https://investor.oracle.com/investor-news/news-details/2026/Oracle-announces-Strong-Q2-Results-beating-revenue-guidance-by-nearly-1-billion/default.aspx",
-      "known_at": "2026-12-15T19:01:59+08:00"
-    },
-    {
-      "id": "hk_short_20261215",
-      "date_cst": "2026-12-15",
-      "region": "HK",
-      "category": "market_structure",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "香港交易所",
-      "headline": "港股主板缩量，卖空占比仍超两成",
-      "summary": "12月15日主板成交1,657.93亿港元，其中港元计价的指定证券卖空成交338.93亿港元。用两项未取整金额相除，比例约20.44%。",
-      "market_impact": "卖空成交含基金和对冲交易。南向净流入与卖空高占比可以同时出现，仍要看主板能否放量。",
-      "affected_markets": [
-        "hk_stock",
-        "a_share"
-      ],
-      "source_url": "https://www.hkex.com.hk/eng/stat/smstat/ssturnover/ncms/ASHTMAIN.HTM",
-      "known_at": "2026-12-15T19:10:00+08:00",
-      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
-    },
-    {
-      "id": "gold_settle_20261215",
-      "date_cst": "2026-12-15",
-      "region": "CN",
-      "category": "market_structure",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "上海黄金交易所",
-      "headline": "上金所纯金收于每克798.46元",
-      "summary": "12月15日纯金合约收盘每克798.46元，上涨0.12%。黄金延期合约收于798.44元，递延费由多头支付给空头。",
-      "market_impact": "比较境内外金价须对齐下午收盘那一分钟的国际金价和汇率。递延费方向只说明延期交收的供求。",
-      "affected_markets": [
-        "gold",
-        "a_share",
         "rates_bonds_core"
       ],
-      "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-15&end_date=2026-12-15",
-      "time_cst": "15:30",
-      "known_at": "2026-12-15T18:59:07+08:00"
+      "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026121608502130845/index.html",
+      "received_at": "2026-12-16T09:40:28.668572+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "851673c325ac4a13fa344b825bc1895c8bef48def9810baae2547a128936402d",
+      "byte_length": 30683,
+      "time_cst": "09:20",
+      "published_at": "2026-12-16T09:20:30+08:00",
+      "source_urls": [
+        "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026121508492533413/index.html"
+      ]
     },
     {
-      "id": "ndx_halt_20261215",
-      "date_cst": "2026-12-15",
+      "id": "cn_margin_20261216",
+      "date_cst": "2026-12-16",
       "region": "CN",
       "category": "market_structure",
       "impact_tier": "P0",
       "home_featured": true,
-      "authority": "国泰基金",
-      "headline": "纳指基金临停一小时，复牌后仍需核价",
-      "summary": "国泰纳斯达克100基金（513100）因二级市场交易价格明显高于份额参考净值，12月15日开市起停牌至10:30。管理人提示，溢价未回落时可能再次申请临停。",
-      "market_impact": "能成交与买得便宜是两件事。先核同一时点的参考净值，再查申赎限制，溢价达到2%即暂停追价。",
+      "authority": "上海证券交易所、深圳证券交易所",
+      "headline": "沪市融资增加，深市减少，两市合计略降",
+      "summary": "12月15日沪市融资余额约11,545.07亿元，深市10,393.33亿元。合计约21,938.40亿元，较14日少约0.70亿元。",
+      "market_impact": "沪市增加约9.71亿元，被深市减少的10.41亿元抵消。这里未加融券和北交所，不能与三市两融总额直接比较。",
+      "affected_markets": [
+        "a_share"
+      ],
+      "source_url": "https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261214&endDate=20261215",
+      "received_at": "2026-12-16T09:41:11.499311+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "935bbb4452ddeeaac529b6349a7095e96a14482a47d43781e96f1186a8d652c4",
+      "byte_length": 1497,
+      "source_urls": [
+        "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&txtDate=2026-12-15&TABKEY=tab1",
+        "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&txtDate=2026-12-14&TABKEY=tab1"
+      ],
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "cn_ndx_20261216",
+      "date_cst": "2026-12-16",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "景顺长城基金",
+      "headline": "纳指科技基金昨收高出参考净值38.34%，开市停牌",
+      "summary": "159509于12月15日收2.588元，收盘参考净值1.8707元。16日开市起停牌，计划10:30复牌，停牌期间照常办理赎回。",
+      "market_impact": "若净值不动、价差消失，按昨收买入1万元约损失2,772元。复牌前后须查最新报价、参考净值和追加公告。",
       "affected_markets": [
         "a_share",
         "us_stock"
       ],
-      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-15/513100_20261215_PTY3.pdf",
-      "known_at": "2026-12-15T19:10:00+08:00",
-      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
+      "source_url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-16/b14d8337-7623-4104-8202-adb06bff8b5c.PDF",
+      "received_at": "2026-12-16T09:40:33.205849+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "2d327b1d563609492a623a000d9fb401f819a1032e53a09d7b77dce030aee459",
+      "byte_length": 96587,
+      "source_publication_precision": "day"
     },
     {
-      "id": "hk_capital_20261215",
-      "date_cst": "2026-12-15",
+      "id": "us_real_20261216",
+      "date_cst": "2026-12-16",
+      "region": "US",
+      "category": "liquidity_treasury",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "美国财政部",
+      "headline": "十年期美债实际收益率回落至2.77%",
+      "summary": "美国12月15日十年期实际收益率为2.77%，较14日低0.01个百分点。同期限名义收益率从4.86%降至4.84%。",
+      "market_impact": "持有黄金放弃的利息略减，实际收益率仍高于2.72%的观察线。不能用名义利率单独判断持有成本。",
+      "affected_markets": [
+        "gold",
+        "a_share",
+        "hk_stock",
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv",
+      "received_at": "2026-12-16T09:40:13.081009+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "42ccbf0eb5feed39dc262012129bfa66b1bfd7f77b5b947a225f1c3d49c41a36",
+      "byte_length": 8646,
+      "source_urls": [
+        "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv"
+      ],
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "tw_drawdown_20261216",
+      "date_cst": "2026-12-16",
+      "region": "GLOBAL",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "雅虎财经、台湾证券交易所",
+      "headline": "台湾加权指数盘中跌破35,000点",
+      "summary": "12月15日收36,102.06点。16日盘中一度降至34,989.67点，跌3.08%。09:21:10报35,034.55点，跌2.96%。",
+      "market_impact": "台积电台股09:21:08报1,970新台币，较前收低1.50%。仅凭这家公司无法解释指数跌幅，仍需核实其他成份股及资金流向。",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "a_share",
+        "hk_stock",
+        "us_stock"
+      ],
+      "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ETWII?interval=1m&range=1d",
+      "received_at": "2026-12-16T09:41:12.592019+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "7abc18c5dc15b232727a02fd98e63edc8582948be21d6efe9b6320a0bc7bac8f",
+      "byte_length": 2903,
+      "source_urls": [
+        "https://www.twse.com.tw/indicesReport/MI_5MINS_HIST?response=json&date=20261216",
+        "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&range=1d"
+      ],
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "tx_chip_20261216",
+      "date_cst": "2026-12-16",
+      "region": "US",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "美国得克萨斯州州长办公室",
+      "headline": "台积电美国新园区选址得州，州政府公布投资计划",
+      "summary": "得州州长办公室当地时间12月15日宣布，台积电选定布拉索斯县建设半导体制造园区，计划投资226亿美元，首期预计新增2,099个岗位。",
+      "market_impact": "总投资额不等于当季支出。还要看设备订单、投产时间及产能利用率，才能估算对供应商收入和台积电现金流的影响。",
+      "affected_markets": [
+        "us_stock",
+        "non_us_global_satellite",
+        "a_share",
+        "hk_stock"
+      ],
+      "source_url": "https://gov.texas.gov/news/post/governor-abbott-announces-tsmc-expansion-in-brazos-county",
+      "received_at": "2026-12-16T09:42:56.008657+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "32de23efcd4f7b5ba199675966cd2ad2423c6b67948244e1b041efa19ca50ab4",
+      "byte_length": 94212,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "hk_boc_20261216",
+      "date_cst": "2026-12-16",
       "region": "HK",
-      "category": "regulation_trade",
-      "impact_tier": "P1",
-      "home_featured": false,
-      "authority": "巴塞尔银行监管委员会",
-      "headline": "香港信用与操作风险资本规则通过评估",
-      "summary": "巴塞尔委员会认定，香港实施的信用风险及操作风险加权资产标准符合巴塞尔协议三的相应要求。",
-      "market_impact": "评估对象是监管标准。个别银行的贷款质量、拨备与分红能力仍要看各自财报。",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "中国银行",
+      "headline": "中行更新港股中期股息，两种币种金额确定",
+      "summary": "中国银行（03988）每10股派人民币1.19元，港元默认派发额为每10股1.3945792港元。12月2日已除净，预计2027年1月22日派发。",
+      "market_impact": "12月10日已是股权登记日。现在买入不能补领这笔股息，原持有人可向券商核实币种及税后到账金额。",
       "affected_markets": [
         "hk_stock",
-        "rates_bonds_core",
-        "non_us_global_satellite"
+        "a_share"
       ],
-      "source_url": "https://www.bis.org/media-releases/20261215-basel-committee-finds-hong-kong-sar-compliant-basel-iii-credit-and-operational-risk-weighted",
-      "known_at": "2026-12-15T19:10:00+08:00",
-      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1216/2026121600026_c.pdf",
+      "received_at": "2026-12-16T09:40:32.637869+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "7a05038520bf9bf6c7b6c1d3476f0748179b5d5a985e7bae0254ce847d156e09",
+      "byte_length": 494421,
+      "source_publication_precision": "day"
     },
     {
-      "id": "cn_energy_20261215",
-      "date_cst": "2026-12-15",
-      "region": "CN",
-      "category": "macro_data",
-      "impact_tier": "P1",
-      "home_featured": false,
-      "authority": "国家统计局",
-      "headline": "11月原煤产量下降，原油产量温和上升",
-      "summary": "规模以上工业原煤产量4.0亿吨，同比下降7.7%。同期原油产量1,789万吨，同比增长1.3%。",
-      "market_impact": "两种能源的供给方向不同。判断煤电成本要结合港口库存和长协价，原油还受进口与国际运费影响。",
+      "id": "g20_energy_20261216",
+      "date_cst": "2026-12-16",
+      "region": "GLOBAL",
+      "category": "geopolitics_energy",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "中国外交部",
+      "headline": "二十国集团峰会讨论能源通道和关键矿产",
+      "summary": "中方在迈阿密峰会上提出维护能源通道畅通、推动能源来源多元化并加强关键矿产合作。峰会宣言关注能源与农产品贸易受阻的风险。",
+      "market_impact": "政策表态没有给出新增交付量。判断原油和工业金属供应是否改善，要再查船货、运价和交付日期。",
       "affected_markets": [
         "a_share",
         "hk_stock",
+        "us_stock",
         "gold",
         "non_us_global_satellite"
       ],
-      "source_url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261215_1966079.html",
-      "time_cst": "10:00",
-      "known_at": "2026-12-15T19:04:10+08:00"
+      "source_url": "https://www.mfa.gov.cn/zyxw/202612/t20261216_12080681.shtml",
+      "received_at": "2026-12-16T09:40:30.873907+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "56bc830d4b64b79bc65a91c7f69f39acd9b552beb6cf406083b46c2592eeed9c",
+      "byte_length": 61981,
+      "time_cst": "07:05",
+      "published_at": "2026-12-16T07:05:00+08:00",
+      "source_urls": [
+        "https://www.whitehouse.gov/presidential-actions/2026/12/doral-declaration/"
+      ]
     },
     {
-      "id": "nyautn_20261215",
+      "id": "ny_empire_20261216",
+      "date_cst": "2026-12-15",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "纽约联邦储备银行",
+      "headline": "纽约州制造业新订单增加，更多企业提高售价",
+      "summary": "12月纽约州制造业景气指数从7.8升至15.9，新订单指数从3.0升至9.0，售价指数升至35.5，为2022年6月以来最高。",
+      "market_impact": "指数反映回答涨价和降价的企业比例之差。35.5并非商品涨价35.5%，也不能直接外推全美通胀。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock"
+      ],
+      "source_url": "https://www.newyorkfed.org/medialibrary/media/survey/empire/empire2026/2026_12_empire-state-manufacturing-survey.pdf",
+      "received_at": "2026-12-16T09:40:07.905342+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "3340fee276d4e259cff6a80176d5dde7dbda663ac7c6863c5ff7caac579f01f9",
+      "byte_length": 188055,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "mof_63_20261216",
+      "date_cst": "2026-12-15",
+      "region": "CN",
+      "category": "fiscal_policy",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "财政部",
+      "headline": "财政部拟招标300亿元63天贴现国债",
+      "summary": "第八十一期记账式贴现国债定于12月16日10:35至11:35竞争性招标，17日起息，计划2027年2月18日按面值偿还。",
+      "market_impact": "招标对象为承销团。个人比较短期现金工具时，应看可交易价格、费用和资金到账日。",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://zwgls.mof.gov.cn/ywgg/202612/t20261215_4006546.htm",
+      "received_at": "2026-12-16T09:40:31.360890+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "e2db744e2bfc18474984b954a79cecd8c79751b430aa595e9356df9f36f19126",
+      "byte_length": 19733,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "cn_reit_20261216",
+      "date_cst": "2026-12-16",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "红土创新基金",
+      "headline": "盐田港与深圳安居两只不动产基金因分红停牌一小时",
+      "summary": "180301和180501分别每10份分红0.2238元和0.2443元。12月16日开市停牌一小时，计划10:30复牌。场内18日登记、21日除息。",
+      "market_impact": "持有1万份，分配金额分别为223.80元和244.30元。除息后须把现金和份额市值相加看总回报。",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727366.PDF",
+      "received_at": "2026-12-16T09:40:10.500553+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "f25d33383bf64e1362e67e53362152487f4c278c81995e033120fd152012ee60",
+      "byte_length": 158415,
+      "source_urls": [
+        "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727365.PDF"
+      ],
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "cn_redeem_20261216",
+      "date_cst": "2026-12-16",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "中国广核电力",
+      "headline": "广核转债12月24日起停止交易，转股窗口更长",
+      "summary": "广核转债（127110）赎回登记日是12月28日。收市后仍未转股的部分将按每张100.19元含息含税赎回，预计2027年1月6日到账。",
+      "market_impact": "停止交易、停止转股和现金到账分属不同日期。先查券商办理时限，再比较市价与赎回价。",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225726889.PDF",
+      "received_at": "2026-12-16T09:40:10.785329+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "2c1be3fbd62ad66e33d3e516fbb6d7a6bae1e6006ecd414eb9c433ab27533284",
+      "byte_length": 128926,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "hk_housing_20261216",
+      "date_cst": "2026-12-16",
+      "region": "HK",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "碧桂园控股",
+      "headline": "碧桂园更新重大未决诉讼和仲裁情况",
+      "summary": "截至12月10日，碧桂园及子公司较12月3日新增12宗标的金额5,000万元以上的未决诉讼及仲裁，标的金额合计约22.95亿元。",
+      "market_impact": "未决案件标的金额不能当作已经发生的现金损失。仍需核对判决、和解及实际偿付进度。",
+      "affected_markets": [
+        "hk_stock",
+        "a_share"
+      ],
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1216/2026121600028_c.pdf",
+      "received_at": "2026-12-16T09:40:31.633758+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "c20085e24417fa4be578d62a841a72677710a5e036ae7e552e8c7adef3ffbd5f",
+      "byte_length": 1031857,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "nyrrp_20261216",
+      "date_cst": "2026-12-16",
+      "region": "US",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "纽约联邦储备银行",
+      "headline": "隔夜逆回购接纳额小幅升至3.32亿美元",
+      "summary": "纽约联储12月15日逆回购接纳额为3.32亿美元，14日为3.29亿美元，增加300万美元。",
+      "market_impact": "金额变化很小。判断短期美元融资是否紧张，还要核对隔夜融资利率与成交量。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock"
+      ],
+      "source_url": "https://markets.newyorkfed.org/api/rp/reverserepo/propositions/search.json?startDate=2026-12-10&endDate=2026-12-15",
+      "received_at": "2026-12-16T09:40:12.461278+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "187f27a5717df91cf753f2a5f34150c421b2b527030151d7ea9516669c6452c1",
+      "byte_length": 597,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "gold_settlement_20261216",
       "date_cst": "2026-12-15",
       "region": "CN",
       "category": "market_structure",
@@ -216,179 +371,167 @@
       "home_featured": false,
       "authority": "上海黄金交易所",
       "headline": "沪纽金十二月合约完成交割结算",
-      "summary": "上金所通知，沪纽金十二月合约于12月15日交割结算，交割结算价为每克798.10元。",
-      "market_impact": "这笔价格只适用于该合约交割。核算境内现货溢价应另取纯金合约与同刻汇率。",
+      "summary": "12月15日，沪纽金十二月合约交割结算价为每克798.10元。上海纯金同日收盘价为每克798.46元。",
+      "market_impact": "合约结算与实物金成交采用不同口径，不能把两者的差额当作能兑现的套利收益。",
       "affected_markets": [
-        "gold"
+        "gold",
+        "a_share"
       ],
       "source_url": "https://www.sge.com.cn/jjsnotice/10007714",
-      "known_at": "2026-12-15T19:10:00+08:00",
-      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
+      "received_at": "2026-12-16T09:39:52.906482+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "2d10397fac09247f634d9b533bc5478588c045321818f4d72cadfcd409222874",
+      "byte_length": 44241,
+      "source_urls": [
+        "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-15&end_date=2026-12-15"
+      ],
+      "source_publication_precision": "day"
     },
     {
-      "id": "shfe_limits_20261215",
+      "id": "cn_fx_20261216",
       "date_cst": "2026-12-15",
       "region": "CN",
-      "category": "regulation_trade",
+      "category": "macro_data",
       "impact_tier": "P1",
       "home_featured": false,
-      "authority": "上海期货交易所",
-      "headline": "一组关联账户因开仓量超限受限",
-      "summary": "上期所第301号公告披露，一组实际控制关系账户日内开仓量达到处理标准，交易所对相关客户采取限制开仓措施。",
-      "market_impact": "公告未指明具体品种，不能据此推断金、银或铜全市场的开仓规则发生变化。",
+      "authority": "国家外汇管理局",
+      "headline": "11月银行结汇比售汇多532亿美元",
+      "summary": "11月银行结汇2,881亿美元、售汇2,349亿美元。同期银行代客涉外收入8,738亿美元、对外付款7,849亿美元。",
+      "market_impact": "结售汇记录兑换行为，跨境收付记录资金进出。两组差额有重合，不能相加估算外资净流入。",
       "affected_markets": [
-        "gold",
-        "a_share"
-      ],
-      "source_url": "https://www.shfe.com.cn/publicnotice/notice/202612/t20261215_834475.html",
-      "known_at": "2026-12-15T19:04:10+08:00"
-    },
-    {
-      "id": "cn_nav_20261215",
-      "date_cst": "2026-12-15",
-      "region": "CN",
-      "category": "market_structure",
-      "impact_tier": "P1",
-      "home_featured": false,
-      "authority": "华泰柏瑞基金",
-      "headline": "沪深300基金公布前一交易日净值",
-      "summary": "沪深300基金（510300）12月15日申购赎回清单列明，12月14日基金份额净值为4.0736元。",
-      "market_impact": "该净值可以复核周一的交易成本。周二收盘时看到的盘中估值仍需等待同日正式净值确认。",
-      "affected_markets": [
-        "a_share"
-      ],
-      "source_url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=510300",
-      "known_at": "2026-12-15T19:10:00+08:00",
-      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
-    },
-    {
-      "id": "hk_prior_20261215",
-      "date_cst": "2026-12-14",
-      "region": "HK",
-      "category": "market_structure",
-      "impact_tier": "P1",
-      "home_featured": false,
-      "authority": "香港交易所",
-      "headline": "周一港股卖空占比复算为21.37%",
-      "summary": "12月14日港元计价卖空成交368.13亿港元，主板成交1,722.45亿港元。用原表未取整金额复算，卖空占比21.37%。",
-      "market_impact": "周二占比回落约0.93个百分点，仍高于18%的观察线。两天均使用同一币种的分子。",
-      "affected_markets": [
-        "hk_stock"
-      ],
-      "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261214e.htm#short_selling",
-      "known_at": "2026-12-15T19:10:00+08:00",
-      "clock_note": "初刊截点前已有公开底稿，仅记可核对的知悉时间上界。"
-    },
-    {
-      "id": "nyfed_20261215",
-      "date_cst": "2026-12-15",
-      "region": "US",
-      "category": "central_bank",
-      "impact_tier": "P1",
-      "home_featured": false,
-      "authority": "纽约联邦储备银行",
-      "headline": "美国有效联邦基金利率为4.14%",
-      "summary": "12月14日有效联邦基金利率为4.14%，同日两年美债收益率4.72%，两者相差58个基点。",
-      "market_impact": "短端利差仍高于黄金观察线。担保隔夜融资利率另列。",
-      "affected_markets": [
-        "gold",
-        "us_stock",
-        "rates_bonds_core"
-      ],
-      "source_url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
-      "known_at": "2026-12-15T22:04:00+08:00",
-      "time_cst": "22:00"
-    },
-    {
-      "id": "overnight_20261215",
-      "date_cst": "2026-12-15",
-      "region": "US",
-      "category": "liquidity_treasury",
-      "impact_tier": "P1",
-      "home_featured": false,
-      "authority": "纽约联邦储备银行",
-      "headline": "美国担保隔夜融资利率小幅上升",
-      "summary": "12月14日有担保隔夜融资利率为4.14%，前一交易日为4.13%，上涨1个基点。",
-      "market_impact": "核查美国短端融资压力时，同时留意付息准备金利率和临时融资工具用量。",
-      "affected_markets": [
-        "us_stock",
+        "a_share",
+        "hk_stock",
         "rates_bonds_core",
         "gold"
       ],
-      "source_url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate",
-      "known_at": "2026-12-15T21:49:31+08:00",
-      "time_cst": "21:00"
+      "source_url": "https://www.safe.gov.cn/safe/2026/1215/28253.html",
+      "received_at": "2026-12-16T09:39:50.819854+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "67c5f7cbefc2d1be2b6c481eda2361148c73f0088785ad850575169487f620db",
+      "byte_length": 29360,
+      "source_publication_precision": "day"
     },
     {
-      "id": "us_ppi_20261215",
-      "date_cst": "2026-12-15",
-      "time_cst": "21:30",
-      "known_at": "2026-12-15T21:46:26+08:00",
-      "region": "US",
-      "category": "macro_data",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "美国劳工统计局",
-      "headline": "美国能源价格回落，服务价格继续上涨",
-      "summary": "11月美国最终需求生产者价格经季调环比下降0.1%，同比上涨5.7%。能源环比下降6.8%，服务上涨0.5%。剔除食品、能源和贸易服务后上涨0.4%。",
-      "market_impact": "能源拖低总指数，服务成本仍在上升。若通胀预期比名义收益率降得更快，实际利率仍可能升高。",
+      "id": "cn_innov_20261216",
+      "date_cst": "2026-12-16",
+      "region": "GLOBAL",
+      "category": "top_politics",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "中国外交部",
+      "headline": "中方提出未来三年提供100个科创人才交流项目",
+      "summary": "中方在二十国集团峰会创新议题讲话中提出启动新兴技术科创交流计划，面向感兴趣的发展中国家提供100个科创人才交流项目。",
+      "market_impact": "交流项目数量不代表订单规模。科技企业盈利仍要看合同、交付与回款。",
       "affected_markets": [
         "a_share",
         "hk_stock",
         "us_stock",
-        "rates_bonds_core",
+        "non_us_global_satellite"
+      ],
+      "source_url": "https://www.mfa.gov.cn/zyxw/202612/t20261216_12080683.shtml",
+      "received_at": "2026-12-16T09:40:31.058613+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "3c4ec839c37f19afd737946dc7d735c6cb553549ebaa1cfd5ac450d3b6e31a35",
+      "byte_length": 63223,
+      "time_cst": "07:07",
+      "published_at": "2026-12-16T07:07:00+08:00"
+    },
+    {
+      "id": "us_cp_20261216",
+      "date_cst": "2026-12-16",
+      "region": "US",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "美联储",
+      "headline": "美国两组30天商业票据利率相差24个基点",
+      "summary": "12月14日非金融企业两组30天商业票据利率分别为4.27%和4.51%，相差0.24个百分点。前一个交易日第一组样本不足。",
+      "market_impact": "利率差反映不同信用等级的融资成本差异。缺少上一期可比数字，暂不能判断利差是否扩大。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.federalreserve.gov/releases/cp/rates.htm",
+      "received_at": "2026-12-16T09:40:10.337822+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "096d624473bea2d4a685694fd3b776f49b23e3a6ccbd547ea1db876aae1b2a7c",
+      "byte_length": 108215,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "cn_liquidity_20261216",
+      "date_cst": "2026-12-15",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "上海证券交易所",
+      "headline": "科创板综合指数基金的一家主做市商退出",
+      "summary": "12月16日起，广发证券终止为华泰柏瑞上证科创板综合指数基金（589990）提供主做市服务。",
+      "market_impact": "少了一家报价机构，不等于停止交易。买卖前要比较买卖价差、挂单数量和参考净值。",
+      "affected_markets": [
+        "a_share"
+      ],
+      "source_url": "https://etf.sse.com.cn/disclosure/ssenotice/c/c_20261215_10840906.shtml",
+      "received_at": "2026-12-16T09:42:35.813525+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "f3374fbd2d3387fd6dc403036acb7238df7c4823496efab0139bed3141dbd885",
+      "byte_length": 16578,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "hk_total_20261216",
+      "date_cst": "2026-12-15",
+      "region": "HK",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "香港金融管理局",
+      "headline": "香港银行体系总结余预计小幅回升",
+      "summary": "12月15日收市总结余为540.65亿港元。16日预测为541.13亿港元，增加4,800万港元，来自外汇基金票据及债券利息支付。",
+      "market_impact": "16日数值仍是预测。评估银行间流动性，须再查收市实数与隔夜拆息。",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?offset=0&pagesize=3&sortby=end_of_date&sortorder=desc",
+      "received_at": "2026-12-16T09:40:30.626222+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "404a88f9d0a8e349eedbc33108bbb8ad53fefce45d2650d0f2cdca5158d21cf5",
+      "byte_length": 4607,
+      "source_publication_precision": "day"
+    },
+    {
+      "id": "cn_silver_20261216",
+      "date_cst": "2026-12-16",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "国投瑞银基金",
+      "headline": "白银期货基金提示溢价风险，公告列明的净值早一天",
+      "summary": "国投白银（161226）12月15日收1.281元，管理人提示公告所引1.1570元单位净值对应12月14日。",
+      "market_impact": "不同日期的价格和净值不能直接计算同日溢价。管理人可申请临时停牌，是否执行另查交易所安排。",
+      "affected_markets": [
+        "a_share",
         "gold"
       ],
-      "source_url": "https://www.bls.gov/news.release/ppi.nr0.htm"
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727622.PDF",
+      "received_at": "2026-12-16T09:40:11.557047+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00",
+      "source_sha256": "624f98df9b4c2d53b3d9ca84eff00c3d43250a3cbeddfd19f9256ad589ac96c5",
+      "byte_length": 124021,
+      "source_publication_precision": "day"
     }
   ],
   "events": [
-    {
-      "event_id": "hk_07682_20261216",
-      "date_cst": "2026-12-16",
-      "end_date_cst": "2026-12-16",
-      "date_precision": "exact",
-      "time_cst": "09:00",
-      "region": "HK",
-      "category": "market_structure",
-      "impact_tier": "P1",
-      "title": "保济元和（07682）预期开始买卖",
-      "affected_markets": [
-        "hk_stock"
-      ],
-      "expected_consensus": "若发售在上午8时或之前成为无条件，预计上午9时开始买卖，每手1,000股。",
-      "market_transmission": "每手股数直接影响最低交易金额。",
-      "watch_triggers": {
-        "upside_bull": "买卖价差收窄，交易成本降低。",
-        "downside_bear": "成交不足时，大额订单可能显著改变成交价。"
-      },
-      "pre_event_stance": "以正式分配和挂牌公告为准，开市前核对每手成本。",
-      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1208/2026120800006_c.pdf",
-      "monitor_window_min": 60
-    },
-    {
-      "event_id": "hk_sanxun_06611_delist_20261216",
-      "date_cst": "2026-12-16",
-      "end_date_cst": "2026-12-16",
-      "date_precision": "exact",
-      "time_cst": "09:00",
-      "region": "HK",
-      "category": "market_structure",
-      "impact_tier": "P1",
-      "title": "港交所取消三巽集团（06611）上市地位",
-      "affected_markets": [
-        "hk_stock"
-      ],
-      "expected_consensus": "港交所公告列明12月16日上午9时生效。",
-      "market_transmission": "长期停牌后取消上市，股东不能再通过交易所正常卖出。",
-      "watch_triggers": {
-        "upside_bull": "后续如有资产处置或分配，按公司公告核对。",
-        "downside_bear": "缺乏公开报价和流动性，估值可能大幅折让。"
-      },
-      "pre_event_stance": "核查持仓、托管和后续公司行动。",
-      "source_url": "https://www.hkex.com.hk/News/Regulatory-Announcements/2026/261214news?sc_lang=en",
-      "monitor_window_min": 60
-    },
     {
       "event_id": "cn_159509_halt_20261216",
       "date_cst": "2026-12-16",
@@ -422,11 +565,11 @@
       "region": "CN",
       "category": "market_structure",
       "impact_tier": "P2",
-      "title": "科创板新股羲禾科技（688815 / 申购代码787815）网上申购",
+      "title": "羲禾科技（688815）网上申购，代码787815",
       "affected_markets": [
         "a_share"
       ],
-      "expected_consensus": "科创板新股网上申购日，须具备科创板权限与相应沪市市值，中签后按期缴款。",
+      "expected_consensus": "沪市网上申购时段为09:30至11:30、13:00至15:00，需具备相应权限和市值额度。",
       "market_transmission": "新股定价与上市后成交价可能相差很大。即使符合申购条件，也有破发及本金损失风险。",
       "watch_triggers": {
         "upside_bull": "具备沪市市值底仓的投资者合规参与新股申购。",
@@ -435,6 +578,60 @@
       "pre_event_stance": "先核发行价、行业估值和缴款资金，避免把打新当作固定收益。",
       "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-08/1225712514.PDF",
       "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_513300_resume_20261216",
+      "date_cst": "2026-12-16",
+      "end_date_cst": "2026-12-16",
+      "date_precision": "exact",
+      "time_cst": "10:30",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "华夏纳斯达克100基金（513300）计划复牌",
+      "affected_markets": [
+        "a_share",
+        "us_stock"
+      ],
+      "expected_consensus": "管理人公告16日开市起至10:30暂停交易。",
+      "market_transmission": "复牌后成交价和参考净值可能偏离。",
+      "watch_triggers": {
+        "upside_bull": "买卖价差缩小，成交价接近参考净值。",
+        "downside_bear": "高溢价延续，留意临时停牌公告。"
+      },
+      "pre_event_stance": "先核对实际复牌状态和同期参考净值。",
+      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513300_20261216_F13G.pdf",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:33.487018+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
+    },
+    {
+      "event_id": "cn_63day_20261216",
+      "date_cst": "2026-12-16",
+      "end_date_cst": "2026-12-16",
+      "date_precision": "exact",
+      "time_cst": "10:35",
+      "region": "CN",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "title": "财政部63天贴现国债开始招标",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "竞争性招标面值300亿元，11:35结束。",
+      "market_transmission": "中标价格反映机构对短期国债的需求。",
+      "watch_triggers": {
+        "upside_bull": "中标收益率低于相近期限的现券收益率。",
+        "downside_bear": "中标收益率偏高，留意资金价格。"
+      },
+      "pre_event_stance": "等财政部公布结果后再比较。",
+      "source_url": "https://zwgls.mof.gov.cn/ywgg/202612/t20261215_4006546.htm",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:31.360890+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
     },
     {
       "event_id": "uk_eu_nov_cpi_final_20261216",
@@ -476,15 +673,72 @@
         "rates_bonds_core",
         "gold"
       ],
-      "expected_consensus": "美国商务部普查局 2026 固定日程排定美东 12/16 08:30（北京时间 21:30）公布，全面检验感恩节与黑五全渠道线下+线上消费成色。",
+      "expected_consensus": "美国普查局计划在美东12月16日08:30发布11月零售及餐饮销售初值。",
       "market_transmission": "修正市场对美国四季度居民消费韧性与经济软着陆概率的定价，同步牵动美债与零售消费股。",
       "watch_triggers": {
         "upside_bull": "控制组零售温和稳健，支撑企业盈利且不引发过热加息恐慌。",
         "downside_bear": "消费明显走弱叠高信用利差，放大盈利下修与衰退担忧。"
       },
-      "pre_event_stance": "单家电商销售额不能代替整体消费。等总额、剔除汽车后的读数和前月修订一起公布。",
+      "pre_event_stance": "比较剔除加油站销售后的变化，并核对上月修订。",
       "source_url": "https://www.census.gov/economic-indicators/calendar-listview-2026.html",
       "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_bowman_20261216",
+      "date_cst": "2026-12-16",
+      "end_date_cst": "2026-12-16",
+      "date_precision": "exact",
+      "time_cst": "22:00",
+      "region": "US",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "美联储鲍曼谈货币政策及监管",
+      "affected_markets": [
+        "us_stock",
+        "hk_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美东时间上午9时在纽约讲话，尚无讲话内容。",
+      "market_transmission": "利率预期可能改变融资成本与汇率。",
+      "watch_triggers": {
+        "upside_bull": "若融资条件缓和，留意利率是否回落。",
+        "downside_bear": "若通胀担忧升温，留意长债收益率。"
+      },
+      "pre_event_stance": "阅读讲话原文，区分个人意见和集体决定。",
+      "source_url": "https://www.federalreserve.gov/newsevents/2026-december.htm",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:10.138417+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
+    },
+    {
+      "event_id": "us_ip_20261216",
+      "date_cst": "2026-12-16",
+      "end_date_cst": "2026-12-16",
+      "date_precision": "exact",
+      "time_cst": "22:15",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美联储发布工业生产与产能利用率",
+      "affected_markets": [
+        "us_stock",
+        "a_share",
+        "non_us_global_satellite"
+      ],
+      "expected_consensus": "美国东部时间上午9:15公布。",
+      "market_transmission": "对照产量和设备利用率判断制造业需求。",
+      "watch_triggers": {
+        "upside_bull": "制造业产出和产能利用率同时上升。",
+        "downside_bear": "产量走弱且前值下修。"
+      },
+      "pre_event_stance": "将公用事业和采矿业分开看。",
+      "source_url": "https://www.federalreserve.gov/newsevents/2026-december.htm",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:10.138417+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
     },
     {
       "event_id": "uk_boe_dec_decision_20261217",
@@ -548,10 +802,10 @@
       "category": "macro_data",
       "impact_tier": "P2",
       "title": "美国 11 月进口与出口价格数据",
-      "expected_consensus": "对照官方修订和分项，出口与进口价格分别处理。",
+      "expected_consensus": "美国劳工统计局月历列明，美东12月17日08:30发布11月数据。",
       "market_transmission": "贸易价格经商品成本、汇率和通胀预期影响行业。",
       "pre_event_stance": "接入新资料前核对报告月份、汇率和费税变动。",
-      "source_url": "https://www.bls.gov/schedule/news_release/ximpim.htm",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
       "affected_markets": [
         "us_stock",
         "rates_bonds_core",
@@ -586,6 +840,33 @@
       "pre_event_stance": "先区分卖出、转股和到期兑付，核对券商的申报截止时间及正股风险。",
       "source_url": "https://static.cninfo.com.cn/finalpage/2026-11-20/1225679004.PDF",
       "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_reits_508099_20261217",
+      "date_cst": "2026-12-17",
+      "end_date_cst": "2026-12-17",
+      "date_precision": "window_tbd",
+      "time_cst": "当日解禁",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "建信中关村（508099）解除限售",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "场内解除限售1.8亿份，可流通比例由80%升至100%。",
+      "market_transmission": "新增可交易份额可能改变成交深度。",
+      "watch_triggers": {
+        "upside_bull": "成交增加，报价差距收窄。",
+        "downside_bear": "实际卖出集中，报价差距扩大。"
+      },
+      "pre_event_stance": "解禁数量不能当作实际卖出量。",
+      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-09/508099_20261209_S6FY.pdf",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:11.458793+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
     },
     {
       "event_id": "hk_hkma_retail_4286_coupon_payment_20261217",
@@ -793,6 +1074,33 @@
       "monitor_window_min": 0
     },
     {
+      "event_id": "cn_reits_180306_20261221",
+      "date_cst": "2026-12-21",
+      "end_date_cst": "2026-12-21",
+      "date_precision": "window_tbd",
+      "time_cst": "当日解禁",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "华夏安博仓储（180306）解除限售",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "9,804万份场内份额解除限售，可流通比例升至54.51%。",
+      "market_transmission": "可流通规模变化影响大额交易成本。",
+      "watch_triggers": {
+        "upside_bull": "买盘厚度增加，交易成本下降。",
+        "downside_bear": "卖单集中，买盘承接不足。"
+      },
+      "pre_event_stance": "先看实际交易深度。",
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-15/1225724036.PDF",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:11.469995+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
+    },
+    {
       "event_id": "us_nasdaq100_rebalance_crwv_out_20261221",
       "date_cst": "2026-12-21",
       "end_date_cst": "2026-12-21",
@@ -849,20 +1157,18 @@
       "region": "HK",
       "category": "holiday_schedule",
       "impact_tier": "P2",
-      "title": "欧美与港股圣诞休市窗口（港股通、美股与欧股跨市场休市安排）",
+      "title": "香港圣诞节前半日市及休市安排",
       "affected_markets": [
         "hk_stock",
-        "us_stock",
-        "non_us_global_satellite",
-        "gold"
+        "a_share"
       ],
-      "expected_consensus": "各市场分时安排：12 月 24 日港股半日市（12:00 结束持续交易，适用证券收市竞价时段 12:08–12:10）；纽交所与纳斯达克美东 12 月 24 日 13:00 提早收盘（对应北京时间 12 月 25 日 02:00，美债建议北京时间 12 月 25 日 03:00 早收）；12 月 25 日港股、港股通、美股、欧股与国际期金全天休市，中国 A 股正常开市（12 月 28 日周一港股正常复市）。",
-      "market_transmission": "外盘休市叠欧美税损抛售进入尾声，离岸与商品电子盘流动性骤降，境内跨境基金因一级申赎暂停易出现二级市场溢价失真。",
+      "expected_consensus": "12月24日按节日前半日市安排，25日香港证券市场休市。港股通交易与交收另核两地通知。",
+      "market_transmission": "交易时段缩短，交收日期也可能变化。",
       "watch_triggers": {
         "upside_bull": "四大央行议息逆风全部落地且跨年抛压减轻，为年末观察四步红绿灯右侧信号创造平稳环境。",
         "downside_bear": "外盘休市期间境内散户情绪孤立炒作跨境基金或黄金基金，引发节后复市溢价回撤。"
       },
-      "pre_event_stance": "切忌把外盘休市期间的国内孤立波动外推为全球趋势，严避高溢价跨境基金，黄金继续静待四关全部通过后再评估。",
+      "pre_event_stance": "留意收市竞价、交收日及银行转账截止时间。",
       "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en",
       "monitor_window_min": 0
     },
@@ -913,6 +1219,33 @@
       "pre_event_stance": "年末跨年资金提前衔接逆回购与短融 511360，结合中央经济工作会议定调观察实际投放量。",
       "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/index.html",
       "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_127110_call_20261228",
+      "date_cst": "2026-12-28",
+      "end_date_cst": "2026-12-28",
+      "date_precision": "window_tbd",
+      "time_cst": "收市后",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "广核转债（127110）赎回登记",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "12月24日起停止交易，29日起停止转股，赎回价每张100.19元含息含税。",
+      "market_transmission": "剩余转股时间影响持有人的退出方式。",
+      "watch_triggers": {
+        "upside_bull": "转股办理及时并获确认。",
+        "downside_bear": "错过转股截止时点，按赎回价结算。"
+      },
+      "pre_event_stance": "向券商确认办理截止时间和实际到账日。",
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225726889.PDF",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:10.785329+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
     },
     {
       "event_id": "hk_hkex_yearend_halfday_20261231",

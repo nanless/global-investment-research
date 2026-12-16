@@ -1,0 +1,44 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "market-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T10:14:07+08:00",
+      "finished_at": "2026-12-16T10:17:07+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-16T10:17:07+08:00",
+      "finished_at": "2026-12-16T10:20:07+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-16T10:20:08+08:00",
+      "finished_at": "2026-12-16T10:21:55+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "a7bb45e610889f40b3578082434ccf3193c2f7767c9ce1ea26ce2ed2daff8082",
+      "summary": "2026-12-16T09:55:00+08:00  大盘判断 31 项，参照 3 项"
+    }
+  ]
+}

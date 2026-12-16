@@ -1,0 +1,45 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:39:12+08:00",
+      "finished_at": "2026-12-16T09:40:32+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-16T09:39:12.416615+08:00"
+      ],
+      "output_sha256": "17ba8c91b2cb96e8f312547b0df0501a6c8f6d227f1e834d465617dfdd331583",
+      "summary": "a_share 000990: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000990&startDate=20250410&endDate=20261215: The read operation timed out\na_share 000991: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000991&startDate=20250410&endDate=20261215: The read operation timed out\na_share 932076: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=932076&startDate=20250410&endDate=20261215: The read operation timed out\na_share 000993: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000993&startDate=20250410&endDate=20261215: The read operation timed out\nmarket observations: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000985&startD"
+    },
+    {
+      "started_at": "2026-12-16T09:44:50+08:00",
+      "finished_at": "2026-12-16T09:46:17+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-16T09:44:50.432123+08:00"
+      ],
+      "output_sha256": "2bfe3a230b9464c9e0ed69c7cc6f7471dde9d7236df32cf583414df04ac01a0f",
+      "summary": "a_share 000994: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000994&startDate=20250410&endDate=20261215: The read operation timed out\nmarket observations: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20220903&endDate=20261215: The read operation timed out"
+    },
+    {
+      "started_at": "2026-12-16T09:46:35+08:00",
+      "finished_at": "2026-12-16T09:48:54+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-16T09:46:35.422524+08:00"
+      ],
+      "output_sha256": "a29eb1abec023875b73e5ccf395aeea0a9c2b369e5860b162b409f53e30527ab",
+      "summary": "a_share 000987: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000987&startDate=20250410&endDate=20261215: The read operation timed out\na_share 000988: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000988&startDate=20250410&endDate=20261215: The read operation timed out\na_share 932075: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=932075&startDate=20250410&endDate=20261215: The read operation timed out\na_share 000994: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000994&startDate=20250410&endDate=20261215: The read operation timed out\nmarket observations: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startD"
+    }
+  ]
+}

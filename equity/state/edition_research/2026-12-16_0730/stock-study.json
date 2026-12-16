@@ -1,0 +1,26 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "stock-study",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T10:00:57+08:00",
+      "finished_at": "2026-12-16T10:03:17+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_accuracy.py",
+        "refresh",
+        "--through",
+        "2026-12-15",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-14"
+      ],
+      "output_sha256": "df591da855347b2ef03afca4ad331912a004b59532e09bd6a98cc4d7f56cfa6b",
+      "summary": "2026-12-15，逐股 231 只，市场分组 27 组。"
+    }
+  ]
+}

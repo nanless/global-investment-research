@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "edition-markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:56:05+08:00",
+      "finished_at": "2026-12-16T09:57:38+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--refresh"
+      ],
+      "output_sha256": "9783f5c4428cd05b7ac53b506feb0bef98ea3f02cd836713f8e059f24de93ba8",
+      "summary": "a_share 000995: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000995&startDate=20250410&endDate=20261215: The read operation timed out\n2026-12-16_0730 observations updated"
+    }
+  ]
+}

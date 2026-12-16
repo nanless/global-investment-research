@@ -30206,6 +30206,212 @@
         "按原阈值结算美股到期判断，补查收盘、十年美债和恐慌指数。"
       ],
       "timestamp_cst": "2026-12-15T22:23:50+08:00"
+    },
+    {
+      "run_id": "2026-12-16_0730",
+      "edition_type": "wednesday_morning",
+      "scores": {
+        "data_freshness_and_zero_hallucination": 4,
+        "prior_forecast_calibration": 4,
+        "plain_language_and_strict_readability": 4,
+        "visual_layout_and_pagination": 4,
+        "research_efficiency_and_source_quality": 4,
+        "engine_and_guardrail_reliability": 5
+      },
+      "total_score": 25,
+      "max_score": 30,
+      "review_closure": {
+        "reviewer_completed": true,
+        "candidate_sha256": "fd9c65e0a32c7ab0ffceff1b3444b03b8122ea75d102f5157f503d2aaf625e90",
+        "checks": {
+          "cross_track": {
+            "files": [
+              "gold/data_snapshot.json",
+              "equity/state/market_state.json"
+            ],
+            "evidence": "权益09:55只读黄金09:50。境内股票及转债合计40%，港股离岸35%、港股通25%，美国股票28%，科技不追高。已有持仓与挂单先占预算，黄金右侧不开放。"
+          },
+          "calculations": {
+            "files": [
+              "gold/daily/2026-12-16_0730_早报_黄金深度研报.md",
+              "equity/daily/2026-12-16_0730_a_share.md",
+              "equity/daily/2026-12-16_0730_hk_stock.md",
+              "equity/daily/2026-12-16_0730_us_stock.md",
+              "equity/state/market_state.json",
+              "gold/data_snapshot.json"
+            ],
+            "evidence": "核到沪深融资21938.40亿元，沪深北两融22310.69亿元。标普跌91.12点，09:38恒指低于昨收379.52点，隔夜投放减到期为负1280亿元。纳指科技基金昨收比同期参考净值高38.34%，若净值不变溢价归零每万元约损失2772元。"
+          },
+          "editorial": {
+            "files": [
+              "gold/daily/2026-12-16_0730_早报_黄金深度研报.md",
+              "equity/daily/2026-12-16_0730_a_share.md",
+              "equity/daily/2026-12-16_0730_hk_stock.md",
+              "equity/daily/2026-12-16_0730_us_stock.md"
+            ],
+            "evidence": "复核三篇正文与单项收盘条件，盘中不冒充收盘。15日美股11只行业基金交易价全跌，净值序列却只到14日。正文已披露错期，未用作盘前登记。旧版观察条件继续到期复查。"
+          },
+          "charts_and_fees": {
+            "files": [
+              "gold/daily/2026-12-16_0730_早报_黄金深度研报.md",
+              "equity/daily/2026-12-16_0730_a_share.md",
+              "equity/daily/2026-12-16_0730_hk_stock.md",
+              "equity/daily/2026-12-16_0730_us_stock.md",
+              "equity/state/multi_asset_channels.json",
+              "equity/state/etf_universe.json"
+            ],
+            "evidence": "网页四轨均有图，读者版190页严检通过。债券基金511380口径为0.20%，511180为0.30%。伦敦EQQU图到14日，目录独立核到15日，未连缀缺失日。沪深临停与一级赎回分列。"
+          }
+        },
+        "findings": [
+          {
+            "description": "凌晨深交所清单尚空，沪市名单亦需按日确认。",
+            "status": "resolved",
+            "evidence": "复核沪市十只、深市十一只，另有三只分红停牌。513870交易当日仅赎回，与二级市场复牌分开。"
+          },
+          {
+            "description": "美股历史净值和单日收盘不一致。",
+            "status": "disclosed_caveat",
+            "evidence": {
+              "disposition": "未登记该组开盘前观察。美国年报抓取受限，公告索引部分缺失，未据此认定没有新公告。"
+            }
+          },
+          {
+            "description": "伦敦美元柜台日线缺7月24日。",
+            "status": "disclosed_caveat",
+            "evidence": {
+              "disposition": "图表保留至14日644.85美元，基金目录独立核实15日635.72美元，风险提示已列明两个日期与币种。"
+            }
+          }
+        ],
+        "backfill_rechecks": [
+          {
+            "id": "account_limit_examples_1215",
+            "kind": "data_caveats",
+            "source_url": "https://szs.mof.gov.cn/zhengcefabu/202412/t20241213_3949608.htm",
+            "status": "still_pending",
+            "note": "境内账户股票与转债合计上限40%，离岸港股35%、港股通25%，美股28%。已有持仓、挂单先占用额度。黄金左侧实物底仓每10万元最多3,240元，未扣持仓时不能当成可买金额。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "cn_margin_1215_pending",
+            "kind": "data_caveats",
+            "status": "resolved",
+            "file": "equity/state/policy_calendar.json",
+            "excerpt": "12月15日沪市融资余额约11,545.07亿元，深市10,393.33亿元。合计约21,938.40亿元，较14日少约0.70亿元。",
+            "source_url": "https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261214&endDate=20261215",
+            "note": "上交所15日融资余额1,154,506,663,828元，换成亿元保留两位为11,545.07。"
+          },
+          {
+            "id": "research-us-annual",
+            "kind": "data_caveats",
+            "source_url": "https://www.sec.gov/edgar/searchedgar/companysearch",
+            "status": "still_pending",
+            "note": "美国年报批量接口本次拒绝访问，采用11月30日保存的71家年报资料，报价基准为11月27日。80家公司中余下9家无法按该口径比较。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "research-market-quotes",
+            "kind": "data_caveats",
+            "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20260210&endDate=20260212",
+            "status": "still_pending",
+            "note": "72项行情参照核对一致。上证指数400个历史交易日中，2月11日两源收盘分别为4,131.99和4,131.98点。沪深300、恒指、标普500分别核对400、304、310个交易日，收盘均一致。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "comex_vault_xls_unreadable",
+            "kind": "data_caveats",
+            "source_url": "https://www.cmegroup.com/clearing/operations-and-deliveries/nymex-delivery-notices.html",
+            "status": "still_pending",
+            "note": "芝商所库存工作表仍无法读取最新一行，旧数仅作历史参照。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "qdii_1216_sse_halts_pending",
+            "kind": "data_caveats",
+            "status": "resolved",
+            "file": "equity/daily/2026-12-16_0730_a_share.md",
+            "excerpt": "沪市10 只、深市第一页和第二页合计 11 只跨境基金，计划 10:30 复牌。",
+            "source_url": "https://query.sse.com.cn/sseQuery/commonSoaQuery.do?sqlId=SSE_PL_JYTS_TFPXX_JJ&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=50&startDate=20261216&endDate=20261216",
+            "note": "沪市14条中10只跨境临停，深市两页14项扣除三只分红临停后为11只。"
+          },
+          {
+            "id": "us_filings_1215_index",
+            "kind": "data_caveats",
+            "source_url": "https://www.sec.gov/edgar/searchedgar/companysearch",
+            "status": "still_pending",
+            "note": "过去24小时三市231家公告索引，151家已核、79家仅部分索引、1家自动查询超时。另查阿里斯塔网络申报目录，仅能核对日期，未确定具体时刻。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "etf_1215_nav_pending",
+            "kind": "data_caveats",
+            "source_url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=510300",
+            "status": "still_pending",
+            "note": "181只基金中，自动取得双源收盘9只、单源156只、16只待核。双源且有同日净值凭证的7只。另核港交所16只基金港元柜台与腾讯前收，未替代自动凭证。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "cn_margin_1215_pending",
+            "kind": "pending_backfills",
+            "status": "resolved",
+            "file": "equity/state/policy_calendar.json",
+            "excerpt": "12月15日沪市融资余额约11,545.07亿元，深市10,393.33亿元。合计约21,938.40亿元，较14日少约0.70亿元。",
+            "source_url": "https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261214&endDate=20261215",
+            "note": "上交所15日融资余额1,154,506,663,828元，换成亿元保留两位为11,545.07。"
+          },
+          {
+            "id": "comex_vault_xls_unreadable",
+            "kind": "pending_backfills",
+            "source_url": "https://www.cmegroup.com/clearing/operations-and-deliveries/nymex-delivery-notices.html",
+            "status": "still_pending",
+            "note": "芝商所库存工作表仍无法读取最新一行，旧数仅作历史参照。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "qdii_1216_sse_halts_pending",
+            "kind": "pending_backfills",
+            "status": "resolved",
+            "file": "equity/daily/2026-12-16_0730_a_share.md",
+            "excerpt": "沪市10 只、深市第一页和第二页合计 11 只跨境基金，计划 10:30 复牌。",
+            "source_url": "https://query.sse.com.cn/sseQuery/commonSoaQuery.do?sqlId=SSE_PL_JYTS_TFPXX_JJ&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=50&startDate=20261216&endDate=20261216",
+            "note": "沪市14条中10只跨境临停，深市两页14项扣除三只分红临停后为11只。"
+          },
+          {
+            "id": "us_filings_1215_index",
+            "kind": "pending_backfills",
+            "source_url": "https://www.sec.gov/edgar/searchedgar/companysearch",
+            "status": "still_pending",
+            "note": "过去24小时三市231家公告索引，151家已核、79家仅部分索引、1家自动查询超时。另查阿里斯塔网络申报目录，仅能核对日期，未确定具体时刻。 复核档期为2026-12-16_1800。"
+          },
+          {
+            "id": "etf_1215_nav_pending",
+            "kind": "pending_backfills",
+            "source_url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=510300",
+            "status": "still_pending",
+            "note": "181只基金中，自动取得双源收盘9只、单源156只、16只待核。双源且有同日净值凭证的7只。另核港交所16只基金港元柜台与腾讯前收，未替代自动凭证。 复核档期为2026-12-16_1800。"
+          }
+        ],
+        "gold_source_receipt_sha256": "48178a93ce527b18b77db7c022c886a58f605d77e6ab4fe20d17b5f65c072123"
+      },
+      "prior_predictions_checked": [
+        {
+          "claim": "15日晚报三条单项收盘判断以12月17日为观察日。",
+          "outcome": "pending",
+          "evidence": "尚未到期，早盘未用成交价提前判定。"
+        },
+        {
+          "claim": "凌晨芯片板块反弹若费半转跌即告失效。",
+          "outcome": "hit",
+          "evidence": "02:00费半涨1.14%，常规收盘跌0.52%。失效条件已出现，未计入正式预测成绩。"
+        }
+      ],
+      "tier_a_improvements": [
+        "区分收盘交易价、基金净值和模型日期，日期错位保留缺数。",
+        "将分红停牌的三只基金和高溢价类21只分开核对。"
+      ],
+      "tier_b_patches": [],
+      "tier_c_proposals": [],
+      "next_run_watch": [
+        "复查跨境基金10:30实际复牌及午间是否追加停牌。",
+        "更新15日行业基金正式净值和伦敦美元柜台缺失日线。",
+        "16日美东收盘核对标普单项收盘条件。",
+        "沪深融资、香港结余实报及次月期指结算分别跟踪。"
+      ],
+      "timestamp_cst": "2026-12-16T10:25:00+08:00"
     }
   ]
 }

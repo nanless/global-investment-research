@@ -1,0 +1,43 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:40:32+08:00",
+      "finished_at": "2026-12-16T09:42:11+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-15"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-16T09:42:24+08:00",
+      "finished_at": "2026-12-16T09:44:07+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-15"
+      ],
+      "output_sha256": "f6f02a6d0bb6d081af946b5e4e750e349197e7aee71a112265c2127a5793dc1c",
+      "summary": "港交所收盘凭证 2026-12-15 received 27/27\nA/H 池外 A 股收盘凭证 0/2\n2026-12-16T09:44:06.970177+08:00 231 {'单源待核': 156, '双源相符': 75} {'同日相符': 230, '同日有分歧': 1} {'收盘待核': 76, '本期除权原表待核': 65, '未核年报每股收益': 87, '年度盈利非正': 3}"
+    }
+  ]
+}

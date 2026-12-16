@@ -1337,6 +1337,24 @@
         "date_precision": "window_tbd",
         "available_at": "2026-11-29T10:07:19+08:00",
         "provenance": "git:249ad0f744ac80d1e6d17af722ff0b616d7a361b"
+      },
+      {
+        "event_id": "schedule:hk_global_christmas_holiday_20261225",
+        "title": "香港圣诞节前半日市及休市安排",
+        "detail": "12月24日按节日前半日市安排，25日香港证券市场休市。港股通交易与交收另核两地通知。",
+        "category": "holiday_schedule",
+        "status": "已排期",
+        "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en",
+        "markets": [
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-24",
+        "scheduled_time_cst": "各市场分时",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "brief:cn_state_council_national_team_20261127": [
@@ -4171,6 +4189,25 @@
         "date_precision": "exact",
         "available_at": "2026-12-15T19:18:37.828920+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:us_nov_retail_sales_20261216",
+        "title": "美国公布11月零售和餐饮销售初值",
+        "detail": "美国普查局计划在美东12月16日08:30发布11月零售及餐饮销售初值。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.census.gov/economic-indicators/calendar-listview-2026.html",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "21:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "brief:global_opec_seven_20261129": [
@@ -6301,6 +6338,25 @@
         "scheduled_time_cst": "21:30",
         "date_precision": "exact",
         "available_at": "2026-12-15T19:18:37.828920+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:us_bls_nov_import_export_prices_20261217",
+        "title": "美国 11 月进口与出口价格数据",
+        "detail": "美国劳工统计局月历列明，美东12月17日08:30发布11月数据。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-17",
+        "scheduled_time_cst": "21:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
         "provenance": "现行政策日历"
       }
     ],
@@ -9141,6 +9197,23 @@
         "date_precision": "exact",
         "available_at": "2026-12-15T19:18:37.828920+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:cn_xihe_688815_ipo_20261216",
+        "title": "羲禾科技（688815）网上申购，代码787815",
+        "detail": "沪市网上申购时段为09:30至11:30、13:00至15:00，需具备相应权限和市值额度。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-08/1225712514.PDF",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "09:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "brief:cn_activity_20261215": [
@@ -9575,6 +9648,565 @@
         "reference_date": "2026-12-15",
         "authority": "美国劳工统计局",
         "available_at": "2026-12-15T22:08:54.000710+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_omo_20261216": [
+      {
+        "event_id": "brief:cn_omo_20261216",
+        "title": "央行开展535亿元隔夜逆回购，利率维持1.25%",
+        "detail": "12月16日，一级交易商投标535亿元，全部中标。15日同期限操作为1,815亿元，利率同为1.25%。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026121608502130845/index.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "中国人民银行",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_margin_20261216": [
+      {
+        "event_id": "brief:cn_margin_20261216",
+        "title": "沪市融资增加，深市减少，两市合计略降",
+        "detail": "12月15日沪市融资余额约11,545.07亿元，深市10,393.33亿元。合计约21,938.40亿元，较14日少约0.70亿元。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261214&endDate=20261215",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "上海证券交易所、深圳证券交易所",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_ndx_20261216": [
+      {
+        "event_id": "brief:cn_ndx_20261216",
+        "title": "纳指科技基金昨收高出参考净值38.34%，开市停牌",
+        "detail": "159509于12月15日收2.588元，收盘参考净值1.8707元。16日开市起停牌，计划10:30复牌，停牌期间照常办理赎回。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-16/b14d8337-7623-4104-8202-adb06bff8b5c.PDF",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "景顺长城基金",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_real_20261216": [
+      {
+        "event_id": "brief:us_real_20261216",
+        "title": "十年期美债实际收益率回落至2.77%",
+        "detail": "美国12月15日十年期实际收益率为2.77%，较14日低0.01个百分点。同期限名义收益率从4.86%降至4.84%。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv",
+        "markets": [
+          "gold",
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "美国财政部",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:tw_drawdown_20261216": [
+      {
+        "event_id": "brief:tw_drawdown_20261216",
+        "title": "台湾加权指数盘中跌破35,000点",
+        "detail": "12月15日收36,102.06点。16日盘中一度降至34,989.67点，跌3.08%。09:21:10报35,034.55点，跌2.96%。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ETWII?interval=1m&range=1d",
+        "markets": [
+          "non_us_global_satellite",
+          "a_share",
+          "hk_stock",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "雅虎财经、台湾证券交易所",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:tx_chip_20261216": [
+      {
+        "event_id": "brief:tx_chip_20261216",
+        "title": "台积电美国新园区选址得州，州政府公布投资计划",
+        "detail": "得州州长办公室当地时间12月15日宣布，台积电选定布拉索斯县建设半导体制造园区，计划投资226亿美元，首期预计新增2,099个岗位。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://gov.texas.gov/news/post/governor-abbott-announces-tsmc-expansion-in-brazos-county",
+        "markets": [
+          "us_stock",
+          "non_us_global_satellite",
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "美国得克萨斯州州长办公室",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_boc_20261216": [
+      {
+        "event_id": "brief:hk_boc_20261216",
+        "title": "中行更新港股中期股息，两种币种金额确定",
+        "detail": "中国银行（03988）每10股派人民币1.19元，港元默认派发额为每10股1.3945792港元。12月2日已除净，预计2027年1月22日派发。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1216/2026121600026_c.pdf",
+        "markets": [
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "中国银行",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:g20_energy_20261216": [
+      {
+        "event_id": "brief:g20_energy_20261216",
+        "title": "二十国集团峰会讨论能源通道和关键矿产",
+        "detail": "中方在迈阿密峰会上提出维护能源通道畅通、推动能源来源多元化并加强关键矿产合作。峰会宣言关注能源与农产品贸易受阻的风险。",
+        "category": "geopolitics_energy",
+        "status": "已公布",
+        "source_url": "https://www.mfa.gov.cn/zyxw/202612/t20261216_12080681.shtml",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "中国外交部",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:ny_empire_20261216": [
+      {
+        "event_id": "brief:ny_empire_20261216",
+        "title": "纽约州制造业新订单增加，更多企业提高售价",
+        "detail": "12月纽约州制造业景气指数从7.8升至15.9，新订单指数从3.0升至9.0，售价指数升至35.5，为2022年6月以来最高。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.newyorkfed.org/medialibrary/media/survey/empire/empire2026/2026_12_empire-state-manufacturing-survey.pdf",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "纽约联邦储备银行",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:mof_63_20261216": [
+      {
+        "event_id": "brief:mof_63_20261216",
+        "title": "财政部拟招标300亿元63天贴现国债",
+        "detail": "第八十一期记账式贴现国债定于12月16日10:35至11:35竞争性招标，17日起息，计划2027年2月18日按面值偿还。",
+        "category": "fiscal_policy",
+        "status": "已公布",
+        "source_url": "https://zwgls.mof.gov.cn/ywgg/202612/t20261215_4006546.htm",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "财政部",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_reit_20261216": [
+      {
+        "event_id": "brief:cn_reit_20261216",
+        "title": "盐田港与深圳安居两只不动产基金因分红停牌一小时",
+        "detail": "180301和180501分别每10份分红0.2238元和0.2443元。12月16日开市停牌一小时，计划10:30复牌。场内18日登记、21日除息。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727366.PDF",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "红土创新基金",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_redeem_20261216": [
+      {
+        "event_id": "brief:cn_redeem_20261216",
+        "title": "广核转债12月24日起停止交易，转股窗口更长",
+        "detail": "广核转债（127110）赎回登记日是12月28日。收市后仍未转股的部分将按每张100.19元含息含税赎回，预计2027年1月6日到账。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225726889.PDF",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "中国广核电力",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_housing_20261216": [
+      {
+        "event_id": "brief:hk_housing_20261216",
+        "title": "碧桂园更新重大未决诉讼和仲裁情况",
+        "detail": "截至12月10日，碧桂园及子公司较12月3日新增12宗标的金额5,000万元以上的未决诉讼及仲裁，标的金额合计约22.95亿元。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1216/2026121600028_c.pdf",
+        "markets": [
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "碧桂园控股",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:nyrrp_20261216": [
+      {
+        "event_id": "brief:nyrrp_20261216",
+        "title": "隔夜逆回购接纳额小幅升至3.32亿美元",
+        "detail": "纽约联储12月15日逆回购接纳额为3.32亿美元，14日为3.29亿美元，增加300万美元。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rp/reverserepo/propositions/search.json?startDate=2026-12-10&endDate=2026-12-15",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "纽约联邦储备银行",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:gold_settlement_20261216": [
+      {
+        "event_id": "brief:gold_settlement_20261216",
+        "title": "沪纽金十二月合约完成交割结算",
+        "detail": "12月15日，沪纽金十二月合约交割结算价为每克798.10元。上海纯金同日收盘价为每克798.46元。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sge.com.cn/jjsnotice/10007714",
+        "markets": [
+          "gold",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "上海黄金交易所",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_fx_20261216": [
+      {
+        "event_id": "brief:cn_fx_20261216",
+        "title": "11月银行结汇比售汇多532亿美元",
+        "detail": "11月银行结汇2,881亿美元、售汇2,349亿美元。同期银行代客涉外收入8,738亿美元、对外付款7,849亿美元。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.safe.gov.cn/safe/2026/1215/28253.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "国家外汇管理局",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_innov_20261216": [
+      {
+        "event_id": "brief:cn_innov_20261216",
+        "title": "中方提出未来三年提供100个科创人才交流项目",
+        "detail": "中方在二十国集团峰会创新议题讲话中提出启动新兴技术科创交流计划，面向感兴趣的发展中国家提供100个科创人才交流项目。",
+        "category": "top_politics",
+        "status": "已公布",
+        "source_url": "https://www.mfa.gov.cn/zyxw/202612/t20261216_12080683.shtml",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "中国外交部",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_cp_20261216": [
+      {
+        "event_id": "brief:us_cp_20261216",
+        "title": "美国两组30天商业票据利率相差24个基点",
+        "detail": "12月14日非金融企业两组30天商业票据利率分别为4.27%和4.51%，相差0.24个百分点。前一个交易日第一组样本不足。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://www.federalreserve.gov/releases/cp/rates.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "美联储",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_liquidity_20261216": [
+      {
+        "event_id": "brief:cn_liquidity_20261216",
+        "title": "科创板综合指数基金的一家主做市商退出",
+        "detail": "12月16日起，广发证券终止为华泰柏瑞上证科创板综合指数基金（589990）提供主做市服务。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://etf.sse.com.cn/disclosure/ssenotice/c/c_20261215_10840906.shtml",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "上海证券交易所",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_total_20261216": [
+      {
+        "event_id": "brief:hk_total_20261216",
+        "title": "香港银行体系总结余预计小幅回升",
+        "detail": "12月15日收市总结余为540.65亿港元。16日预测为541.13亿港元，增加4,800万港元，来自外汇基金票据及债券利息支付。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?offset=0&pagesize=3&sortby=end_of_date&sortorder=desc",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-15",
+        "authority": "香港金融管理局",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_silver_20261216": [
+      {
+        "event_id": "brief:cn_silver_20261216",
+        "title": "白银期货基金提示溢价风险，公告列明的净值早一天",
+        "detail": "国投白银（161226）12月15日收1.281元，管理人提示公告所引1.1570元单位净值对应12月14日。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727622.PDF",
+        "markets": [
+          "a_share",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-16",
+        "authority": "国投瑞银基金",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_513300_resume_20261216": [
+      {
+        "event_id": "schedule:cn_513300_resume_20261216",
+        "title": "华夏纳斯达克100基金（513300）计划复牌",
+        "detail": "管理人公告16日开市起至10:30暂停交易。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513300_20261216_F13G.pdf",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "10:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_63day_20261216": [
+      {
+        "event_id": "schedule:cn_63day_20261216",
+        "title": "财政部63天贴现国债开始招标",
+        "detail": "竞争性招标面值300亿元，11:35结束。",
+        "category": "liquidity_treasury",
+        "status": "已排期",
+        "source_url": "https://zwgls.mof.gov.cn/ywgg/202612/t20261215_4006546.htm",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "10:35",
+        "date_precision": "exact",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_bowman_20261216": [
+      {
+        "event_id": "schedule:us_bowman_20261216",
+        "title": "美联储鲍曼谈货币政策及监管",
+        "detail": "美东时间上午9时在纽约讲话，尚无讲话内容。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.federalreserve.gov/newsevents/2026-december.htm",
+        "markets": [
+          "us_stock",
+          "hk_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "22:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_ip_20261216": [
+      {
+        "event_id": "schedule:us_ip_20261216",
+        "title": "美联储发布工业生产与产能利用率",
+        "detail": "美国东部时间上午9:15公布。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.federalreserve.gov/newsevents/2026-december.htm",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "22:15",
+        "date_precision": "exact",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_reits_508099_20261217": [
+      {
+        "event_id": "schedule:cn_reits_508099_20261217",
+        "title": "建信中关村（508099）解除限售",
+        "detail": "场内解除限售1.8亿份，可流通比例由80%升至100%。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-09/508099_20261209_S6FY.pdf",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-17",
+        "scheduled_time_cst": "当日解禁",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_reits_180306_20261221": [
+      {
+        "event_id": "schedule:cn_reits_180306_20261221",
+        "title": "华夏安博仓储（180306）解除限售",
+        "detail": "9,804万份场内份额解除限售，可流通比例升至54.51%。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-15/1225724036.PDF",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-21",
+        "scheduled_time_cst": "当日解禁",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_127110_call_20261228": [
+      {
+        "event_id": "schedule:cn_127110_call_20261228",
+        "title": "广核转债（127110）赎回登记",
+        "detail": "12月24日起停止交易，29日起停止转股，赎回价每张100.19元含息含税。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225726889.PDF",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-28",
+        "scheduled_time_cst": "收市后",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-16T09:56:06.019572+08:00",
         "provenance": "现行政策日历"
       }
     ]

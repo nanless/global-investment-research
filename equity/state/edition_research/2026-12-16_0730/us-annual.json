@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "us-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:39:12+08:00",
+      "finished_at": "2026-12-16T09:39:23+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_annual_evidence.py",
+        "capture",
+        "--quote-date",
+        "2026-12-15"
+      ],
+      "output_sha256": "ef845836442090283b8777d73b0b8da30ecb43cce6fdd3f96fc6cb963f26232d",
+      "summary": "本次年度申报采集失败，{'发行人申报 HTTP 403': 4, '同源访问受限，停止后续请求': 76}。沿用采集于 2026-11-30T13:42:18.726939+00:00 的原快照，行情目标日 2026-11-27，已核 71/80 家。"
+    }
+  ]
+}

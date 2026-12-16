@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "capture-inputs",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:44:56+08:00",
+      "finished_at": "2026-12-16T09:44:56+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--capture"
+      ],
+      "output_sha256": "ed9ecdb85ee0f453d0711f5faa4d6da2b44ab5f4678bd0d018dc5c77b0c4bf7c",
+      "summary": "equity/state/frozen_research/captures/20261216T014456445238Z.json"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "rates",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:39:14+08:00",
+      "finished_at": "2026-12-16T09:39:24+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "369a9efcbf8bdeb3a5ad636bd7dcc9d681888545933acec507110fc15a887d5b",
+      "summary": "2026-12-16T01:39:24+00:00 可用行情 113 共 116 滚动检验 105 可登记 15 异常 [{'source': 'eurocurve', 'method': 'GET', 'received_at': '2026-12-14T09:27:46+00:00', 'refresh_issue': 'URLError', 'sha256': 'b1a3db6780281261f48a166d6c933d720a2cdcd2ce556b016e3f2145f219660b', 'url': 'https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_2Y+PY_10Y?startPeriod=2025-01-01&endPeriod=2026-12-14&format=csvdata'}, {'source': 'ecb', 'method': 'GET', 'received_at': '2026-12-14T09:27:49+00:00', 'refresh_issue': 'URLError', 'sha256': '0b6093b5d610c98ea2e4bc818c427532f71e82560f2ca89e89c5efacc7a42267', 'url': 'https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP+JPY+HKD+CNY+KRW+CHF+CAD+AUD+INR.EUR.SP00.A?startPeriod=2025-01-01&endPeriod=2026-12-14&format=csvdata'}, {'source': 'dr', 'method': 'GET', 'received_at': '2026-12-15T13:46:10+00:00', 'sha256': 'b18a57177a3a67e6e10d9483a44153ebcf06eb8e284c9"
+    }
+  ]
+}

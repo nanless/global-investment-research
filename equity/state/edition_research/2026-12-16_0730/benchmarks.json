@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "benchmarks",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:39:22+08:00",
+      "finished_at": "2026-12-16T09:40:19+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_benchmarks.py",
+        "capture"
+      ],
+      "output_sha256": "a4521d4428f29ee4c73e66cc765cff29b531e86d98350023b81f0530a3b47768",
+      "summary": "2026-12-16T01:40:19.564348+00:00 [('932047', 925.73, '2026-12-15', 2), ('932006', 672.6, '2026-12-15', 2), ('000832', 428.22, '2026-12-15', 2)] [{'code': '000832', 'received_at': '2026-12-15T13:46:17.731222+00:00', 'refresh_issue': 'TimeoutError', 'sha256': 'cdbc6c391d3e8857e60652ff7fd43a6cdcd4d12042ffa08c314cc78a5d253f0a', 'url': 'https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000832&startDate=20250101&endDate=20261215'}, {'code': '932006', 'received_at': '2026-12-15T13:46:17.463483+00:00', 'refresh_issue': 'TimeoutError', 'sha256': 'd23ae80b7e3cd7d420345f6b98b773ca70e534004d95ad714df20e32ded9bf51', 'url': 'https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=932006&startDate=20250101&endDate=20261215'}]"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-16_0730",
+  "step": "sector-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-16T09:57:42+08:00",
+      "finished_at": "2026-12-16T09:57:43+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "13e9a4d30d42aff17b62b10a08e9ba70a56eca14b960e813cf195d94f7dfd58d",
+      "summary": "2026-12-16_0730，共65个行业篮子"
+    }
+  ]
+}

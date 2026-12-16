@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-15T22:09:07.276606+08:00",
-  "ledger_sha256": "4b2753459757314fb7a80cf37d8ad11bca015418206bc23ab5a124a44b0a9b0a",
+  "as_of": "2026-12-16T09:57:40.892216+08:00",
+  "ledger_sha256": "922880e03eb041103539a91672ee77c50bad4fbbdb1143ec5e40a21bb535299c",
   "forecasts": [
     {
       "id": "20261127.a_share.close",
@@ -478,19 +478,113 @@
       "occurred": true,
       "brier": 0.2688614540466393,
       "baseline_brier": 0.33714880332986463
+    },
+    {
+      "id": "20261215.r2.a_share.price",
+      "market": "a_share",
+      "label": "沪深300单项收盘观察",
+      "target": "沪深300常规收盘",
+      "session_date": "2026-12-17",
+      "version": 1,
+      "issued_at": "2026-12-15T17:51:42Z",
+      "expires_at": "2026-12-17T15:00:00+08:00",
+      "registered_at": "2026-12-16T09:39:43.079488+08:00",
+      "entry_mode": "prospective",
+      "rule": {
+        "criteria": [
+          {
+            "op": ">",
+            "series": "idx_sh000300",
+            "threshold": 4050,
+            "unit": "点"
+          }
+        ],
+        "type": "all"
+      },
+      "source_quote": "单独记录一项价格条件。12月17日按交易地日期，若沪深300常规收盘严格高于4,050.00点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。仅这一项不能解除防守。",
+      "publication_url": "https://api.github.com/repos/nanless/global-investment-research/deployments/8576036417/statuses/24905988377",
+      "scenario_weight": null,
+      "evidence_url": "https://github.com/nanless/global-investment-research/blob/4a9aa91a0b102bd175fbffe142f121b35f8a5ed5/equity/daily/2026-12-15_1800_a_share_r2.md#L173",
+      "market_label": "A 股",
+      "status": "pending",
+      "verdict": "尚未到期",
+      "observations": []
+    },
+    {
+      "id": "20261215.r2.hk_stock.price",
+      "market": "hk_stock",
+      "label": "恒生指数单项收盘观察",
+      "target": "恒生指数常规收盘",
+      "session_date": "2026-12-17",
+      "version": 1,
+      "issued_at": "2026-12-15T17:51:42Z",
+      "expires_at": "2026-12-17T16:10:00+08:00",
+      "registered_at": "2026-12-16T09:39:43.079488+08:00",
+      "entry_mode": "prospective",
+      "rule": {
+        "criteria": [
+          {
+            "op": ">",
+            "series": "idx_hkHSI",
+            "threshold": 22800,
+            "unit": "点"
+          }
+        ],
+        "type": "all"
+      },
+      "source_quote": "单独记录一项价格条件。12月17日按交易地日期，若恒生指数常规收盘严格高于22,800.00点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。仅这一项不能解除防守。",
+      "publication_url": "https://api.github.com/repos/nanless/global-investment-research/deployments/8576036417/statuses/24905988377",
+      "scenario_weight": null,
+      "evidence_url": "https://github.com/nanless/global-investment-research/blob/4a9aa91a0b102bd175fbffe142f121b35f8a5ed5/equity/daily/2026-12-15_1800_hk_stock_r2.md#L258",
+      "market_label": "港股",
+      "status": "pending",
+      "verdict": "尚未到期",
+      "observations": []
+    },
+    {
+      "id": "20261215.r2.us_stock.price",
+      "market": "us_stock",
+      "label": "标普500单项收盘观察",
+      "target": "标普500常规收盘",
+      "session_date": "2026-12-17",
+      "version": 1,
+      "issued_at": "2026-12-15T17:51:42Z",
+      "expires_at": "2026-12-18T05:00:00+08:00",
+      "registered_at": "2026-12-16T09:39:43.079488+08:00",
+      "entry_mode": "prospective",
+      "rule": {
+        "criteria": [
+          {
+            "op": ">",
+            "series": "idx_SPX",
+            "threshold": 7374.58,
+            "unit": "点"
+          }
+        ],
+        "type": "all"
+      },
+      "source_quote": "单独记录一项价格条件。12月17日按交易地日期，若标普500常规收盘严格高于7,374.58点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。仅这一项不能解除防守。",
+      "publication_url": "https://api.github.com/repos/nanless/global-investment-research/deployments/8576036417/statuses/24905988377",
+      "scenario_weight": null,
+      "evidence_url": "https://github.com/nanless/global-investment-research/blob/4a9aa91a0b102bd175fbffe142f121b35f8a5ed5/equity/daily/2026-12-15_1800_us_stock_r2.md#L173",
+      "market_label": "美股",
+      "status": "pending",
+      "verdict": "尚未到期",
+      "observations": []
     }
   ],
-  "n_first": 7,
-  "n_versions": 10,
-  "n_public_first": 6,
-  "n_public_versions": 9,
+  "n_first": 10,
+  "n_versions": 13,
+  "n_public_first": 9,
+  "n_public_versions": 12,
   "n_shadow_first": 1,
   "n_shadow_versions": 1,
   "first_status_counts": {
     "outside": 3,
     "not_triggered": 2,
     "triggered": 1,
-    "probability_scored": 1
+    "probability_scored": 1,
+    "pending": 3
   },
   "walk_forward_cutoff_date": "2026-12-14",
   "walk_forward": [
@@ -848,29 +942,29 @@
       "n_test": 65,
       "n_predictions": 715,
       "n_series": 11,
-      "start": "2025-08-22",
-      "end": "2026-12-08",
+      "start": "2025-08-25",
+      "end": "2026-12-09",
       "warmup": 60,
-      "model_error": 6.88087585,
-      "baseline_error": 6.4819859,
-      "skill_pct": -6.1538,
+      "model_error": 6.21674783,
+      "baseline_error": 5.92195086,
+      "skill_pct": -4.978,
       "subperiods": [
         {
-          "start": "2025-08-22",
-          "end": "2026-04-14",
+          "start": "2025-08-25",
+          "end": "2026-04-15",
           "n_test": 32,
-          "skill_pct": -11.2538
+          "skill_pct": -9.0902
         },
         {
-          "start": "2026-04-14",
-          "end": "2026-12-08",
+          "start": "2026-04-15",
+          "end": "2026-12-09",
           "n_test": 33,
-          "skill_pct": -2.785
+          "skill_pct": -2.2025
         }
       ],
       "block_skill_interval_pct": [
-        -11.2311,
-        -2.3876
+        -8.746,
+        -1.8343
       ]
     },
     {
@@ -883,24 +977,24 @@
       "n_test": 15,
       "n_predictions": 165,
       "n_series": 11,
-      "start": "2025-09-15",
-      "end": "2026-11-23",
+      "start": "2025-09-16",
+      "end": "2026-11-24",
       "warmup": 60,
-      "model_error": 35.64529188,
-      "baseline_error": 30.05997078,
-      "skill_pct": -18.5806,
+      "model_error": 32.33307297,
+      "baseline_error": 28.20762467,
+      "skill_pct": -14.6253,
       "subperiods": [
         {
-          "start": "2025-09-15",
-          "end": "2026-04-07",
+          "start": "2025-09-16",
+          "end": "2026-04-08",
           "n_test": 7,
-          "skill_pct": -31.1302
+          "skill_pct": -28.7188
         },
         {
-          "start": "2026-04-07",
-          "end": "2026-11-23",
+          "start": "2026-04-08",
+          "end": "2026-11-24",
           "n_test": 8,
-          "skill_pct": -12.8332
+          "skill_pct": -8.0734
         }
       ],
       "block_skill_interval_pct": null
@@ -9152,9 +9246,9 @@
     "按测试日期平分前后两段以观察稳定性。另将每条模型误差与基准误差配对，每次连续抽取 5 个测试时点，循环重采样 1500 次，报告优势的第 2.5 和 97.5 百分位。少于 25 个时点时留空。区间仅描述已有样本的波动，未作多重比较校正。"
   ],
   "walk_forward_input_sha256": {
-    "equity/state/klines/core.json": "4f027411f7f6a97362bc5e38edafc61baaccaf63f0cd2a3f532b428c6bb68120",
-    "equity/state/market_observations.json": "82c2ef24c87a9db21a70752a62ad2573e544d943a2132df0ea3788dda578580c",
+    "equity/state/klines/core.json": "a26eb861fdd1a18daa661a1c5e6e813601f01ca78f1070880797ee0ebc7da81a",
+    "equity/state/market_observations.json": "868310cf98fb5117a0b338f4ac3669e1c5be9bd9ffda035a5ac355ba0cdfdc89",
     "equity/state/forecast_research_cross_market.json": "5130ddec8a2a35c9a30e60bd9ff0d83dd648800d63def3b24796ad618ebe7a1b"
   },
-  "walk_forward_snapshot_sha256": "be8501a7cc6153f7bf22d48a9437d1ee1ca7a3aa00e9bbc4ea9667f4a439e2a6"
+  "walk_forward_snapshot_sha256": "fc91169d11ca6536d22c4538b32b6dd25b7f21a87e097ddeaad49bce11e71226"
 }
