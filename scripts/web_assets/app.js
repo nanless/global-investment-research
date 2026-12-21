@@ -6560,6 +6560,8 @@
     const riskHeldInput = walletBox.querySelector("[data-wcalc-risk-held]");
     const taxableInput = walletBox.querySelector("[data-wcalc-income]");
     const heldGoldInput = walletBox.querySelector("[data-wcalc-gold-held]");
+    const emergencyMonthsInput = walletBox.querySelector("[data-wcalc-emergency-months]");
+    const monthlyExpenseInput = walletBox.querySelector("[data-wcalc-monthly-expense]");
     const hasOffshoreChk = walletBox.querySelector("[data-wcalc-offshore]");
     const outBucketsEl = walletBox.querySelector("[data-wcalc-buckets]");
     const outRulesEl = walletBox.querySelector("[data-wcalc-rules]");
@@ -6596,15 +6598,21 @@
         return { error: "可投资总额须在 0.1 至 10000 万元之间，最小单位为 1 元。" };
       }
       const total = Math.round(curWan * 10000);
-      const [held = 0, riskHeld = 0] = arguments;
+      const [held = 0, riskHeld = 0, emergencyMonths = 0, monthlyExpense = 0, pendingRisk = 0] = arguments;
       if (!isFiniteNum(held) || held < 0 || held > total) {
         return { error: "请填写已有黄金市值（0 至 " + fmtRmb(total) + "）。金额待核，黄金新增为 0 元。" };
       }
-      // Count fractional holdings conservatively against the whole-yuan budget.
+      if (!isFiniteNum(riskHeld) || riskHeld < 0 || !isFiniteNum(pendingRisk) || pendingRisk < 0) {
+        return { error: "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。" };
+      }
+      if (!isFiniteNum(emergencyMonths) || emergencyMonths < 0 || !isFiniteNum(monthlyExpense) || monthlyExpense < 0) {
+        return { error: "请填写有效的应急储备月数与月刚性支出金额。" };
+      }
+      // Count fractional holdings conservatively once (existing + pending never double-deducted).
       const heldGoldAmt = Math.ceil(held);
-      const riskHeldAmt = Math.ceil(riskHeld);
-      if (!isFiniteNum(riskHeld) || riskHeld < 0 || riskHeldAmt + heldGoldAmt > total) {
-        return {error: "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。"};
+      const riskHeldAmt = Math.ceil(riskHeld + pendingRisk);
+      if (riskHeldAmt + heldGoldAmt > total) {
+        return { error: "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。" };
       }
       function toBasisPoints(pct) {
         // Read published decimal digits directly so 3.27% is 327 bp, never 330.
@@ -6612,6 +6620,42 @@
         const parts = String(pct).split(".");
         return Number(parts[0]) * 100 + Number(((parts[1] || "") + "00").slice(0, 2));
       }
+      function largestRemainderSplit(poolYuan, entries) {
+        const out = {};
+        if (poolYuan <= 0) {
+          for (let i = 0; i < entries.length; i += 1) out[entries[i][0]] = 0;
+          return out;
+        }
+        const raw = entries.map(function (e) { return Math.max(0, Number(e[1]) || 0); });
+        const sumRaw = raw.reduce(function (a, b) { return a + b; }, 0);
+        if (sumRaw <= 0) {
+          for (let i = 0; i < entries.length; i += 1) out[entries[i][0]] = i === 0 ? poolYuan : 0;
+          return out;
+        }
+        const scaled = Math.abs(sumRaw - poolYuan) > 1e-12
+          ? raw.map(function (v) { return v * poolYuan / sumRaw; })
+          : raw.slice();
+        const bases = scaled.map(function (x) { return Math.floor(x); });
+        const rems = scaled.map(function (x, idx) { return Math.round((x - bases[idx]) * 1e12) / 1e12; });
+        let leftover = poolYuan - bases.reduce(function (a, b) { return a + b; }, 0);
+        const order = entries.map(function (_, idx) { return idx; }).sort(function (a, b) {
+          if (rems[b] !== rems[a]) return rems[b] - rems[a];
+          return a - b;
+        });
+        for (let k = 0; k < leftover && k < order.length; k += 1) {
+          bases[order[k]] += 1;
+        }
+        for (let i = 0; i < entries.length; i += 1) out[entries[i][0]] = bases[i];
+        return out;
+      }
+      const totalCash = total - heldGoldAmt - riskHeldAmt;
+      const clampedEmMonths = (emergencyMonths > 0 && monthlyExpense > 0)
+        ? Math.max(6, Math.min(12, Math.round(emergencyMonths)))
+        : 0;
+      const emergencyTarget = clampedEmMonths > 0 ? Math.ceil(monthlyExpense * clampedEmMonths) : 0;
+      const emergencyLocked = emergencyTarget > 0 && totalCash < emergencyTarget;
+      const emergencyShortfallAmt = emergencyLocked ? Math.max(0, emergencyTarget - totalCash) : 0;
+
       const prof = PROFILES[curProfile] || PROFILES.balanced;
       const codes = Array.isArray(wCfg.gold_codes) ? wCfg.gold_codes : [];
       const expired = !(Date.now() < Date.parse(wCfg.expires_at));
@@ -6638,26 +6682,44 @@
       const editionGoldNew = Math.max(0, Math.min(editionGoldLimit, total - riskHeldAmt) - heldGoldAmt);
       const goldBp = expired ? 0 : editionBp;
       const goldLimit = Math.floor(total * goldBp / 10000);
-      const goldNewAmt = Math.max(0, Math.min(goldLimit, total - riskHeldAmt) - heldGoldAmt);
-      const goldAmt = heldGoldAmt + goldNewAmt;
+      const jointCap = Math.floor(total * toBasisPoints(eqCap) / 10000);
+
+      let goldNewAmt = 0;
+      let goldAmt = heldGoldAmt;
+      let eqAmt = 0;
+      let multiAmt = 0;
+      let liqAmt = 0;
+      let stabAmt = 0;
+      if (emergencyLocked) {
+        // Emergency reserve shortfall: strictly lock new equity, multi & gold additions to ¥0.
+        liqAmt = totalCash;
+        stabAmt = 0;
+      } else {
+        const deployableCash = totalCash - emergencyTarget;
+        goldNewAmt = Math.max(0, Math.min(goldLimit - heldGoldAmt, deployableCash));
+        goldAmt = heldGoldAmt + goldNewAmt;
+        // Preserve the profile's relative weights if existing gold exceeds its cap.
+        // Largest-remainder rounding conserves 1 yuan strictly without ever allocating remainder to gold.
+        const scale = (total - goldAmt) / (total - goldLimit);
+        const fromEq = goldAllowed ? Math.min(eqTarget, Math.floor(goldBp / 200)) : 0;
+        // Reserve existing holdings + pending orders once. Count the entire multi bucket towards
+        // the joint cap, even when its fund mix is unknown. Never round a cap up.
+        const deployableAfterGold = deployableCash - goldNewAmt;
+        const room = Math.max(0, Math.min(jointCap - riskHeldAmt, deployableAfterGold));
+        const eqBp = Math.max(0, toBasisPoints(eqTarget) - toBasisPoints(fromEq));
+        eqAmt = Math.min(room, Math.max(0, Math.floor(total * eqBp / 10000 * scale) - riskHeldAmt));
+        multiAmt = Math.min(room - eqAmt, Math.round(total * multiTarget / 100 * scale));
+        const free = total - riskHeldAmt - eqAmt - multiAmt - goldAmt;
+        const liqExact = Math.min(free, Math.max(emergencyTarget, total * prof.liquid / 100 * scale));
+        const stabExact = Math.max(0, free - liqExact);
+        const split = largestRemainderSplit(free, [["stab", stabExact], ["liq", liqExact]]);
+        liqAmt = split.liq;
+        stabAmt = split.stab;
+      }
       const trancheText = goldLeftOk && goldNewAmt > 0
         ? [30, 40, 30].map(weight => "¥" + (goldNewAmt * weight / 100).toLocaleString("en-US", {
           minimumFractionDigits: 2, maximumFractionDigits: 2,
         })).join("、") : "";
-      // Preserve the profile's relative weights if existing gold exceeds its cap.
-      // Only the stable bucket absorbs rounding. Never allocate a remainder to gold.
-      const scale = (total - goldAmt) / (total - goldLimit);
-      const fromEq = goldAllowed ? Math.min(eqTarget, Math.floor(goldBp / 200)) : 0;
-      // Reserve existing holdings first. Count the entire multi bucket towards
-      // the joint cap, even when its fund mix is unknown. Never round a cap up.
-      const jointCap = Math.floor(total * toBasisPoints(eqCap) / 10000);
-      const room = Math.max(0, Math.min(jointCap, total - goldAmt) - riskHeldAmt);
-      const eqBp = Math.max(0, toBasisPoints(eqTarget) - toBasisPoints(fromEq));
-      const eqAmt = Math.min(room, Math.max(0, Math.floor(total * eqBp / 10000 * scale) - riskHeldAmt));
-      const multiAmt = Math.min(room - eqAmt, Math.round(total * multiTarget / 100 * scale));
-      const free = total - riskHeldAmt - eqAmt - multiAmt - goldAmt;
-      const liqAmt = Math.min(free, Math.round(total * prof.liquid / 100 * scale));
-      const stabAmt = free - liqAmt;
       const pct = (amount) => Number((amount * 100 / total).toFixed(2));
       const liqPct = pct(liqAmt);
       const stabPct = pct(stabAmt);
@@ -6689,6 +6751,11 @@
       const multiVehicle = multiAmt ? "此金额已全部计入股票与转债合计上限。核实产品持仓、申赎和溢价后再判断，未核清前保留现金。" : "合计额度已用完或尚待核实，暂停新增。";
       return {
         total: total,
+        totalCash: totalCash,
+        emergencyMonths: clampedEmMonths,
+        emergencyTarget: emergencyTarget,
+        emergencyLocked: emergencyLocked,
+        emergencyShortfallAmt: emergencyShortfallAmt,
         prof: prof,
         goldAllowed: goldAllowed,
         goldCodes: codes.join("/"), goldLotCode: codes[0],
@@ -6714,7 +6781,14 @@
     }
 
     function currentWalletPlan() {
-      return computeWalletPlan(curHasGold ? (heldGoldInput?.valueAsNumber ?? NaN) : 0, riskHeldInput ? riskHeldInput.valueAsNumber : 0);
+      const emMonths = emergencyMonthsInput && emergencyMonthsInput.value !== "" ? emergencyMonthsInput.valueAsNumber : 0;
+      const moExp = monthlyExpenseInput && monthlyExpenseInput.value !== "" ? monthlyExpenseInput.valueAsNumber : 0;
+      return computeWalletPlan(
+        curHasGold ? (heldGoldInput?.valueAsNumber ?? NaN) : 0,
+        riskHeldInput ? riskHeldInput.valueAsNumber : 0,
+        emMonths,
+        moExp
+      );
     }
 
     function renderWallet() {
@@ -6771,6 +6845,13 @@
       if (outRulesEl) {
         const rules = [];
         rules.push("各桶按可投资总额分配，比例最多显示两位小数，以金额为准。已有黄金市值向上取整到元。");
+        if (p.emergencyLocked) {
+          rules.push("🛑 应急刚性支出红线触发：当前可用现金 " + fmtRmb(p.totalCash) + " 低于 " + p.emergencyMonths +
+            " 个月刚性支出应急目标 " + fmtRmb(p.emergencyTarget) + "（缺口 " + fmtRmb(p.emergencyShortfallAmt) +
+            "），已严格锁定新增权益、跨境与黄金额度为 ¥0，请优先补足活钱应急池。");
+        } else if (p.emergencyTarget > 0) {
+          rules.push("💧 已优先预留 " + p.emergencyMonths + " 个月应急储备 " + fmtRmb(p.emergencyTarget) + " 放入活钱应急桶。");
+        }
         rules.push("股票与转债合计上限 " + fmtRmb(p.jointCap) + "，已有及挂单 " +
           fmtRmb(p.riskHeldAmt) + "，权益和多元合计最多再留 " + fmtRmb(p.eqAmt + p.multiAmt) +
           "。上限无需用满。已有持仓超限时保留原金额，新增为零。");
@@ -6873,7 +6954,7 @@
         renderWallet();
       });
     }
-    for (const field of [riskHeldInput, taxableInput]) field?.addEventListener("input", renderWallet);
+    for (const field of [riskHeldInput, taxableInput, emergencyMonthsInput, monthlyExpenseInput]) field?.addEventListener("input", renderWallet);
     if (heldGoldInput) heldGoldInput.addEventListener("input", renderWallet);
     if (taxSelect) {
       taxSelect.addEventListener("change", function () {
@@ -6931,8 +7012,14 @@
       copyBtn.addEventListener("click", function () {
         const p = currentWalletPlan();
         if (p.error) return;
+        const emergencyWarn = p.emergencyLocked
+          ? "🛑 应急刚性支出红线触发：当前可用现金 " + fmtRmb(p.totalCash) + " 低于 " + p.emergencyMonths +
+            " 个月刚性支出应急目标 " + fmtRmb(p.emergencyTarget) + "（缺口 " + fmtRmb(p.emergencyShortfallAmt) +
+            "），已严格锁定新增权益、跨境与黄金额度为 ¥0，请优先补足活钱应急池。\n"
+          : "";
         const summary =
           "【全球投研 · 本刊钱包试算（" + p.prof.label + " · 总计 " + fmtRmb(p.total) + "）】\n" +
+          emergencyWarn +
           "1. 活钱应急 (" + p.liqPct + "%): " + fmtRmb(p.liqAmt) + "\n" +
           "2. 稳健压舱 (" + p.stabPct + "%): " + fmtRmb(p.stabAmt) + "\n" +
           "已有股票与转债及挂单 " + fmtRmb(p.riskHeldAmt) + "，合计上限 " + fmtRmb(p.jointCap) + "。多元金额已计入该上限。\n" +
@@ -6941,6 +7028,7 @@
           "5. 黄金合计 (" + p.goldPct + "%): " + fmtRmb(p.goldAmt) +
           "（已有 " + fmtRmb(p.heldGoldAmt) + "，最多新增 " + fmtRmb(p.goldNewAmt) + "）" +
           (p.expired ? "历史预算仅供复盘，当前黄金新增按 0 元处理。" :
+            p.emergencyLocked ? "应急红线触发期间暂停新增。" :
             p.goldLeftOk ? "左侧上限 " + p.goldCapPct.toFixed(2) + "%，仅限 " + p.goldCodes + "。" +
             (p.trancheText ? "三批预算 " + p.trancheText + "，限价委托，不够一手和佣金则保留现金。" : "") + "右侧、杠杆与金矿 0 元。" :
             p.goldAllowed ? "" : "红灯期暂停新增。") + "\n" +
@@ -8881,16 +8969,1058 @@
     }
   }
 
+  const GIR_WALLET_PROFILES = {
+    conservative: { label: "保守稳健", liquid: 25, stable: 50, equity: 18, multi: 7, goldSlot: 5 },
+    balanced: { label: "均衡成长", liquid: 20, stable: 40, equity: 30, multi: 10, goldSlot: 8 },
+    aggressive: { label: "积极进取", liquid: 15, stable: 28, equity: 42, multi: 15, goldSlot: 10 },
+  };
+
+  const PERSONAL_PENSION_EARLY_TRIGGERS = [
+    {
+      id: "statutory_retirement",
+      title_zh: "达到领取基本养老金年龄（法定退休）",
+      statutory_condition_zh: "参加人达到法定领取基本养老金年龄后，可按月、分次或一次性领取个人养老金。",
+      is_early_before_retirement: false,
+      tax_rule_zh: "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+      id: "complete_loss_of_work_capacity",
+      title_zh: "完全丧失劳动能力",
+      statutory_condition_zh: "经法定劳动能力鉴定机构鉴定为完全丧失劳动能力，可申请提前领取。",
+      is_early_before_retirement: true,
+      tax_rule_zh: "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+      id: "emigration_abroad",
+      title_zh: "出国（境）定居",
+      statutory_condition_zh: "参加人取得出国（境）定居资格并按规定办理核验，可申请提前领取。",
+      is_early_before_retirement: true,
+      tax_rule_zh: "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+      id: "major_medical_expense",
+      title_zh: "大病/大额自付医药费（人社部发〔2024〕87号新增）",
+      statutory_condition_zh: "申请之日前 12 个月内，本人（或配偶、未成年子女）医保目录范围内自付医药费累计超过本省上一年度居民人均可支配收入。",
+      is_early_before_retirement: true,
+      tax_rule_zh: "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+      id: "long_term_unemployment",
+      title_zh: "长期失业领取失业金满 12 个月（人社部发〔2024〕87号新增）",
+      statutory_condition_zh: "申请之日前 2 年内领取失业保险金累计达到 12 个月，可申请提前领取。",
+      is_early_before_retirement: true,
+      tax_rule_zh: "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+      id: "minimum_living_allowance",
+      title_zh: "正在领取城乡最低生活保障金（人社部发〔2024〕87号新增）",
+      statutory_condition_zh: "参加人正在领取城乡最低生活保障金，经核验可申请提前领取。",
+      is_early_before_retirement: true,
+      tax_rule_zh: "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+  ];
+
+  const REVERSE_REPO_STATUTORY_COMMISSION_PCT = { 1: 0.001, 2: 0.002, 3: 0.003, 4: 0.004, 7: 0.005, 14: 0.010, 28: 0.020 };
+  const NFRA_374_DIVIDEND_SCENARIOS = [
+    [0.0, "0% 极端压力（纯保证利益底线）"],
+    [50.0, "50% 严峻下行（分红折半）"],
+    [70.0, "70% 审慎基准（低利率常态压测）"],
+    [100.0, "100% 计划书演示（上限参考，非保证）"],
+  ];
+
+  function allocateLargestRemainder(totalYuan, exactTargets) {
+    const pool = Math.trunc(Number(totalYuan));
+    if (!Number.isFinite(pool) || pool < 0) throw new Error("totalYuan must be >= 0");
+    if (!Array.isArray(exactTargets) || exactTargets.length === 0) return {};
+    const keys = exactTargets.map(function (it) { return Array.isArray(it) ? String(it[0]) : String(it.key); });
+    const raw = exactTargets.map(function (it) { return Math.max(0, Number(Array.isArray(it) ? it[1] : it.exact) || 0); });
+    const out = {};
+    if (pool === 0) {
+      keys.forEach(function (k) { out[k] = 0; });
+      return out;
+    }
+    const sumRaw = raw.reduce(function (a, b) { return a + b; }, 0);
+    if (sumRaw <= 0) {
+      keys.forEach(function (k, idx) { out[k] = idx === 0 ? pool : 0; });
+      return out;
+    }
+    const scaled = Math.abs(sumRaw - pool) > 1e-12 ? raw.map(function (v) { return v * pool / sumRaw; }) : raw.slice();
+    const bases = scaled.map(function (x) { return Math.floor(x); });
+    const rems = scaled.map(function (x, idx) { return Math.round((x - bases[idx]) * 1e12) / 1e12; });
+    const leftover = pool - bases.reduce(function (a, b) { return a + b; }, 0);
+    const order = keys.map(function (_, idx) { return idx; }).sort(function (a, b) {
+      if (rems[b] !== rems[a]) return rems[b] - rems[a];
+      return a - b;
+    });
+    for (let k = 0; k < leftover && k < order.length; k += 1) {
+      bases[order[k]] += 1;
+    }
+    keys.forEach(function (k, idx) { out[k] = bases[idx]; });
+    return out;
+  }
+
+  function toBpExact(pct) {
+    if (pct < 0.01) return 0;
+    const parts = String(pct).split(".");
+    return Number(parts[0]) * 100 + Number(((parts[1] || "") + "00").slice(0, 2));
+  }
+
+  function walletFiveBucketPlan(opts) {
+    const cfg = opts || {};
+    const totalWan = Number(cfg.total_wan == null ? 10.0 : cfg.total_wan);
+    const profileKey = String(cfg.profile || "balanced");
+    const heldGold = Number(cfg.held_gold_rmb == null ? 0 : cfg.held_gold_rmb);
+    const existingRisk = Number(cfg.existing_risk_rmb == null ? 0 : cfg.existing_risk_rmb);
+    const pendingRisk = Number(cfg.pending_risk_rmb == null ? 0 : cfg.pending_risk_rmb);
+    const emergencyMonths = Number(cfg.emergency_months == null ? 0 : cfg.emergency_months);
+    const monthlyExpense = Number(cfg.monthly_expense_rmb == null ? 0 : cfg.monthly_expense_rmb);
+    const wCfg = cfg.w_cfg || {};
+    const expired = Boolean(cfg.expired);
+
+    if (!Number.isFinite(totalWan) || totalWan < 0.1 || totalWan > 10000 ||
+        Math.round(totalWan * 10000) / 10000 !== totalWan) {
+      return { error: "可投资总额须在 0.1 至 10000 万元之间，最小单位为 1 元。" };
+    }
+    const total = Math.round(totalWan * 10000);
+    if (!Number.isFinite(heldGold) || heldGold < 0 || heldGold > total) {
+      return { error: "请填写已有黄金市值（0 至 " + fmtRmbExact(total) + "）。金额待核，黄金新增为 0 元。" };
+    }
+    if (!Number.isFinite(existingRisk) || existingRisk < 0 || !Number.isFinite(pendingRisk) || pendingRisk < 0) {
+      return { error: "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。" };
+    }
+    if (!Number.isFinite(emergencyMonths) || emergencyMonths < 0 || !Number.isFinite(monthlyExpense) || monthlyExpense < 0) {
+      return { error: "请填写有效的应急储备月数与月刚性支出金额。" };
+    }
+    const heldGoldAmt = Math.ceil(heldGold);
+    const riskHeldAmt = Math.ceil(existingRisk + pendingRisk);
+    if (riskHeldAmt + heldGoldAmt > total) {
+      return { error: "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。" };
+    }
+    const totalCash = total - heldGoldAmt - riskHeldAmt;
+    const clampedEmMonths = (emergencyMonths > 0 && monthlyExpense > 0)
+      ? Math.max(6, Math.min(12, Math.round(emergencyMonths)))
+      : 0;
+    const emergencyTarget = clampedEmMonths > 0 ? Math.ceil(monthlyExpense * clampedEmMonths) : 0;
+    const emergencyLocked = emergencyTarget > 0 && totalCash < emergencyTarget;
+    const emergencyShortfallAmt = emergencyLocked ? Math.max(0, emergencyTarget - totalCash) : 0;
+
+    const prof = GIR_WALLET_PROFILES[profileKey] || GIR_WALLET_PROFILES.balanced;
+    const codes = Array.isArray(wCfg.gold_codes) ? wCfg.gold_codes : [];
+    const right = wCfg.gold_new_buy_allowed === true && Number.isFinite(wCfg.track_b_pct) &&
+      wCfg.track_b_pct > 0 && wCfg.track_b_pct <= 8 ? wCfg.track_b_pct : 0;
+    const left = right ? wCfg.track_a_pct : (wCfg.gold_left_ok === true ? wCfg.gold_left_cap_pct : 0);
+    const leftCap = codes.length && Number.isFinite(left) && left > 0 && left <= 7 ? left : 0;
+    const goldAllowed = !expired && right > 0;
+    const goldLeftOk = !expired && !goldAllowed && leftCap > 0;
+    const eqCap = typeof wCfg.eq_cap_pct === "number" && Number.isFinite(wCfg.eq_cap_pct)
+      ? Math.max(0, Math.min(100, wCfg.eq_cap_pct))
+      : 0;
+    const budgets = [wCfg.a_left_budget_pct, wCfg.a_right_budget_pct];
+    const complete = budgets.every(function (x) { return typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 100; });
+    const eqTarget = complete ? Math.min(prof.equity, eqCap, budgets[0] + budgets[1]) : 0;
+    let multiTarget = prof.multi;
+    if (eqCap < prof.equity) {
+      multiTarget = eqCap === 0
+        ? Math.min(prof.multi, 5)
+        : Math.min(prof.multi, Math.max(5, Math.round(prof.multi * (eqCap / prof.equity))));
+    }
+    const editionBp = Math.min(prof.goldSlot * 100, toBpExact(leftCap) + toBpExact(right));
+    const editionGoldLimit = Math.floor(total * editionBp / 10000);
+    const editionGoldNew = Math.max(0, Math.min(editionGoldLimit, total - riskHeldAmt) - heldGoldAmt);
+    const goldBp = expired ? 0 : editionBp;
+    const goldLimit = Math.floor(total * goldBp / 10000);
+    const jointCap = Math.floor(total * toBpExact(eqCap) / 10000);
+
+    let goldNewAmt = 0, goldAmt = heldGoldAmt, eqAmt = 0, multiAmt = 0, liqAmt = 0, stabAmt = 0;
+    if (emergencyLocked) {
+      liqAmt = totalCash;
+      stabAmt = 0;
+    } else {
+      const deployableCash = totalCash - emergencyTarget;
+      goldNewAmt = Math.max(0, Math.min(goldLimit - heldGoldAmt, deployableCash));
+      goldAmt = heldGoldAmt + goldNewAmt;
+      const scale = (total - goldAmt) / (total - goldLimit);
+      const fromEq = goldAllowed ? Math.min(eqTarget, Math.floor(goldBp / 200)) : 0;
+      const deployableAfterGold = deployableCash - goldNewAmt;
+      const room = Math.max(0, Math.min(jointCap - riskHeldAmt, deployableAfterGold));
+      const eqBp = Math.max(0, toBpExact(eqTarget) - toBpExact(fromEq));
+      eqAmt = Math.min(room, Math.max(0, Math.floor(total * eqBp / 10000 * scale) - riskHeldAmt));
+      multiAmt = Math.min(room - eqAmt, Math.round(total * multiTarget / 100 * scale));
+      const free = total - riskHeldAmt - eqAmt - multiAmt - goldAmt;
+      const liqExact = Math.min(free, Math.max(emergencyTarget, total * prof.liquid / 100 * scale));
+      const stabExact = Math.max(0, free - liqExact);
+      const split = allocateLargestRemainder(free, [["stab", stabExact], ["liq", liqExact]]);
+      liqAmt = split.liq;
+      stabAmt = split.stab;
+    }
+    const pct = function (amt) { return Number((amt * 100 / total).toFixed(2)); };
+    const singleStockCap = Math.min(Math.floor(total * 8 / 100), Math.floor(eqAmt / 4));
+    const depositCd5yTotal = Math.ceil(stabAmt * (100 + 1.8 * 5) / 100);
+    return {
+      total: total,
+      profile: profileKey,
+      totalCash: totalCash,
+      emergencyMonths: clampedEmMonths,
+      emergencyTarget: emergencyTarget,
+      emergencyLocked: emergencyLocked,
+      emergencyShortfallAmt: emergencyShortfallAmt,
+      goldAllowed: goldAllowed,
+      goldLeftOk: goldLeftOk,
+      expired: expired,
+      editionGoldNew: editionGoldNew,
+      goldCapPct: goldBp / 100,
+      goldLimit: goldLimit,
+      heldGoldAmt: heldGoldAmt,
+      goldNewAmt: goldNewAmt,
+      goldAmt: goldAmt,
+      riskHeldAmt: riskHeldAmt,
+      jointCap: jointCap,
+      liqAmt: liqAmt,
+      stabAmt: stabAmt,
+      eqAmt: eqAmt,
+      multiAmt: multiAmt,
+      liqPct: pct(liqAmt),
+      stabPct: pct(stabAmt),
+      eqPct: pct(eqAmt),
+      multiPct: pct(multiAmt),
+      goldPct: pct(goldAmt),
+      singleStockCap: singleStockCap,
+      depositCdAmt: stabAmt,
+      depositCd5yTotal: depositCd5yTotal,
+      needsBankSplit: (depositCd5yTotal > 500000) || (stabAmt > 450000),
+      conservedSum: liqAmt + stabAmt + eqAmt + multiAmt + riskHeldAmt + goldAmt,
+    };
+  }
+
+  function simulateCrsAnnualLossAsymmetry(opts) {
+    const cfg = opts || {};
+    const rets = Array.isArray(cfg.annual_returns_pct) ? cfg.annual_returns_pct.map(Number) : [];
+    const principal = finiteOr(cfg.principal_rmb, 500000);
+    const taxR = finiteOr(cfg.cgt_rate, 0.20);
+    if (!rets.length || rets.some(function (r) { return !Number.isFinite(r) || r <= -100; })) {
+      throw new Error("Invalid annual_returns_pct");
+    }
+    const yrs = rets.length;
+    let preTax = principal;
+    let crsVal = principal;
+    let crsTax = 0;
+    let expiredLosses = 0;
+    const schedule = [];
+    for (let i = 0; i < yrs; i += 1) {
+      const rPct = rets[i];
+      const r = rPct / 100;
+      preTax *= (1 + r);
+      const startV = crsVal;
+      const pnl = startV * r;
+      const paid = pnl > 0 ? pnl * taxR : 0;
+      const expL = pnl <= 0 ? Math.abs(pnl) : 0;
+      const endV = Math.max(0, startV + pnl - paid);
+      crsTax += paid;
+      expiredLosses += expL;
+      crsVal = endV;
+      schedule.push({
+        year: i + 1,
+        return_pct: roundTo(rPct, 4),
+        start_rmb: roundTo(startV, 2),
+        pnl_rmb: roundTo(pnl, 2),
+        tax_paid_rmb: roundTo(paid, 2),
+        expired_loss_rmb: roundTo(expL, 2),
+        end_rmb: roundTo(endV, 2),
+      });
+    }
+    const preTaxGain = preTax - principal;
+    const symTax = Math.max(0, preTaxGain) * taxR;
+    const symTerm = preTax - symTax;
+    const cagr = function (term) { return term <= 0 ? -100 : (Math.pow(term / principal, 1 / yrs) - 1) * 100; };
+    const preCagr = cagr(preTax), symCagr = cagr(symTerm), crsCagr = cagr(crsVal);
+    return {
+      principal_rmb: roundTo(principal, 2),
+      years: yrs,
+      cgt_rate_pct: roundTo(taxR * 100, 2),
+      pre_tax_terminal_rmb: roundTo(preTax, 2),
+      pre_tax_net_gain_rmb: roundTo(preTaxGain, 2),
+      pre_tax_cagr_pct: roundTo(preCagr, 3),
+      symmetric_carryforward_tax_rmb: roundTo(symTax, 2),
+      symmetric_carryforward_terminal_rmb: roundTo(symTerm, 2),
+      symmetric_carryforward_cagr_pct: roundTo(symCagr, 3),
+      crs_no_carryforward_tax_rmb: roundTo(crsTax, 2),
+      crs_no_carryforward_terminal_rmb: roundTo(crsVal, 2),
+      crs_no_carryforward_cagr_pct: roundTo(crsCagr, 3),
+      total_expired_losses_rmb: roundTo(expiredLosses, 2),
+      excess_tax_paid_rmb: roundTo(crsTax - symTax, 2),
+      terminal_wealth_drag_rmb: roundTo(symTerm - crsVal, 2),
+      volatility_tax_drag_cagr_bp: roundTo((symCagr - crsCagr) * 100, 1),
+      effective_tax_rate_on_net_gain_pct: preTaxGain > 0 ? roundTo(crsTax / preTaxGain * 100, 2) : null,
+      tax_paid_despite_net_loss: preTaxGain <= 0 && crsTax > 0,
+      yearly_schedule: schedule,
+      safe_annual_quota_usd: 50000,
+    };
+  }
+
+  function qdiiQueueOpportunityCost(opts) {
+    const cfg = opts || {};
+    const principal = Math.max(0, finiteOr(cfg.principal_rmb, 500000));
+    const dailyLimit = cfg.daily_limit_rmb == null ? null : finiteOr(cfg.daily_limit_rmb, null);
+    const yrs = Math.max(1, Math.min(30, Math.round(finiteOr(cfg.years, 10))));
+    const subFee = Math.max(0, finiteOr(cfg.sub_fee_pct, 0)) / 100;
+    const grossRet = Math.max(0, finiteOr(cfg.gross_return_pct, 8)) / 100;
+    const divY = Math.max(0, finiteOr(cfg.div_yield_pct, 1.4)) / 100;
+    const annFee = Math.max(0, finiteOr(cfg.annual_fee_pct, 0.65)) / 100;
+    const divTaxRate = Math.max(0, finiteOr(cfg.div_tax_rate, 0.10));
+    const idleR = Math.max(0, finiteOr(cfg.idle_cash_yield_pct, 1.5)) / 100;
+    const tdpy = Math.max(1, Math.round(finiteOr(cfg.trading_days_per_year, 252)));
+    const priceRet = Math.max(-0.5, grossRet - divY - annFee);
+    const qdiiGrowth1y = Math.max(1e-6, 1 + priceRet + divY * (1 - divTaxRate));
+    const netStart = principal / (1 + subFee);
+    const lumpSumFinal = netStart * Math.pow(qdiiGrowth1y, yrs);
+    if (dailyLimit !== null && dailyLimit <= 0) {
+      const idleFinal = principal * Math.pow(1 + idleR, yrs);
+      const oppCost = Math.max(0, lumpSumFinal - idleFinal);
+      const oppPct = lumpSumFinal > 0 ? (oppCost / lumpSumFinal) * 100 : 0;
+      return {
+        queue_days: null,
+        avg_wait_trading_days: roundTo(yrs * tdpy, 2),
+        avg_wait_years: roundTo(yrs, 4),
+        lump_sum_final_rmb: roundTo(lumpSumFinal, 2),
+        queued_final_rmb: roundTo(idleFinal, 2),
+        opportunity_cost_rmb: roundTo(oppCost, 2),
+        opportunity_cost_pct: roundTo(oppPct, 3),
+        paused: true,
+      };
+    }
+    if (dailyLimit === null || dailyLimit >= principal) {
+      return {
+        queue_days: 1,
+        avg_wait_trading_days: 0,
+        avg_wait_years: 0,
+        lump_sum_final_rmb: roundTo(lumpSumFinal, 2),
+        queued_final_rmb: roundTo(lumpSumFinal, 2),
+        opportunity_cost_rmb: 0,
+        opportunity_cost_pct: 0,
+        paused: false,
+      };
+    }
+    const fullDays = Math.floor(principal / dailyLimit);
+    const rem = principal - fullDays * dailyLimit;
+    const queueDays = fullDays + (rem > 1e-9 ? 1 : 0);
+    const maxDeployDays = Math.round(yrs * tdpy);
+    let weightedWaitDays, avgWaitYears, queuedFinal;
+    if (queueDays > maxDeployDays) {
+      const deployedPrincipal = Math.min(principal, maxDeployDays * dailyLimit);
+      const undeployedPrincipal = Math.max(0, principal - deployedPrincipal);
+      const deployedWaitYears = yrs / 2;
+      const deployedHoldYears = yrs - deployedWaitYears;
+      const deployedFinal = (deployedPrincipal / (1 + subFee)) * Math.pow(1 + idleR, deployedWaitYears) * Math.pow(qdiiGrowth1y, deployedHoldYears);
+      const undeployedFinal = undeployedPrincipal * Math.pow(1 + idleR, yrs);
+      queuedFinal = deployedFinal + undeployedFinal;
+      avgWaitYears = principal > 0 ? (deployedPrincipal * deployedWaitYears + undeployedPrincipal * yrs) / principal : 0;
+      weightedWaitDays = avgWaitYears * tdpy;
+    } else {
+      weightedWaitDays = principal > 0 ? ((fullDays * (fullDays - 1) / 2) * dailyLimit + fullDays * rem) / principal : 0;
+      avgWaitYears = Math.min(yrs, weightedWaitDays / tdpy);
+      const deployedYears = Math.max(0, yrs - avgWaitYears);
+      queuedFinal = netStart * Math.pow(1 + idleR, avgWaitYears) * Math.pow(qdiiGrowth1y, deployedYears);
+    }
+    const oppCost = Math.max(0, lumpSumFinal - queuedFinal);
+    const oppPct = lumpSumFinal > 0 ? (oppCost / lumpSumFinal) * 100 : 0;
+    return {
+      queue_days: queueDays,
+      avg_wait_trading_days: roundTo(weightedWaitDays, 2),
+      avg_wait_years: roundTo(avgWaitYears, 4),
+      lump_sum_final_rmb: roundTo(lumpSumFinal, 2),
+      queued_final_rmb: roundTo(queuedFinal, 2),
+      opportunity_cost_rmb: roundTo(oppCost, 2),
+      opportunity_cost_pct: roundTo(oppPct, 3),
+      paused: false,
+    };
+  }
+
+  function sevenRouteComparison(opts) {
+    const cfg = opts || {};
+    const principal = Math.max(1, finiteOr(cfg.principal_wan, 50)) * 10000;
+    const yrs = Math.max(1, Math.min(30, Math.round(finiteOr(cfg.years, 10))));
+    const grossRet = Math.max(0, finiteOr(cfg.gross_return_pct, 8)) / 100;
+    const divY = Math.max(0, finiteOr(cfg.div_yield_pct, 1.4)) / 100;
+    const qdiiPrem = Math.max(0, finiteOr(cfg.qdii_premium_pct, 2.0)) / 100;
+    const qdiiSubFee = Math.max(0, finiteOr(cfg.qdii_sub_fee_pct, 0.0)) / 100;
+    const scIsEtf = Boolean(cfg.stock_connect_is_etf);
+    const scFxOneWay = Math.max(0, finiteOr(cfg.stock_connect_fx_rt_pct, 0.30)) / 200;
+    const scStampOneWay = scIsEtf ? 0 : 0.001;
+    const scAnnFee = scIsEtf ? 0.005 : 0;
+    const hkDom = String(cfg.hk_tax_domicile || "H_20%").trim();
+    const scDivTax = hkDom === "RED_28%" ? 0.28 : (hkDom === "CH_35%" ? 0.35 : 0.20);
+    const mrfAnnFee = Math.max(0, finiteOr(cfg.mrf_annual_fee_pct, 1.20)) / 100;
+    const mrfSubFee = Math.max(0, finiteOr(cfg.mrf_sub_fee_pct, 0.15)) / 100;
+    const mrfCode = String(cfg.mrf_code || "").trim().toUpperCase();
+    const mrfBanned = mrfCode === "968118";
+    const wmcAnnFee = Math.max(0, finiteOr(cfg.wmc_annual_fee_pct, 0.85)) / 100;
+    const wmcFxOneWay = Math.max(0, finiteOr(cfg.wmc_fx_rt_pct, 0.30)) / 200;
+    const gbaEligible = cfg.gba_eligible == null ? true : Boolean(cfg.gba_eligible);
+    const wmcExceedsQuota = principal > 3000000;
+    const crsOn = cfg.crs_china_iit == null ? true : Boolean(cfg.crs_china_iit);
+    const usWhtPct = cfg.us_wht_pct == null ? 10 : Number(cfg.us_wht_pct);
+    if (!Number.isFinite(usWhtPct) || usWhtPct < 0 || usWhtPct > 100) {
+      throw new RangeError("Invalid dividend withholding");
+    }
+    const usWht = usWhtPct / 100;
+    const treatyElig = cfg.treaty_eligible == null ? true : Boolean(cfg.treaty_eligible);
+    let credit = null;
+    if (cfg.cn_creditable_pct != null) {
+      const rawCreditPct = Number(cfg.cn_creditable_pct);
+      const maxCredit = Math.min(usWht, 0.20, treatyElig ? 0.10 : 1.0);
+      if (!Number.isFinite(rawCreditPct) || rawCreditPct < 0 || rawCreditPct / 100 > maxCredit) {
+        throw new RangeError("Credit exceeds the permitted scenario limit");
+      }
+      credit = rawCreditPct / 100;
+    } else if (treatyElig && usWht <= 0.10) {
+      credit = usWht;
+    }
+    const usPending = crsOn && credit === null;
+    const usCnTopup = crsOn && credit !== null ? Math.max(0, 0.20 - credit) : 0;
+    const usDivEff = usWht + usCnTopup;
+    const isDistUcits = String(cfg.ucits_mode || "acc").trim().toLowerCase() === "dist";
+    const ucitsDivEff = crsOn && isDistUcits ? (1 - 0.85 * 0.80) : 0.15;
+    const fxOneWay = Math.max(0, finiteOr(cfg.fx_roundtrip_pct, 0.60)) / 200;
+    const wireOneWay = Math.max(0, finiteOr(cfg.wire_roundtrip_rmb, 600)) / 2;
+    const cgtRate = crsOn ? 0.20 : 0.0;
+    const usdCny = cfg.usd_cny == null ? 7.20 : finiteOr(cfg.usd_cny, null);
+    const usTicker = String(cfg.us_ticker || "").trim().toUpperCase();
+    const isPtp = ["USO", "UNG", "DBC", "DBO", "GSG"].indexOf(usTicker) !== -1;
+
+    const queueInfo = qdiiQueueOpportunityCost({
+      principal_rmb: principal,
+      daily_limit_rmb: cfg.qdii_daily_limit_rmb == null ? null : cfg.qdii_daily_limit_rmb,
+      years: yrs,
+      gross_return_pct: grossRet * 100,
+      div_yield_pct: divY * 100,
+      annual_fee_pct: 0.65,
+      div_tax_rate: 0.10,
+      sub_fee_pct: qdiiSubFee * 100,
+      idle_cash_yield_pct: finiteOr(cfg.idle_cash_yield_pct, 1.5),
+    });
+
+    function simStd(entryDrag, exitDrag, wireIn, wireOut, annFee, divTaxRate, acc, rCgt) {
+      let cap = Math.max(0, (principal - wireIn) / (1 + entryDrag));
+      let basis = cap;
+      const priceRet = Math.max(-0.5, grossRet - divY - annFee);
+      for (let y = 0; y < yrs; y += 1) {
+        const divNet = cap * divY * (1 - divTaxRate);
+        cap = cap * (1 + priceRet) + divNet;
+        if (!acc) basis += divNet;
+      }
+      const cgtPaid = Math.max(0, cap - basis) * rCgt;
+      const finalVal = Math.max(0, (cap - cgtPaid) * (1 - exitDrag) - wireOut);
+      const effCagr = finalVal > 0 ? (Math.pow(finalVal / principal, 1 / yrs) - 1) * 100 : -100;
+      return { finalVal: finalVal, cgtPaid: cgtPaid, effCagr: effCagr, cap: cap };
+    }
+
+    const otcFinal = queueInfo.queued_final_rmb;
+    const otcCagr = otcFinal > 0 ? (Math.pow(otcFinal / principal, 1 / yrs) - 1) * 100 : -100;
+    const etfSim = simStd(qdiiPrem + 0.0005, 0, 0, 0, 0.0065, 0.10, true, 0);
+    const scSim = simStd(scFxOneWay + scStampOneWay, scFxOneWay + scStampOneWay, 0, 0, scAnnFee, scDivTax, false, 0);
+    const mrfSim = simStd(mrfSubFee, 0, 0, 0, mrfAnnFee, 0.20, false, 0);
+    const wmcSim = simStd(wmcFxOneWay, wmcFxOneWay, 0, 0, wmcAnnFee, 0.15, true, 0);
+    const ucSim = simStd(fxOneWay, fxOneWay, wireOneWay, wireOneWay, 0.0007, ucitsDivEff, !isDistUcits, cgtRate);
+
+    let usRoute;
+    if (usPending) {
+      usRoute = {
+        id: "us_etf", final_val: null, cgt_paid: null, eff_cagr_pct: null, effective_div_tax_pct: null,
+        annual_fee_pct: 0.03, tax_credit_pending: true, blocked_premium: false, blocked_compliance: false,
+        us_estate_tax_applies: true, us_estate_tax_threshold_usd: 60000, estate_cliff_exceeded: null,
+      };
+    } else {
+      const usSim = simStd(fxOneWay, fxOneWay, wireOneWay, wireOneWay, 0.0003, usDivEff, false, cgtRate);
+      const endFmvUsd = usdCny && usdCny > 0 ? usSim.cap / usdCny : null;
+      usRoute = {
+        id: "us_etf", final_val: roundTo(usSim.finalVal, 2), cgt_paid: roundTo(usSim.cgtPaid, 2),
+        eff_cagr_pct: roundTo(usSim.effCagr, 4), effective_div_tax_pct: roundTo(usDivEff * 100, 2),
+        annual_fee_pct: 0.03, tax_credit_pending: false, blocked_premium: false, blocked_compliance: isPtp,
+        us_estate_tax_applies: true, us_estate_tax_threshold_usd: 60000,
+        terminal_gross_fmv_usd: endFmvUsd !== null ? roundTo(endFmvUsd, 2) : null,
+        estate_cliff_exceeded: endFmvUsd !== null ? endFmvUsd > 60000 : null,
+      };
+    }
+
+    const routes = [
+      {
+        id: "qdii_otc", final_val: roundTo(otcFinal, 2), cgt_paid: 0, eff_cagr_pct: roundTo(otcCagr, 4),
+        effective_div_tax_pct: 10, annual_fee_pct: 0.65, blocked_premium: false, blocked_compliance: queueInfo.paused,
+        queue_days: queueInfo.queue_days, queue_opportunity_cost_rmb: queueInfo.opportunity_cost_rmb,
+        us_estate_tax_applies: false,
+      },
+      {
+        id: "qdii_etf", final_val: roundTo(etfSim.finalVal, 2), cgt_paid: roundTo(etfSim.cgtPaid, 2),
+        eff_cagr_pct: roundTo(etfSim.effCagr, 4), effective_div_tax_pct: 10, annual_fee_pct: 0.65,
+        blocked_premium: qdiiPrem >= 0.02, blocked_compliance: false, us_estate_tax_applies: false,
+      },
+      {
+        id: "stock_connect", final_val: roundTo(scSim.finalVal, 2), cgt_paid: roundTo(scSim.cgtPaid, 2),
+        eff_cagr_pct: roundTo(scSim.effCagr, 4), effective_div_tax_pct: roundTo(scDivTax * 100, 2),
+        annual_fee_pct: roundTo(scAnnFee * 100, 2), cgt_exempt_until: "2027-12-31",
+        blocked_premium: false, blocked_compliance: false, us_estate_tax_applies: false,
+      },
+      {
+        id: "mrf", final_val: roundTo(mrfSim.finalVal, 2), cgt_paid: roundTo(mrfSim.cgtPaid, 2),
+        eff_cagr_pct: roundTo(mrfSim.effCagr, 4), effective_div_tax_pct: 20, annual_fee_pct: roundTo(mrfAnnFee * 100, 2),
+        mainland_sales_cap_pct: 80, cgt_exempt_until: "2027-12-31",
+        blocked_premium: false, blocked_compliance: mrfBanned, us_estate_tax_applies: false,
+      },
+      {
+        id: "wmc_2", final_val: roundTo(wmcSim.finalVal, 2), cgt_paid: roundTo(wmcSim.cgtPaid, 2),
+        eff_cagr_pct: roundTo(wmcSim.effCagr, 4), effective_div_tax_pct: 15, annual_fee_pct: roundTo(wmcAnnFee * 100, 2),
+        closed_loop_quota_rmb: 3000000, exceeds_quota: wmcExceedsQuota, gba_eligible: gbaEligible,
+        blocked_premium: false, blocked_compliance: (!gbaEligible) || wmcExceedsQuota, us_estate_tax_applies: false,
+      },
+      usRoute,
+      {
+        id: "ucits_ie", final_val: roundTo(ucSim.finalVal, 2), cgt_paid: roundTo(ucSim.cgtPaid, 2),
+        eff_cagr_pct: roundTo(ucSim.effCagr, 4), effective_div_tax_pct: roundTo(ucitsDivEff * 100, 2),
+        annual_fee_pct: 0.07, ucits_mode: isDistUcits ? "dist" : "acc",
+        blocked_premium: false, blocked_compliance: false, us_estate_tax_applies: false,
+      },
+    ];
+    const eligVals = routes
+      .filter(function (r) { return r.final_val !== null && !r.tax_credit_pending && !r.blocked_premium && !r.blocked_compliance; })
+      .map(function (r) { return r.final_val; });
+    const bestVal = eligVals.length ? Math.max.apply(null, eligVals) : null;
+    let bestRouteId = null;
+    routes.forEach(function (r) {
+      r.is_best = Boolean(!usPending && bestVal !== null && r.final_val !== null && !r.tax_credit_pending &&
+        !r.blocked_premium && !r.blocked_compliance && Math.abs(r.final_val - bestVal) < 1.0);
+      if (r.is_best && bestRouteId === null) bestRouteId = r.id;
+    });
+    const crsAsym = Array.isArray(cfg.annual_returns_pct) && cfg.annual_returns_pct.length
+      ? simulateCrsAnnualLossAsymmetry({ annual_returns_pct: cfg.annual_returns_pct, principal_rmb: principal })
+      : null;
+    return {
+      principal_rmb: roundTo(principal, 2),
+      years: yrs,
+      crs_china_iit: crsOn,
+      route_count: routes.length,
+      best_route_id: bestRouteId,
+      routes: routes,
+      qdii_queue_cost: queueInfo,
+      crs_loss_asymmetry: crsAsym,
+      safe_annual_quota_usd: 50000,
+    };
+  }
+
+  function simulateAmortizationJs(principal, monthlyRate, months, method, discMonthly, fixedPayment, fixedPrinPmt) {
+    if (principal <= 1e-9 || months <= 0) {
+      return { months: 0, first_payment_rmb: 0, last_payment_rmb: 0, monthly_decrease_rmb: 0, total_interest_rmb: 0, total_payment_rmb: 0, payment_pv_rmb: 0 };
+    }
+    let bal = principal, totalInt = 0, totalPmt = 0, pv = 0, firstPmt = 0, lastPmt = 0, actualM = 0, monthlyDec = 0;
+    if (method === "equal_installment") {
+      const pmtSched = fixedPayment != null ? fixedPayment : (monthlyRate > 0 ? bal * monthlyRate / (1 - Math.pow(1 + monthlyRate, -months)) : bal / months);
+      for (let m = 1; m <= months; m += 1) {
+        if (bal <= 1e-9) break;
+        const interest = bal * monthlyRate;
+        const prinPaid = (fixedPayment == null && m === months) ? bal : Math.min(bal, Math.max(0, pmtSched - interest));
+        const actualPmt = prinPaid + interest;
+        bal = Math.max(0, bal - prinPaid);
+        totalInt += interest;
+        totalPmt += actualPmt;
+        pv += actualPmt / Math.pow(discMonthly, m);
+        if (m === 1) firstPmt = actualPmt;
+        lastPmt = actualPmt;
+        actualM = m;
+        if (bal <= 1e-9) break;
+      }
+    } else {
+      const prinSched = fixedPrinPmt != null ? fixedPrinPmt : bal / months;
+      for (let m = 1; m <= months; m += 1) {
+        if (bal <= 1e-9) break;
+        const interest = bal * monthlyRate;
+        const prinPaid = (fixedPrinPmt == null && m === months) ? bal : Math.min(bal, prinSched);
+        const actualPmt = prinPaid + interest;
+        bal = Math.max(0, bal - prinPaid);
+        totalInt += interest;
+        totalPmt += actualPmt;
+        pv += actualPmt / Math.pow(discMonthly, m);
+        if (m === 1) firstPmt = actualPmt;
+        lastPmt = actualPmt;
+        actualM = m;
+        if (bal <= 1e-9) break;
+      }
+      monthlyDec = prinSched * monthlyRate;
+    }
+    return {
+      months: actualM,
+      first_payment_rmb: roundTo(firstPmt, 2),
+      last_payment_rmb: roundTo(lastPmt, 2),
+      monthly_decrease_rmb: roundTo(monthlyDec, 2),
+      total_interest_rmb: roundTo(totalInt, 2),
+      total_payment_rmb: roundTo(totalPmt, 2),
+      payment_pv_rmb: roundTo(pv, 2),
+    };
+  }
+
+  function mortgageComparison(opts) {
+    const cfg = opts || {};
+    const ratePct = cfg.mortgage_rate_pct == null ? 3.05 : Number(cfg.mortgage_rate_pct);
+    const principal = cfg.remaining_principal_rmb == null ? 800000 : Number(cfg.remaining_principal_rmb);
+    const rawMonths = cfg.remaining_months == null ? 240 : Number(cfg.remaining_months);
+    const months = Number.isFinite(rawMonths) ? Math.trunc(rawMonths) : NaN;
+    const prepay = cfg.partial_prepayment_rmb == null ? 200000 : Number(cfg.partial_prepayment_rmb);
+    const altYield = cfg.candidate_after_tax_yield_pct == null ? 1.70 : Number(cfg.candidate_after_tax_yield_pct);
+    const method = String(cfg.repayment_method == null ? "equal_installment" : cfg.repayment_method);
+    const penPct = cfg.penalty_pct == null ? 0 : Number(cfg.penalty_pct);
+    if (
+      !Number.isFinite(ratePct) || ratePct < 0 || ratePct > 100 ||
+      !Number.isFinite(principal) || principal <= 0 ||
+      !Number.isFinite(months) || months < 1 || months > 600 ||
+      !Number.isFinite(prepay) || prepay < 0 || prepay >= principal ||
+      !Number.isFinite(altYield) || altYield < 0 || altYield > 100 ||
+      !Number.isFinite(penPct) || penPct < 0 || penPct > 100 ||
+      (method !== "equal_installment" && method !== "equal_principal")
+    ) {
+      throw new RangeError("Invalid mortgage comparison parameters");
+    }
+    const rM = ratePct / 1200;
+    const discM = Math.pow(1 + altYield / 100, 1 / 12);
+    const penaltyRmb = prepay * penPct / 100;
+    const newPrincipal = principal - prepay;
+
+    const origInst = simulateAmortizationJs(principal, rM, months, "equal_installment", discM, null, null);
+    const origPrin = simulateAmortizationJs(principal, rM, months, "equal_principal", discM, null, null);
+    const orig = method === "equal_installment" ? origInst : origPrin;
+
+    const redSim = simulateAmortizationJs(newPrincipal, rM, months, method, discM, null, null);
+    const redIntSaved = roundTo(orig.total_interest_rmb - redSim.total_interest_rmb, 2);
+    const redPvSaved = roundTo(orig.payment_pv_rmb - redSim.payment_pv_rmb - prepay - penaltyRmb, 2);
+
+    const shortSim = method === "equal_installment"
+      ? simulateAmortizationJs(newPrincipal, rM, months, "equal_installment", discM,
+          rM > 0 ? principal * rM / (1 - Math.pow(1 + rM, -months)) : principal / months, null)
+      : simulateAmortizationJs(newPrincipal, rM, months, "equal_principal", discM, null, principal / months);
+    const shortIntSaved = roundTo(orig.total_interest_rmb - shortSim.total_interest_rmb, 2);
+    const shortPvSaved = roundTo(orig.payment_pv_rmb - shortSim.payment_pv_rmb - prepay - penaltyRmb, 2);
+
+    return {
+      repayment_method: method,
+      mortgage_rate_pct: roundTo(ratePct, 3),
+      remaining_principal_rmb: roundTo(principal, 2),
+      partial_prepayment_rmb: roundTo(prepay, 2),
+      penalty_rmb: roundTo(penaltyRmb, 2),
+      original: orig,
+      equal_installment_baseline: origInst,
+      equal_principal_baseline: origPrin,
+      equal_principal_interest_saving_vs_installment_rmb: roundTo(origInst.total_interest_rmb - origPrin.total_interest_rmb, 2),
+      reduce_payment: Object.assign({}, redSim, {
+        interest_saved_rmb: redIntSaved,
+        pv_saving_rmb: redPvSaved,
+        monthly_payment_drop_rmb: roundTo(orig.first_payment_rmb - redSim.first_payment_rmb, 2),
+      }),
+      shorten_term: Object.assign({}, shortSim, {
+        months_saved: months - shortSim.months,
+        interest_saved_rmb: shortIntSaved,
+        pv_saving_rmb: shortPvSaved,
+      }),
+      extra_interest_saved_by_shorten_rmb: roundTo(shortIntSaved - redIntSaved, 2),
+      better_nominal_interest_mode: shortIntSaved > redIntSaved + 1e-6 ? "shorten_term" : (redIntSaved > shortIntSaved + 1e-6 ? "reduce_payment" : "tie"),
+      better_pv_mode: shortPvSaved > redPvSaved + 1e-6 ? "shorten_term" : (redPvSaved > shortPvSaved + 1e-6 ? "reduce_payment" : "tie"),
+    };
+  }
+
+  function optimalMortgageTailPrincipal(opts) {
+    const cfg = opts || {};
+    const ratePct = cfg.mortgage_rate_pct == null ? 3.05 : Number(cfg.mortgage_rate_pct);
+    const principal = cfg.remaining_principal_rmb == null ? 800000 : Number(cfg.remaining_principal_rmb);
+    const rawMonths = cfg.remaining_months == null ? 240 : Number(cfg.remaining_months);
+    const months = Number.isFinite(rawMonths) ? Math.trunc(rawMonths) : NaN;
+    const altYield = cfg.candidate_after_tax_yield_pct == null ? 1.70 : Number(cfg.candidate_after_tax_yield_pct);
+    const claimFirst = cfg.claim_first_mortgage_deduction == null ? true : Boolean(cfg.claim_first_mortgage_deduction);
+    const margTax = cfg.marginal_tax_pct == null ? 20 : Number(cfg.marginal_tax_pct);
+    const rawDedMonths = cfg.deductible_months == null ? 120 : Number(cfg.deductible_months);
+    const dedMonthsIn = Number.isFinite(rawDedMonths) ? Math.trunc(rawDedMonths) : NaN;
+    const sharePct = cfg.deduction_share_pct == null ? 100 : Number(cfg.deduction_share_pct);
+    const rawIncome = cfg.annual_taxable_income_rmb == null ? null : Number(cfg.annual_taxable_income_rmb);
+    const method = String(cfg.repayment_method == null ? "equal_installment" : cfg.repayment_method);
+    const penPct = cfg.penalty_pct == null ? 0 : Number(cfg.penalty_pct);
+    const rawMinTail = cfg.min_tail_principal_rmb == null ? 10000 : Number(cfg.min_tail_principal_rmb);
+    if (
+      !Number.isFinite(ratePct) || ratePct < 0 || ratePct > 100 ||
+      !Number.isFinite(principal) || principal <= 0 ||
+      !Number.isFinite(months) || months < 1 || months > 600 ||
+      !Number.isFinite(altYield) || altYield < 0 || altYield > 100 ||
+      !Number.isFinite(penPct) || penPct < 0 || penPct > 100 ||
+      !Number.isFinite(margTax) || margTax < 0 || margTax > 45 ||
+      !Number.isFinite(dedMonthsIn) ||
+      (sharePct !== 50 && sharePct !== 100) ||
+      (rawIncome !== null && (!Number.isFinite(rawIncome) || rawIncome < 0)) ||
+      !Number.isFinite(rawMinTail) ||
+      (method !== "equal_installment" && method !== "equal_principal")
+    ) {
+      throw new RangeError("Invalid optimal mortgage tail parameters");
+    }
+    const minTail = Math.max(0, rawMinTail);
+
+    const rM = ratePct / 1200;
+    const discM = Math.pow(1 + altYield / 100, 1 / 12);
+    const tenKSim = simulateAmortizationJs(10000, rM, months, method, discM, null, null);
+    let unitPv = 0;
+    if (method === "equal_installment") {
+      const pmt1 = rM > 0 ? rM / (1 - Math.pow(1 + rM, -months)) : 1 / months;
+      for (let m = 1; m <= months; m += 1) unitPv += pmt1 / Math.pow(discM, m);
+    } else {
+      const p1 = 1 / months;
+      for (let m = 1; m <= months; m += 1) unitPv += (p1 + (1 - (m - 1) / months) * rM) / Math.pow(discM, m);
+    }
+    const benefitPerYuan = unitPv - 1 - penPct / 100;
+    const monthlyDed = claimFirst ? FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB * (sharePct / 100) : 0;
+    const effDedMonths = monthlyDed > 0 ? Math.min(Math.max(0, dedMonthsIn), Math.min(months, 240)) : 0;
+    const taxSave = function (nMo) {
+      const ded = monthlyDed * nMo;
+      if (rawIncome === null) return ded * margTax / 100;
+      return comprehensiveTax(rawIncome) - comprehensiveTax(Math.max(0, rawIncome - ded));
+    };
+    const annualTaxSave = taxSave(Math.min(12, effDedMonths));
+    let taxPv = 0;
+    for (let i = 0; i < effDedMonths; i += 12) {
+      taxPv += taxSave(Math.min(12, effDedMonths - i)) / Math.pow(discM, Math.min(i + 12, months));
+    }
+    const staticZeroCost = ratePct > 0 ? annualTaxSave * 100 / ratePct : 0;
+    let strategy, optTail, pvBeTail;
+    if (benefitPerYuan <= 1e-12) {
+      strategy = "keep_full_loan";
+      optTail = principal;
+      pvBeTail = null;
+    } else if (taxPv <= 0) {
+      strategy = "full_payoff";
+      optTail = 0;
+      pvBeTail = 0;
+    } else {
+      pvBeTail = taxPv / benefitPerYuan;
+      const effMinTail = Math.min(principal, minTail);
+      if (effMinTail * benefitPerYuan < taxPv) {
+        strategy = "keep_min_tail_for_deduction";
+        optTail = effMinTail;
+      } else {
+        strategy = "full_payoff";
+        optTail = 0;
+      }
+    }
+    const recPrepay = Math.max(0, principal - optTail);
+    const fullPayoffPv = principal * benefitPerYuan - taxPv;
+    const optPvVsNoPrepay = strategy === "keep_full_loan" ? 0 : (strategy === "full_payoff" ? fullPayoffPv : recPrepay * benefitPerYuan);
+    return {
+      repayment_method: method,
+      strategy: strategy,
+      optimal_tail_principal_rmb: roundTo(optTail, 2),
+      recommended_prepayment_rmb: roundTo(recPrepay, 2),
+      pv_breakeven_tail_principal_rmb: pvBeTail !== null ? roundTo(pvBeTail, 2) : null,
+      static_zero_cost_tail_rmb: roundTo(staticZeroCost, 2),
+      preserved_tax_pv_rmb: roundTo(taxPv, 2),
+      net_pv_vs_full_payoff_rmb: roundTo(optPvVsNoPrepay - fullPayoffPv, 2),
+      net_pv_vs_no_prepay_rmb: roundTo(optPvVsNoPrepay, 2),
+      unit_debt_pv: roundTo(unitPv, 6),
+      first_payment_per_10k_rmb: tenKSim.first_payment_rmb,
+    };
+  }
+
+  function reverseRepoHolidayArbitrage(opts) {
+    const cfg = opts || {};
+    const principal = finiteOr(cfg.principal_rmb, 100000);
+    const hDays = Math.max(0, Math.round(finiteOr(cfg.holiday_days, 3)));
+    const mmfYield = finiteOr(cfg.mmf_yield_pct, 1.50);
+    const commDisc = finiteOr(cfg.commission_discount, 1.0);
+    const tenors = Array.isArray(cfg.tenors) ? cfg.tenors : [
+      { code: "GC001", tenor_days: 1, rate_pct: 3.50, actual_occupied_days: 1 + hDays },
+      { code: "GC002", tenor_days: 2, rate_pct: 3.20, actual_occupied_days: 2 + hDays },
+      { code: "GC003", tenor_days: 3, rate_pct: 2.90, actual_occupied_days: 3 + hDays },
+      { code: "GC007", tenor_days: 7, rate_pct: 2.50, actual_occupied_days: Math.max(7, 1 + hDays) },
+    ];
+    const rows = tenors.map(function (it) {
+      const tDays = Math.round(Number(it.tenor_days));
+      const rPct = Number(it.rate_pct);
+      const occDays = Math.round(it.actual_occupied_days == null ? tDays : Number(it.actual_occupied_days));
+      const baseComm = it.commission_rate_pct != null ? Number(it.commission_rate_pct) : (REVERSE_REPO_STATUTORY_COMMISSION_PCT[tDays] || 0.005);
+      const effCommPct = baseComm * commDisc;
+      const grossInt = principal * (rPct / 100) * (occDays / 365);
+      const commRmb = principal * (effCommPct / 100);
+      const netInt = grossInt - commRmb;
+      const effAnn = (netInt / principal) * (365 / occDays) * 100;
+      const mmfEquiv = principal * (mmfYield / 100) * (occDays / 365);
+      return {
+        code: String(it.code || ("GC" + String(tDays).padStart(3, "0"))),
+        tenor_days: tDays,
+        actual_occupied_days: occDays,
+        rate_pct: roundTo(rPct, 3),
+        commission_rate_pct: roundTo(effCommPct, 5),
+        gross_interest_rmb: roundTo(grossInt, 2),
+        commission_rmb: roundTo(commRmb, 2),
+        net_interest_rmb: roundTo(netInt, 2),
+        effective_annualized_yield_pct: roundTo(effAnn, 3),
+        mmf_benchmark_interest_rmb: roundTo(mmfEquiv, 2),
+        net_spread_vs_mmf_rmb: roundTo(netInt - mmfEquiv, 2),
+        beats_mmf: netInt > mmfEquiv,
+      };
+    });
+    const bestYield = rows.reduce(function (a, b) {
+      if (b.effective_annualized_yield_pct !== a.effective_annualized_yield_pct) return b.effective_annualized_yield_pct > a.effective_annualized_yield_pct ? b : a;
+      return b.net_interest_rmb > a.net_interest_rmb ? b : a;
+    });
+    const bestNet = rows.reduce(function (a, b) {
+      if (b.net_interest_rmb !== a.net_interest_rmb) return b.net_interest_rmb > a.net_interest_rmb ? b : a;
+      return b.effective_annualized_yield_pct > a.effective_annualized_yield_pct ? b : a;
+    });
+    return {
+      principal_rmb: roundTo(principal, 2),
+      holiday_days: hDays,
+      mmf_yield_pct: roundTo(mmfYield, 3),
+      best_by_yield_code: bestYield.code,
+      best_by_net_interest_code: bestNet.code,
+      rows: rows,
+    };
+  }
+
+  function fxDualTrackPnl(opts) {
+    const cfg = opts || {};
+    const principal = cfg.principal_rmb == null ? 100000 : Number(cfg.principal_rmb);
+    const rFx = (cfg.fx_rate_pct == null ? 4.20 : Number(cfg.fx_rate_pct)) / 100;
+    const rRmb = (cfg.rmb_rate_pct == null ? 1.65 : Number(cfg.rmb_rate_pct)) / 100;
+    const sIn = (cfg.entry_spread_pct == null ? 0.20 : Number(cfg.entry_spread_pct)) / 100;
+    const sOut = (cfg.exit_spread_pct == null ? 0.20 : Number(cfg.exit_spread_pct)) / 100;
+    const yrs = cfg.years == null ? 1.0 : Number(cfg.years);
+    const fxChg = (cfg.fx_change_pct == null ? 0.0 : Number(cfg.fx_change_pct)) / 100;
+    const compound = Boolean(cfg.compound);
+    const spotUsdCny = cfg.spot_usd_cny === undefined ? 7.20 : (cfg.spot_usd_cny === null ? null : Number(cfg.spot_usd_cny));
+    if (
+      !Number.isFinite(principal) || principal <= 0 ||
+      !Number.isFinite(yrs) || yrs <= 0 ||
+      !Number.isFinite(rFx) || rFx <= -1 ||
+      !Number.isFinite(rRmb) || rRmb <= -1 ||
+      !Number.isFinite(sIn) || sIn < 0 || sIn >= 1 ||
+      !Number.isFinite(sOut) || sOut < 0 || sOut >= 1 ||
+      !Number.isFinite(fxChg) || fxChg <= -1 ||
+      (spotUsdCny !== null && !Number.isFinite(spotUsdCny))
+    ) {
+      throw new RangeError("Invalid fx_dual_track_pnl parameters");
+    }
+
+    const rmbMult = compound ? Math.pow(1 + rRmb, yrs) : (1 + rRmb * yrs);
+    const fxMult = compound ? Math.pow(1 + rFx, yrs) : (1 + rFx * yrs);
+    const rmbTerm = principal * rmbMult;
+
+    function evalTrack(applyEntry) {
+      const inF = applyEntry ? (1 - sIn) : 1;
+      const outF = 1 - sOut;
+      const flatMult = inF * fxMult * outF;
+      const actMult = flatMult * (1 + fxChg);
+      const term = principal * actMult;
+      const ratio = flatMult > 0 ? rmbMult / flatMult : Infinity;
+      const beCum = Number.isFinite(ratio) ? (1 - ratio) * 100 : -100;
+      const cagr = actMult > 0 ? (Math.pow(actMult, 1 / yrs) - 1) * 100 : -100;
+      return {
+        effective_spread_pct: roundTo((1 - inF * outF) * 100, 4),
+        terminal_rmb: roundTo(term, 2),
+        net_pnl_rmb: roundTo(term - principal, 2),
+        spread_vs_rmb_deposit_rmb: roundTo(term - rmbTerm, 2),
+        net_cagr_pct: roundTo(cagr, 3),
+        breakeven_cum_depreciation_pct: roundTo(beCum, 3),
+        beats_rmb_deposit: term > rmbTerm,
+      };
+    }
+    const existing = evalTrack(false);
+    const newConv = evalTrack(true);
+    const usdEq = spotUsdCny && spotUsdCny > 0 ? principal / spotUsdCny : null;
+    return {
+      principal_rmb: roundTo(principal, 2),
+      years: roundTo(yrs, 3),
+      fx_change_pct: roundTo(fxChg * 100, 3),
+      rmb_deposit_terminal_rmb: roundTo(rmbTerm, 2),
+      existing_fx_track: existing,
+      new_conversion_track: newConv,
+      new_conversion_entry_drag_rmb: roundTo(existing.terminal_rmb - newConv.terminal_rmb, 2),
+      safe_annual_quota_usd: 50000,
+      usd_equivalent: usdEq !== null ? roundTo(usdEq, 2) : null,
+      exceeds_safe_annual_quota: usdEq !== null ? usdEq > 50000 : null,
+    };
+  }
+
+  function csrc2026ShareClassCompare(opts) {
+    const cfg = opts || {};
+    const ftype = String(cfg.fund_type || "equity").trim().toLowerCase();
+    const caps = CSRC_2026_SALES_FEE_CAPS[ftype] || CSRC_2026_SALES_FEE_CAPS.equity;
+    const days = Math.max(1, Math.round(finiteOr(cfg.hold_days, 365)));
+    const amt = finiteOr(cfg.amount_rmb, 100000);
+    const aFront = cfg.a_front_fee_pct == null ? caps.a_front_cap_pct : finiteOr(cfg.a_front_fee_pct, caps.a_front_cap_pct);
+    const cServ = cfg.c_service_fee_pa_pct == null ? caps.c_service_cap_pa_pct : finiteOr(cfg.c_service_fee_pa_pct, caps.c_service_cap_pa_pct);
+    const tAdv = finiteOr(cfg.t_advisory_fee_pa_pct, 0);
+    const cap1y = cfg.cap_c_service_at_1yr == null ? true : Boolean(cfg.cap_c_service_at_1yr);
+    const floor = redemptionFloorPct(ftype, days);
+    const override = cfg.redemp_fee_override_pct == null ? null : finiteOr(cfg.redemp_fee_override_pct, null);
+    const pending = floor === null && override === null;
+    const effRedemp = pending ? 0 : Math.max(floor || 0, override || 0);
+    const cDays = cap1y ? Math.min(days, 365) : days;
+    const aTotPct = aFront + effRedemp;
+    const cTotPct = cServ * (cDays / 365) + effRedemp;
+    const tTotPct = tAdv * (days / 365) + effRedemp;
+    const aRmb = roundTo(amt * aTotPct / 100, 2);
+    const cRmb = roundTo(amt * cTotPct / 100, 2);
+    const tRmb = roundTo(amt * tTotPct / 100, 2);
+    const feeMap = { A: aRmb, C: cRmb, T: tRmb };
+    const minFee = Math.min(aRmb, cRmb, tRmb);
+    const maxFee = Math.max(aRmb, cRmb, tRmb);
+    const winners = pending ? [] : ["A", "C", "T"].filter(function (k) { return feeMap[k] === minFee; });
+    const cheapest = pending ? null : (winners.length === 1 ? winners[0] : "tie");
+    const maxSaving = pending ? null : roundTo(maxFee - minFee, 2);
+    return {
+      fund_type: ftype,
+      hold_days: days,
+      amount_rmb: roundTo(amt, 2),
+      statutory_redemption_floor_pct: floor,
+      effective_redemption_fee_pct: roundTo(effRedemp, 4),
+      redemption_pending: pending,
+      a_share: { front_fee_pct: roundTo(aFront, 4), total_fee_pct: roundTo(aTotPct, 4), total_fee_rmb: aRmb },
+      c_share: { service_fee_pa_pct: roundTo(cServ, 4), capped_at_1yr: cap1y, total_fee_pct: roundTo(cTotPct, 4), total_fee_rmb: cRmb },
+      t_share: { advisory_fee_pa_pct: roundTo(tAdv, 4), total_fee_pct: roundTo(tTotPct, 4), total_fee_rmb: tRmb },
+      cheapest_share: cheapest,
+      cheapest_shares_tied: winners,
+      max_saving_rmb: maxSaving,
+    };
+  }
+
+  function insuranceDividendStress4Scenarios(opts) {
+    const cfg = opts || {};
+    const prem = cfg.annual_premium_rmb == null ? 50000 : Number(cfg.annual_premium_rmb);
+    const rawPay = cfg.pay_years == null ? 5 : Number(cfg.pay_years);
+    const rawHold = cfg.hold_years == null ? 20 : Number(cfg.hold_years);
+    const surr = cfg.surrender_value_rmb == null ? 360000 : Number(cfg.surrender_value_rmb);
+    const guar = cfg.guaranteed_surrender_rmb == null ? 280000 : Number(cfg.guaranteed_surrender_rmb);
+    if (
+      !Number.isFinite(prem) || prem <= 0 ||
+      !Number.isFinite(rawPay) || !Number.isFinite(rawHold) ||
+      !Number.isFinite(surr) || surr < 0 ||
+      !Number.isFinite(guar) || guar < 0 || guar > surr
+    ) {
+      throw new RangeError("Invalid insurance stress test parameters (guaranteed must be in [0, surrender])");
+    }
+    const holdYrs = Math.max(1, Math.trunc(rawHold));
+    const payYrs = Math.min(Math.max(1, Math.trunc(rawPay)), holdYrs);
+    const totalPaid = prem * payYrs;
+    const makeCfs = function (termVal) {
+      const arr = new Array(holdYrs + 1).fill(0);
+      arr.fill(-prem, 0, payYrs);
+      arr[holdYrs] = termVal;
+      return arr;
+    };
+    const gIrrRaw = solveIrr(makeCfs(guar), 1e-9);
+    const guarIrrPct = gIrrRaw === null ? null : roundTo(gIrrRaw * 100, 3);
+    const scenarios = NFRA_374_DIVIDEND_SCENARIOS.map(function (pair) {
+      const rPct = pair[0], labelZh = pair[1];
+      const effSurr = guar + (surr - guar) * (rPct / 100);
+      const irrRaw = solveIrr(makeCfs(effSurr), 1e-9);
+      const irrPct = irrRaw === null ? null : roundTo(irrRaw * 100, 3);
+      return {
+        realize_pct: rPct,
+        label_zh: labelZh,
+        effective_surrender_rmb: roundTo(effSurr, 2),
+        net_profit_rmb: roundTo(effSurr - totalPaid, 2),
+        true_irr_pct: irrPct,
+        principal_loss: effSurr < totalPaid,
+        spread_vs_guaranteed_bp: (irrPct !== null && guarIrrPct !== null) ? roundTo((irrPct - guarIrrPct) * 100, 1) : null,
+      };
+    });
+    return {
+      annual_premium_rmb: roundTo(prem, 2),
+      pay_years: payYrs,
+      hold_years: holdYrs,
+      total_paid_rmb: roundTo(totalPaid, 2),
+      guaranteed_surrender_rmb: roundTo(guar, 2),
+      illustrated_surrender_rmb: roundTo(surr, 2),
+      guaranteed_irr_pct: guarIrrPct,
+      illustrated_irr_pct: scenarios[scenarios.length - 1].true_irr_pct,
+      scenarios: scenarios,
+    };
+  }
+
+  function annuityMultiCashflowIrr(opts) {
+    const cfg = opts || {};
+    let cfs;
+    if (Array.isArray(cfg.cashflows)) {
+      cfs = cfg.cashflows.map(Number);
+    } else {
+      const prem = finiteOr(cfg.annual_premium_rmb, 50000);
+      const pYrs = Math.max(1, Math.round(finiteOr(cfg.pay_years, 5)));
+      const startY = Math.max(1, Math.round(finiteOr(cfg.payout_start_year, 10)));
+      const endY = Math.max(startY, Math.round(finiteOr(cfg.payout_end_year, 30)));
+      const payout = finiteOr(cfg.annual_payout_rmb, 20000);
+      const termV = finiteOr(cfg.terminal_value_rmb, 0);
+      const horizon = Math.max(pYrs, endY);
+      cfs = new Array(horizon + 1).fill(0);
+      for (let t = 0; t < pYrs; t += 1) cfs[t] -= prem;
+      for (let t = startY; t <= endY; t += 1) cfs[t] += payout;
+      cfs[horizon] += termV;
+    }
+    const irr = solveIrr(cfs, 1e-9);
+    let totalPaid = 0, totalRec = 0, cum = 0, paybackYear = null;
+    for (let t = 0; t < cfs.length; t += 1) {
+      if (cfs[t] < 0) totalPaid += -cfs[t];
+      if (cfs[t] > 0) totalRec += cfs[t];
+      cum += cfs[t];
+      if (t > 0 && cum >= 0 && paybackYear === null) paybackYear = t;
+    }
+    return {
+      horizon_years: cfs.length - 1,
+      total_premium_paid_rmb: roundTo(totalPaid, 2),
+      total_payout_received_rmb: roundTo(totalRec, 2),
+      net_profit_rmb: roundTo(totalRec - totalPaid, 2),
+      payback_year: paybackYear,
+      irr_pct: irr !== null ? roundTo(irr * 100, 3) : null,
+      cashflows: cfs.map(function (c) { return roundTo(c, 2); }),
+    };
+  }
+
+  function personalPensionLifecycleIrr(opts) {
+    const cfg = opts || {};
+    const grossRet = finiteOr(cfg.gross_return_pct, 4.0);
+    const base = pensionEetBenefit(cfg);
+    const horizons = Array.isArray(cfg.sensitivity_horizons) ? cfg.sensitivity_horizons : [1, 5, 10, 15, 20, 30];
+    const effIrr = base.effective_after_tax_cagr_pct;
+    const curve = horizons.filter(function (h) { return h >= 1 && h <= 130; }).map(function (h) {
+      const sub = pensionEetBenefit(Object.assign({}, cfg, { years_to_retire: Math.round(h) }));
+      const sIrr = sub.effective_after_tax_cagr_pct;
+      return {
+        years_to_retire: Math.round(h),
+        effective_after_tax_irr_pct: sIrr,
+        irr_boost_over_gross_bp: sIrr !== null ? roundTo((sIrr - grossRet) * 100, 1) : null,
+        pure_tax_arbitrage_advantage_pct: sub.pure_tax_arbitrage_advantage_pct,
+      };
+    });
+    return Object.assign({}, base, {
+      tax_arbitrage_irr_boost_bp: effIrr !== null ? roundTo((effIrr - grossRet) * 100, 1) : null,
+      horizon_sensitivity: curve,
+      early_withdrawal_trigger_count: PERSONAL_PENSION_EARLY_TRIGGERS.length,
+      early_withdrawal_triggers: PERSONAL_PENSION_EARLY_TRIGGERS.slice(),
+    });
+  }
+
   const GIRCalculators = {
     CSRC_2026_SALES_FEE_CAPS: CSRC_2026_SALES_FEE_CAPS,
     FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB: FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB,
     FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB: FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB,
+    PERSONAL_PENSION_EARLY_TRIGGERS: PERSONAL_PENSION_EARLY_TRIGGERS,
     solveIrr: solveIrr,
+    allocateLargestRemainder: allocateLargestRemainder,
+    walletFiveBucketPlan: walletFiveBucketPlan,
+    simulateCrsAnnualLossAsymmetry: simulateCrsAnnualLossAsymmetry,
+    qdiiQueueOpportunityCost: qdiiQueueOpportunityCost,
+    sevenRouteComparison: sevenRouteComparison,
     pensionEetBenefit: pensionEetBenefit,
+    personalPensionLifecycleIrr: personalPensionLifecycleIrr,
     fundAcBreakeven: fundAcBreakeven,
+    csrc2026ShareClassCompare: csrc2026ShareClassCompare,
     mortgagePrepayHurdle: mortgagePrepayHurdle,
+    mortgageComparison: mortgageComparison,
+    optimalMortgageTailPrincipal: optimalMortgageTailPrincipal,
     insuranceIrr: insuranceIrr,
+    insuranceDividendStress4Scenarios: insuranceDividendStress4Scenarios,
+    annuityMultiCashflowIrr: annuityMultiCashflowIrr,
     fxDepositBreakeven: fxDepositBreakeven,
+    fxDualTrackPnl: fxDualTrackPnl,
+    reverseRepoHolidayArbitrage: reverseRepoHolidayArbitrage,
     initHouseholdCalculators: initHouseholdCalculators,
     registerPwaServiceWorker: registerPwaServiceWorker,
   };

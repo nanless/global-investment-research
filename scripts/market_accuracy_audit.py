@@ -241,6 +241,194 @@ def percent(value):
     return None if value is None else round(100 * value, 4)
 
 
+def _parse_binary_outcome(value):
+    if isinstance(value, bool):
+        return 1.0 if value else 0.0
+    if isinstance(value, (int, float)):
+        if value == 0 or value == 0.0:
+            return 0.0
+        if value == 1 or value == 1.0:
+            return 1.0
+    raise ValueError(f"Binary outcome must be 0, 1, 0.0, 1.0, True, or False, got {value!r}")
+
+
+def murphy_brier_decomposition(probs, outcomes, *, n_bins=5):
+    """Exact Murphy (1973) 3-way Brier decomposition + calibration curve bins.
+
+    For bin-averaged forecasts `f_k = mean(p_i for i in bin_k)` and observed frequencies
+    `o_k = mean(y_i for i in bin_k)`, guarantees the exact algebraic identity to `< 1e-12`:
+
+        brier_score == reliability - resolution + uncertainty
+
+    Also reports `raw_brier_score = mean((p_i - y_i)^2)` and the Stephenson et al. (2008)
+    exact `within_bin_term = raw_brier_score - brier_score`.
+    """
+    if type(n_bins) is not int or n_bins < 1:
+        raise ValueError(f"n_bins must be a positive integer, got {n_bins!r}")
+    p_list = [float(v) for v in probs]
+    y_list = [_parse_binary_outcome(o) for o in outcomes]
+    n = len(p_list)
+    if n == 0 or n != len(y_list):
+        raise ValueError("probs and outcomes must be equal-length non-empty sequences")
+    if any(not math.isfinite(p) or p < 0.0 or p > 1.0 for p in p_list):
+        raise ValueError("All forecast probabilities must be finite and in [0.0, 1.0]")
+
+    base_rate = math.fsum(y_list) / n
+    uncertainty = base_rate * (1.0 - base_rate)
+    raw_brier = math.fsum((p - y) ** 2 for p, y in zip(p_list, y_list)) / n
+
+    buckets = [[] for _ in range(n_bins)]
+    for p, y in zip(p_list, y_list):
+        idx = min(n_bins - 1, int(p * n_bins))
+        buckets[idx].append((p, y))
+
+    reliability = 0.0
+    resolution = 0.0
+    brier_binned = 0.0
+    within_bin = 0.0
+    bins_out = []
+    calibration_curve = []
+
+    for idx, bucket in enumerate(buckets):
+        lo = idx / n_bins
+        hi = (idx + 1) / n_bins
+        nk = len(bucket)
+        if nk == 0:
+            bins_out.append(
+                {
+                    "bin_index": idx,
+                    "lower": lo,
+                    "upper": hi,
+                    "count": 0,
+                    "mean_forecast_prob": None,
+                    "observed_freq": None,
+                    "calibration_gap": None,
+                }
+            )
+            continue
+        fk = math.fsum(p for p, _ in bucket) / nk
+        ok = math.fsum(y for _, y in bucket) / nk
+        weight = nk / n
+        reliability += weight * ((fk - ok) ** 2)
+        resolution += weight * ((ok - base_rate) ** 2)
+        brier_binned += math.fsum((fk - y) ** 2 for _, y in bucket) / n
+        within_bin += (
+            math.fsum((p - fk) ** 2 - 2.0 * (p - fk) * (y - ok) for p, y in bucket) / n
+        )
+        entry = {
+            "bin_index": idx,
+            "lower": lo,
+            "upper": hi,
+            "count": nk,
+            "mean_forecast_prob": fk,
+            "observed_freq": ok,
+            "calibration_gap": fk - ok,
+        }
+        bins_out.append(entry)
+        calibration_curve.append(entry)
+
+    reconstructed = reliability - resolution + uncertainty
+    identity_residual = abs(brier_binned - reconstructed)
+    bss = (1.0 - brier_binned / uncertainty) if uncertainty > 1e-15 else 0.0
+    raw_bss = (1.0 - raw_brier / uncertainty) if uncertainty > 1e-15 else 0.0
+
+    return {
+        "n": n,
+        "n_bins": n_bins,
+        "base_rate": base_rate,
+        "brier_score": brier_binned,
+        "raw_brier_score": raw_brier,
+        "within_bin_term": within_bin,
+        "reliability": reliability,
+        "resolution": resolution,
+        "uncertainty": uncertainty,
+        "identity_residual": identity_residual,
+        "brier_skill_score": bss,
+        "raw_brier_skill_score": raw_bss,
+        "bins": bins_out,
+        "calibration_curve": calibration_curve,
+    }
+
+
+def hit_rate_payoff_matrix(outcomes, returns_pct):
+    """Compute win rate, average win/loss, payoff ratio, expectancy, and Kelly fraction.
+
+    `outcomes` is a sequence of boolean/binary indicators (`True`/`1` for wins, `False`/`0`
+    for losses) aligned with `returns_pct` (realized return in percentage points).
+    Guarantees exact algebraic identity:
+        expectancy_pct == win_rate * avg_win_pct + (1 - win_rate) * avg_loss_pct
+    """
+    o_list = [_parse_binary_outcome(o) == 1.0 for o in outcomes]
+    r_list = [float(r) for r in returns_pct]
+    n = len(o_list)
+    if n == 0 or n != len(r_list):
+        raise ValueError("outcomes and returns_pct must be equal-length non-empty sequences")
+    if any(not math.isfinite(r) for r in r_list):
+        raise ValueError("All returns_pct values must be finite")
+
+    win_rets = [r for o, r in zip(o_list, r_list) if o]
+    loss_rets = [r for o, r in zip(o_list, r_list) if not o]
+    n_wins = len(win_rets)
+    n_losses = len(loss_rets)
+    win_rate = n_wins / n
+    loss_rate = n_losses / n
+
+    avg_win = (math.fsum(win_rets) / n_wins) if n_wins > 0 else 0.0
+    avg_loss = (math.fsum(loss_rets) / n_losses) if n_losses > 0 else 0.0
+    avg_loss_abs = (math.fsum(abs(r) for r in loss_rets) / n_losses) if n_losses > 0 else 0.0
+    payoff_ratio = (avg_win / avg_loss_abs) if avg_loss_abs > 1e-12 else None
+    expectancy = win_rate * avg_win + loss_rate * avg_loss
+
+    gross_win = math.fsum(r for r in win_rets if r > 0.0)
+    gross_loss = math.fsum(abs(r) for r in loss_rets if r < 0.0)
+    profit_factor = (gross_win / gross_loss) if gross_loss > 1e-12 else None
+    kelly = (
+        win_rate - (loss_rate / payoff_ratio)
+        if (payoff_ratio is not None and payoff_ratio > 1e-12)
+        else None
+    )
+
+    return {
+        "n": n,
+        "wins": n_wins,
+        "losses": n_losses,
+        "win_rate": win_rate,
+        "win_rate_pct": win_rate * 100.0,
+        "avg_win_pct": avg_win,
+        "avg_loss_pct": avg_loss,
+        "avg_loss_abs_pct": avg_loss_abs,
+        "payoff_ratio": payoff_ratio,
+        "expectancy_pct": expectancy,
+        "profit_factor": profit_factor,
+        "kelly_fraction": kelly,
+    }
+
+
+def collect_calibration_samples(inputs, *, horizon=1, target="absolute", groups=("market_index",)):
+    """Replay out-of-sample forecast samples from verified frozen inputs for Murphy calibration."""
+    collected = []
+    group_set = set(groups)
+    for market, panel in (inputs.get("markets") or {}).items():
+        calendar = panel.get("calendar") or []
+        if not calendar:
+            continue
+        bench = panel["benchmark"]
+        bench_prices = dict(clean_rows(bench["series"], calendar[-1], 2, (1,)))
+        for instrument in panel["series"]:
+            if instrument["group"] not in group_set:
+                continue
+            series = instrument["series"]
+            if not series:
+                continue
+            prices = dict(clean_rows(series, calendar[-1], 2, (1,)))
+            dates = [d for d in calendar if prices and d >= series[0][0] and d <= series[-1][0]]
+            levels = [prices.get(d) for d in dates]
+            base_levels = [bench_prices.get(d) for d in dates]
+            samples, _ = origins(dates, levels, base_levels if target == "excess" else None, horizon)
+            collected.extend(samples)
+    return collected
+
+
 def hac_comparison(diffs):
     """Paired directional hit gains, with a Bartlett HAC covariance through four test origins."""
     n = len(diffs)

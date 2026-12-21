@@ -51,7 +51,7 @@ from __future__ import annotations
 
 from datetime import date
 import math
-from typing import Any
+from typing import Any, Sequence
 
 # =============================================================================
 # 1. China 2025-08-08 Bond VAT Restoration (`财政部 税务总局公告2025年第4号`)
@@ -250,6 +250,197 @@ ONSHORE_QDII_INDIVIDUAL_CGT: float = 0.0  # Onshore QDII fund individual capital
 
 US_ESTATE_TAX_NRA_THRESHOLD_USD: int = 60_000
 US_ESTATE_TAX_MAX_MARGINAL_RATE: float = 0.40
+
+# Cross-Border 7-Route Regulatory Constants & SAFE Annual Facilitation Quota
+SAFE_ANNUAL_FACILITATION_QUOTA_USD: int = 50_000
+SAFE_FACILITATION_QUOTA_NOTICE_ZH: str = (
+    "境内个人年度便利化购汇额度为等值 50,000 美元（国家外汇管理局（SAFE）便利化额度），法定不得用于境外证券/房产/资本项目投资；"
+    "离岸路线仅适用于已有合规境外资金或法定批准渠道，普通个人跨境配置优先核查境内 QDII、港股通、互认基金或大湾区跨境理财通。"
+)
+QDII_ETF_PREMIUM_HARD_WARN_PCT: float = 2.0
+MRF_MAINLAND_SALES_CAP_PCT: float = 80.0
+MRF_CGT_EXEMPT_UNTIL: str = "2027-12-31"
+MRF_DIVIDEND_IIT_RATE: float = 0.20
+MRF_BANNED_CODES: frozenset[str] = frozenset({"968118"})
+MRF_WARNING_CODES: frozenset[str] = frozenset({"968001"})
+WMC_2_CLOSED_LOOP_QUOTA_RMB: int = 3_000_000
+
+CROSS_BORDER_7_ROUTES_REGISTRY: dict[str, dict[str, Any]] = {
+    "qdii_otc": {
+        "route_id": "qdii_otc",
+        "name_zh": "境内场外 QDII 基金（直销/代销）",
+        "cgt_rate": ONSHORE_QDII_INDIVIDUAL_CGT,
+        "cgt_exempt": True,
+        "us_estate_tax_applies": False,
+        "queue_limit_risk": True,
+        "note_zh": "按净值申购零溢价、个人免 20% 资本利得税，但限额严格时存在单日申购上限导致的排队踏空机会成本。",
+    },
+    "qdii_etf": {
+        "route_id": "qdii_etf",
+        "name_zh": "境内场内 QDII ETF",
+        "cgt_rate": ONSHORE_QDII_INDIVIDUAL_CGT,
+        "cgt_exempt": True,
+        "us_estate_tax_applies": False,
+        "premium_hard_warn_pct": QDII_ETF_PREMIUM_HARD_WARN_PCT,
+        "note_zh": "T+0 场内交易便捷、免 20% 资本利得税，但场内溢价达到或超过 2% 触发硬回避红线并排除出最优路线。",
+    },
+    "stock_connect": {
+        "route_id": "stock_connect",
+        "name_zh": "港股通（沪港通/深港通）",
+        "cgt_rate": 0.0,
+        "cgt_exempt_until": "2027-12-31",
+        "dividend_wht_h_pct": 20.0,
+        "dividend_wht_red_chip_pct": 28.0,
+        "us_estate_tax_applies": False,
+        "note_zh": "个人港股通差价暂免个税至 2027-12-31；红利税按标的属性适用 20%（H 股/非红筹）或 28%（内地税务居民红筹股）。",
+    },
+    "mrf": {
+        "route_id": "mrf",
+        "name_zh": "香港互认基金（MRF）",
+        "cgt_rate": 0.0,
+        "cgt_exempt_until": MRF_CGT_EXEMPT_UNTIL,
+        "dividend_iit_pct": round(MRF_DIVIDEND_IIT_RATE * 100.0, 2),
+        "mainland_sales_cap_pct": MRF_MAINLAND_SALES_CAP_PCT,
+        "banned_codes": tuple(sorted(MRF_BANNED_CODES)),
+        "warning_codes": tuple(sorted(MRF_WARNING_CODES)),
+        "us_estate_tax_applies": False,
+        "note_zh": "内地销售占比上限放宽至 80%，差价暂免个税至 2027-12-31，分红按 20% 代扣个税；严禁配置 968118，警示核查 968001。",
+    },
+    "wmc_2": {
+        "route_id": "wmc_2",
+        "name_zh": "粤港澳大湾区跨境理财通 2.0",
+        "cgt_rate": 0.0,
+        "closed_loop_quota_rmb": WMC_2_CLOSED_LOOP_QUOTA_RMB,
+        "gba_eligibility_required": True,
+        "us_estate_tax_applies": False,
+        "note_zh": "个人闭环额度提升至人民币 300 万元，仅限粤港澳大湾区内地九市符合户籍/社保/个税及资产门槛的合资格投资者。",
+    },
+    "us_etf": {
+        "route_id": "us_etf",
+        "name_zh": "离岸美籍 ETF（如 VOO / QQQ）",
+        "cgt_rate": CN_OFFSHORE_CGT_RATE,
+        "treaty_wht_pct": round(US_CN_TREATY_DIVIDEND_WHT * 100.0, 2),
+        "us_estate_tax_applies": True,
+        "us_estate_tax_threshold_usd": US_ESTATE_TAX_NRA_THRESHOLD_USD,
+        "ptp_1446f_wht_pct": 10.0,
+        "note_zh": "中国税收居民适用 20% 境外资本利得税（仅限同年度盈亏互抵）、10% 协定预扣+境内补税至 20%；存在 6 万美元美国遗产税悬崖及商品 PTP 第 1446(f) 条 10% 成交总额预扣警示。",
+    },
+    "ucits_ie": {
+        "route_id": "ucits_ie",
+        "name_zh": "爱尔兰注册 UCITS ETF（Acc 累积 / Dist 派息）",
+        "cgt_rate": CN_OFFSHORE_CGT_RATE,
+        "fund_level_wht_pct": round(US_IE_TREATY_DIVIDEND_WHT * 100.0, 2),
+        "us_estate_tax_applies": False,
+        "note_zh": "享受美爱 15% 基金内股息预扣且无美国遗产税悬崖；累积型（Acc）递延至卖出计 20% 利得税，派息型（Dist）有效股息税达 32%（1 - 0.85×0.80）。",
+    },
+}
+
+
+def simulate_crs_annual_loss_asymmetry(
+    annual_returns_pct: Sequence[float],
+    *,
+    principal_rmb: float = 500_000.0,
+    cgt_rate: float = CN_OFFSHORE_CGT_RATE,
+) -> dict[str, Any]:
+    """Simulate China CRS 20% offshore CGT same-year-only loss offset asymmetry (no multi-year carryforward).
+
+    Compares:
+      1. `pre_tax`: compounding without CGT.
+      2. `symmetric_carryforward`: hypothetical full multi-year loss carryforward (tax only on cumulative net gain).
+      3. `crs_no_carryforward`: China CRS individual offshore CGT when positions are realized/rebalanced annually
+         (within-year gains/losses net out, but net annual losses expire at year-end and CANNOT offset later years' gains).
+    """
+    rets = [float(r) for r in annual_returns_pct]
+    if not rets:
+        raise ValueError("annual_returns_pct must be non-empty")
+    if any((not math.isfinite(r) or r <= -100.0) for r in rets):
+        raise ValueError("Each annual return must be finite and > -100%")
+    principal = float(principal_rmb)
+    if not math.isfinite(principal) or principal <= 0.0:
+        raise ValueError(f"principal_rmb must be positive finite, got {principal_rmb!r}")
+    tax_r = float(cgt_rate)
+    if not math.isfinite(tax_r) or tax_r < 0.0 or tax_r > 1.0:
+        raise ValueError(f"cgt_rate must be finite and in [0, 1], got {cgt_rate!r}")
+
+    yrs = len(rets)
+    pre_tax_val = principal
+    crs_val = principal
+    crs_total_tax = 0.0
+    total_expired_losses = 0.0
+    schedule: list[dict[str, Any]] = []
+
+    for idx, r_pct in enumerate(rets, start=1):
+        r = r_pct / 100.0
+        pre_tax_val *= (1.0 + r)
+        start_v = crs_val
+        pnl = start_v * r
+        if pnl > 0.0:
+            tax_paid = pnl * tax_r
+            expired_loss = 0.0
+        else:
+            tax_paid = 0.0
+            expired_loss = abs(pnl)
+        end_v = max(0.0, start_v + pnl - tax_paid)
+        crs_total_tax += tax_paid
+        total_expired_losses += expired_loss
+        crs_val = end_v
+        schedule.append(
+            {
+                "year": idx,
+                "return_pct": round(r_pct, 4),
+                "start_rmb": round(start_v, 2),
+                "pnl_rmb": round(pnl, 2),
+                "tax_paid_rmb": round(tax_paid, 2),
+                "expired_loss_rmb": round(expired_loss, 2),
+                "end_rmb": round(end_v, 2),
+            }
+        )
+
+    pre_tax_gain = pre_tax_val - principal
+    sym_tax = max(0.0, pre_tax_gain) * tax_r
+    sym_terminal = pre_tax_val - sym_tax
+
+    def _cagr(terminal: float) -> float:
+        if terminal <= 0.0:
+            return -100.0
+        return ((terminal / principal) ** (1.0 / yrs) - 1.0) * 100.0
+
+    pre_tax_cagr = _cagr(pre_tax_val)
+    sym_cagr = _cagr(sym_terminal)
+    crs_cagr = _cagr(crs_val)
+    excess_tax = crs_total_tax - sym_tax
+    wealth_drag = sym_terminal - crs_val
+    vol_tax_drag_bp = (sym_cagr - crs_cagr) * 100.0
+    tax_despite_net_loss = bool(pre_tax_gain <= 0.0 and crs_total_tax > 0.0)
+    eff_tax_on_net_gain = (crs_total_tax / pre_tax_gain * 100.0) if pre_tax_gain > 0.0 else None
+
+    return {
+        "principal_rmb": round(principal, 2),
+        "years": yrs,
+        "cgt_rate_pct": round(tax_r * 100.0, 2),
+        "pre_tax_terminal_rmb": round(pre_tax_val, 2),
+        "pre_tax_net_gain_rmb": round(pre_tax_gain, 2),
+        "pre_tax_cagr_pct": round(pre_tax_cagr, 3),
+        "symmetric_carryforward_tax_rmb": round(sym_tax, 2),
+        "symmetric_carryforward_terminal_rmb": round(sym_terminal, 2),
+        "symmetric_carryforward_cagr_pct": round(sym_cagr, 3),
+        "crs_no_carryforward_tax_rmb": round(crs_total_tax, 2),
+        "crs_no_carryforward_terminal_rmb": round(crs_val, 2),
+        "crs_no_carryforward_cagr_pct": round(crs_cagr, 3),
+        "total_expired_losses_rmb": round(total_expired_losses, 2),
+        "excess_tax_paid_rmb": round(excess_tax, 2),
+        "terminal_wealth_drag_rmb": round(wealth_drag, 2),
+        "volatility_tax_drag_cagr_bp": round(vol_tax_drag_bp, 1),
+        "effective_tax_rate_on_net_gain_pct": round(eff_tax_on_net_gain, 2) if eff_tax_on_net_gain is not None else None,
+        "tax_paid_despite_net_loss": tax_despite_net_loss,
+        "yearly_schedule": schedule,
+        "safe_annual_quota_usd": SAFE_ANNUAL_FACILITATION_QUOTA_USD,
+        "safe_quota_notice_zh": SAFE_FACILITATION_QUOTA_NOTICE_ZH,
+        "rule_summary_zh": (
+            "中国税收居民境外财产转让所得按 20% 计征个税，仅允许同一纳税年度内盈亏互抵，不允许跨年度结转亏损；"
+            "若在波动路径中频繁跨年兑现/调仓，即使多年度累计不盈利或微利，盈利年份仍须缴税，形成显著的非对称波动税损。"
+        ),
+    }
 
 # HKEX-listed funds whose legal wrapper is a US-domiciled grantor trust (US-situs!)
 US_SITUS_NON_US_LISTED_CODES: frozenset[str] = frozenset({"02840", "02840.HK"})
@@ -1075,6 +1266,7 @@ __all__ = [
     "CN_MMF_VAT_RULE",
     "CN_OFFSHORE_CGT_RATE",
     "CN_OFFSHORE_DIVIDEND_IIT",
+    "CROSS_BORDER_7_ROUTES_REGISTRY",
     "GOLD_NON_INVESTMENT_INPUT_VAT_NEW",
     "GOLD_NON_INVESTMENT_INPUT_VAT_OLD",
     "GOLD_VAT_EFFECTIVE_DATE",
@@ -1089,10 +1281,18 @@ __all__ = [
     "HK_TAX_DOMICILE_BY_CODE",
     "IRELAND_UCITS_REGISTRY",
     "IRS_1446F_GROSS_PROCEEDS_WHT",
+    "MRF_BANNED_CODES",
+    "MRF_CGT_EXEMPT_UNTIL",
+    "MRF_DIVIDEND_IIT_RATE",
+    "MRF_MAINLAND_SALES_CAP_PCT",
+    "MRF_WARNING_CODES",
     "ONSHORE_QDII_INDIVIDUAL_CGT",
     "PERMANENTLY_CLOSED_RETAIL_CHANNELS",
+    "QDII_ETF_PREMIUM_HARD_WARN_PCT",
     "RETAIL_DIRECT_CGB_IIT_RATE",
     "RETAIL_DIRECT_CGB_VAT_RATE",
+    "SAFE_ANNUAL_FACILITATION_QUOTA_USD",
+    "SAFE_FACILITATION_QUOTA_NOTICE_ZH",
     "US_BOND_ETF_QII_REGISTRY",
     "US_CN_TREATY_DIVIDEND_WHT",
     "US_ESTATE_TAX_MAX_MARGINAL_RATE",
@@ -1101,6 +1301,7 @@ __all__ = [
     "US_NON_TREATY_DIVIDEND_WHT",
     "US_PTP_COMMODITY_ETFS",
     "US_SITUS_NON_US_LISTED_CODES",
+    "WMC_2_CLOSED_LOOP_QUOTA_RMB",
     "ashare_etf_distribution_iit",
     "ashare_stock_dividend_iit",
     "estimate_bond_etf_vat_share",
@@ -1113,6 +1314,7 @@ __all__ = [
     "resolve_hk_dividend_tax",
     "resolve_stock_tax_profile",
     "resolve_us_bond_qii",
+    "simulate_crs_annual_loss_asymmetry",
     "ucits_effective_dividend_tax",
     "us_direct_equity_dividend_tax",
     "us_estate_tax_assessment",

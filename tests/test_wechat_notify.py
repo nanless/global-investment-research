@@ -1856,5 +1856,775 @@ class TestTrackDWechatNotifyHardening(unittest.TestCase):
         self.assertTrue(loaded.providers["bark"]["enabled"])
 
 
+class TestWave3MultiChannelAndDigestQueue(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_dir = Path(self._tmp.name)
+        self.daytime = _cst(2026, 12, 1, 10, 30)
+        self.quiet_time = _cst(2026, 12, 1, 1, 15)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_feishu_webhook_hmac_signature_payload_and_redaction(self) -> None:
+        import base64
+        import hashlib
+        import hmac
+
+        secret = "feishu_super_secret_998877"
+        ts = int(self.daytime.timestamp())
+        expected_sign = base64.b64encode(
+            hmac.new(f"{ts}\n{secret}".encode("utf-8"), b"", hashlib.sha256).digest()
+        ).decode("utf-8")
+        self.assertEqual(wn.feishu_sign(ts, secret), expected_sign)
+
+        captured: list[tuple[str, dict]] = []
+
+        def fake_urlopen(req, timeout=10, context=None):
+            captured.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+            return _FakeHTTPResponse({"code": 0, "msg": "success"}, status=200)
+
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/feishu-hook-secret-1111",
+                    "secret": secret,
+                }
+            },
+        )
+        msg = wn.AlertMessage(title="飞书政策提醒", body_md="央行降准 25bp", severity="P1")
+        with mock.patch("scripts.wechat_notify.urllib.request.urlopen", side_effect=fake_urlopen):
+            res = wn.Notifier(cfg, now_fn=lambda: self.daytime, sleep_fn=lambda _: None).send(msg)[0]
+
+        self.assertEqual(res.status, "sent")
+        self.assertEqual(res.receipt, "feishu:ok")
+        self.assertEqual(res.api_code, 0)
+        url, payload = captured[0]
+        self.assertEqual(url, "https://open.feishu.cn/open-apis/bot/v2/hook/feishu-hook-secret-1111")
+        self.assertEqual(payload["msg_type"], "interactive")
+        self.assertEqual(payload["timestamp"], str(ts))
+        self.assertEqual(payload["sign"], expected_sign)
+
+        outbox_raw = cfg.outbox_path.read_text(encoding="utf-8")
+        self.assertNotIn(secret, outbox_raw)
+        self.assertNotIn("feishu-hook-secret-1111", outbox_raw)
+
+        # Reject plaintext HTTP URL
+        cfg_http = _make_config(
+            self.tmp_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "webhook_url": "http://open.feishu.cn/open-apis/bot/v2/hook/plain",
+                }
+            },
+        )
+        with mock.patch("scripts.wechat_notify.urllib.request.urlopen") as m_open:
+            res_http = wn.Notifier(cfg_http, now_fn=lambda: self.daytime).send(msg)[0]
+        self.assertEqual(res_http.status, "failed")
+        self.assertIn("https://", res_http.error or "")
+        self.assertEqual(m_open.call_count, 0)
+
+    def test_dingtalk_webhook_hmac_query_params_and_redaction(self) -> None:
+        import base64
+        import hashlib
+        import hmac
+        from urllib.parse import parse_qs, quote_plus, urlsplit
+
+        secret = "SECdingtalk_secret_665544"
+        ts_ms = int(self.daytime.timestamp() * 1000)
+        expected_sign = quote_plus(
+            base64.b64encode(
+                hmac.new(secret.encode("utf-8"), f"{ts_ms}\n{secret}".encode("utf-8"), hashlib.sha256).digest()
+            ).decode("utf-8")
+        )
+        self.assertEqual(wn.dingtalk_sign(ts_ms, secret), expected_sign)
+
+        captured: list[tuple[str, dict]] = []
+
+        def fake_urlopen(req, timeout=10, context=None):
+            captured.append((req.full_url, json.loads(req.data.decode("utf-8"))))
+            return _FakeHTTPResponse({"errcode": 0, "errmsg": "ok"}, status=200)
+
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "dingtalk_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=dingtalk_tok_secret_2222",
+                    "secret": secret,
+                }
+            },
+        )
+        msg = wn.AlertMessage(title="钉钉盘面告警", body_md="恒生科技急涨 3.1%", severity="P1")
+        with mock.patch("scripts.wechat_notify.urllib.request.urlopen", side_effect=fake_urlopen):
+            res = wn.Notifier(cfg, now_fn=lambda: self.daytime, sleep_fn=lambda _: None).send(msg)[0]
+
+        self.assertEqual(res.status, "sent")
+        self.assertEqual(res.receipt, "dingtalk:ok")
+        self.assertEqual(res.api_code, 0)
+        url, payload = captured[0]
+        self.assertIn(f"timestamp={ts_ms}", url)
+        self.assertIn(f"sign={expected_sign}", url)
+        qs = parse_qs(urlsplit(url).query)
+        self.assertEqual(qs["access_token"], ["dingtalk_tok_secret_2222"])
+        self.assertEqual(qs["timestamp"], [str(ts_ms)])
+        self.assertEqual(payload["msgtype"], "markdown")
+        self.assertIn("恒生科技急涨 3.1%", payload["markdown"]["text"])
+
+        # Redaction hides access_token, sign, and secret
+        redacted = wn.redact_text(f"err {url} {secret}", wn._collect_secrets(cfg))
+        self.assertNotIn("dingtalk_tok_secret_2222", redacted)
+        self.assertNotIn(secret, redacted)
+
+    def test_smtp_email_ssl_starttls_and_insecure_rejection(self) -> None:
+        import ssl
+
+        # 1. SMTP_SSL uses build_ssl_context() and sends cleanly
+        ssl_calls: list[dict] = []
+
+        class _FakeSMTPSSL:
+            def __init__(self, host, port, timeout=None, context=None):
+                ssl_calls.append({"mode": "ssl", "host": host, "port": port, "context": context})
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def login(self, user, pwd):
+                ssl_calls[-1]["login"] = (user, pwd)
+
+            def send_message(self, email_msg):
+                ssl_calls[-1]["subject"] = email_msg["Subject"]
+                ssl_calls[-1]["to"] = email_msg["To"]
+
+        cfg_ssl = _make_config(
+            self.tmp_dir,
+            {
+                "smtp_email": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "host": "smtp.example.invalid",
+                    "port": 465,
+                    "tls_mode": "ssl",
+                    "username": "alerts@example.invalid",
+                    "password": "smtp_super_secret_password",
+                    "from_addr": "alerts@example.invalid",
+                    "to_addrs": ["reader1@example.invalid", "reader2@example.invalid"],
+                }
+            },
+        )
+        msg = wn.AlertMessage(title="每日汇总邮件", body_md="正文内容", severity="P2")
+        with mock.patch("scripts.wechat_notify.smtplib.SMTP_SSL", _FakeSMTPSSL):
+            res = wn.Notifier(cfg_ssl, now_fn=lambda: self.daytime).send(msg)[0]
+
+        self.assertEqual(res.status, "sent")
+        self.assertEqual(res.receipt, "smtp:2_recipients")
+        self.assertEqual(len(ssl_calls), 1)
+        self.assertIsInstance(ssl_calls[0]["context"], ssl.SSLContext)
+        self.assertEqual(ssl_calls[0]["context"].verify_mode, ssl.CERT_REQUIRED)
+        self.assertEqual(ssl_calls[0]["login"], ("alerts@example.invalid", "smtp_super_secret_password"))
+        self.assertNotIn("smtp_super_secret_password", cfg_ssl.outbox_path.read_text(encoding="utf-8"))
+
+        # 2. STARTTLS calls starttls(context=build_ssl_context())
+        tls_calls: list[dict] = []
+
+        class _FakeSMTPStartTLS:
+            def __init__(self, host, port, timeout=None):
+                tls_calls.append({"mode": "starttls", "host": host, "port": port, "ehlo": 0})
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def ehlo(self):
+                tls_calls[-1]["ehlo"] += 1
+
+            def starttls(self, context=None):
+                tls_calls[-1]["context"] = context
+
+            def login(self, user, pwd):
+                tls_calls[-1]["login"] = (user, pwd)
+
+            def send_message(self, email_msg):
+                tls_calls[-1]["sent"] = True
+
+        cfg_starttls = _make_config(
+            self.tmp_dir,
+            {
+                "smtp_email": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "host": "smtp.example.invalid",
+                    "port": 587,
+                    "tls_mode": "starttls",
+                    "username": "alerts@example.invalid",
+                    "password": "smtp_tls_secret_password",
+                    "to_addrs": ["reader@example.invalid"],
+                }
+            },
+        )
+        with mock.patch("scripts.wechat_notify.smtplib.SMTP", _FakeSMTPStartTLS):
+            res_tls = wn.Notifier(cfg_starttls, now_fn=lambda: self.daytime).send(msg)[0]
+        self.assertEqual(res_tls.status, "sent")
+        self.assertEqual(tls_calls[0]["ehlo"], 2)
+        self.assertIsInstance(tls_calls[0]["context"], ssl.SSLContext)
+        self.assertTrue(tls_calls[0]["sent"])
+
+        # 3. Unencrypted SMTP (tls_mode="none") is REJECTED unless allow_insecure=True
+        cfg_insecure = _make_config(
+            self.tmp_dir,
+            {
+                "smtp_email": {
+                    "enabled": True,
+                    "host": "smtp.example.invalid",
+                    "port": 25,
+                    "tls_mode": "none",
+                    "from_addr": "alerts@example.invalid",
+                    "to_addrs": ["reader@example.invalid"],
+                }
+            },
+        )
+        with mock.patch("scripts.wechat_notify.smtplib.SMTP") as m_smtp:
+            res_insec = wn.Notifier(cfg_insecure, now_fn=lambda: self.daytime).send(msg)[0]
+        self.assertEqual(res_insec.status, "failed")
+        self.assertIn("insecure", (res_insec.error or "").lower())
+        self.assertEqual(m_smtp.call_count, 0)
+
+    def test_doctor_validates_feishu_dingtalk_https_and_smtp_host_port_tls(self) -> None:
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "webhook_url": "http://open.feishu.cn/open-apis/bot/v2/hook/bad",
+                },
+                "dingtalk_webhook": {
+                    "enabled": True,
+                    "webhook_url": "http://oapi.dingtalk.com/robot/send?access_token=bad",
+                },
+                "smtp_email": {
+                    "enabled": True,
+                    "host": "smtp.example.invalid",
+                    "port": 99999,
+                    "tls_mode": "ssl",
+                    "from_addr": "a@example.invalid",
+                    "to_addrs": ["b@example.invalid"],
+                },
+            },
+        )
+        doc = wn.run_doctor(cfg)
+        self.assertFalse(doc["providers"]["feishu_webhook"]["ready"])
+        self.assertIn("https://", doc["providers"]["feishu_webhook"]["status"])
+        self.assertFalse(doc["providers"]["dingtalk_webhook"]["ready"])
+        self.assertIn("https://", doc["providers"]["dingtalk_webhook"]["status"])
+        self.assertFalse(doc["providers"]["smtp_email"]["ready"])
+        self.assertIn("port", doc["providers"]["smtp_email"]["status"])
+
+        # Valid configs pass doctor & leak zero secrets
+        cfg_ok = _make_config(
+            self.tmp_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/good-hook-1234",
+                    "secret": "feishu_doc_secret_1234",
+                },
+                "dingtalk_webhook": {
+                    "enabled": True,
+                    "webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=good-dt-1234",
+                    "secret": "dingtalk_doc_secret_1234",
+                },
+                "smtp_email": {
+                    "enabled": True,
+                    "host": "smtp.example.invalid",
+                    "port": 465,
+                    "tls_mode": "ssl",
+                    "username": "alerts@example.invalid",
+                    "password": "smtp_doc_secret_password",
+                    "to_addrs": ["reader@example.invalid"],
+                },
+            },
+        )
+        doc_ok = wn.run_doctor(cfg_ok)
+        self.assertTrue(doc_ok["providers"]["feishu_webhook"]["ready"])
+        self.assertTrue(doc_ok["providers"]["feishu_webhook"]["signed"])
+        self.assertTrue(doc_ok["providers"]["dingtalk_webhook"]["ready"])
+        self.assertTrue(doc_ok["providers"]["dingtalk_webhook"]["signed"])
+        self.assertTrue(doc_ok["providers"]["smtp_email"]["ready"])
+        self.assertEqual(doc_ok["providers"]["smtp_email"]["tls_mode"], "ssl")
+        raw_doc = json.dumps(doc_ok, ensure_ascii=False)
+        for sec in ("feishu_doc_secret_1234", "dingtalk_doc_secret_1234", "smtp_doc_secret_password", "good-hook-1234", "good-dt-1234"):
+            self.assertNotIn(sec, raw_doc)
+
+    def test_new_channel_config_precedence_dotenv_lt_json_lt_env(self) -> None:
+        dotenv_file = self.tmp_dir / ".env.notify"
+        dotenv_file.write_text(
+            "\n".join(
+                [
+                    "GIR_NOTIFY_FEISHU_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/dotenv_1",
+                    "GIR_NOTIFY_FEISHU_SECRET=dotenv_feishu_sec",
+                    "GIR_NOTIFY_DINGTALK_WEBHOOK_URL=https://oapi.dingtalk.com/robot/send?access_token=dotenv_dt",
+                    "GIR_NOTIFY_SMTP_HOST=smtp.dotenv.invalid",
+                    "GIR_NOTIFY_SMTP_PORT=465",
+                    "GIR_NOTIFY_SMTP_FROM=a@dotenv.invalid",
+                    "GIR_NOTIFY_SMTP_TO=b@dotenv.invalid",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(dotenv_file, 0o600)
+        cfg_file = self.tmp_dir / "notify.json"
+        cfg_file.write_text(
+            json.dumps(
+                {
+                    "outbox_path": str(self.tmp_dir / "outbox.jsonl"),
+                    "dedupe_path": str(self.tmp_dir / "dedupe.json"),
+                    "digest_queue_path": str(self.tmp_dir / "digest.jsonl"),
+                    "providers": {
+                        "feishu_webhook": {
+                            "enabled": True,
+                            "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/json_2",
+                            "secret": "json_feishu_sec",
+                        },
+                        "smtp_email": {
+                            "enabled": True,
+                            "host": "smtp.json.invalid",
+                            "port": 587,
+                            "tls_mode": "starttls",
+                            "from_addr": "a@json.invalid",
+                            "to_addrs": ["b@json.invalid"],
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        os.chmod(cfg_file, 0o600)
+
+        loaded = wn.load_notify_config(
+            config_path=cfg_file,
+            dotenv_path=dotenv_file,
+            env={
+                "GIR_NOTIFY_FEISHU_SECRET": "env_feishu_sec",
+                "GIR_NOTIFY_SMTP_HOST": "smtp.env.invalid",
+            },
+        )
+        # dotenv preserved where untouched
+        self.assertIn("dotenv_dt", loaded.providers["dingtalk_webhook"]["webhook_url"])
+        # json beats dotenv
+        self.assertIn("json_2", loaded.providers["feishu_webhook"]["webhook_url"])
+        self.assertEqual(loaded.providers["smtp_email"]["port"], 587)
+        # env beats json and dotenv
+        self.assertEqual(loaded.providers["feishu_webhook"]["secret"], "env_feishu_sec")
+        self.assertEqual(loaded.providers["smtp_email"]["host"], "smtp.env.invalid")
+
+    def test_digest_queue_0600_batching_and_cli_flush_digest(self) -> None:
+        from stat import S_IMODE
+
+        self.assertTrue(wn.is_digest_flush_window(_cst(2026, 12, 1, 7, 20)))
+        self.assertTrue(wn.is_digest_flush_window(_cst(2026, 12, 1, 17, 55)))
+        self.assertFalse(wn.is_digest_flush_window(_cst(2026, 12, 1, 12, 0)))
+
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/digest-hook-1234",
+                }
+            },
+        )
+        old_umask = os.umask(0o000)
+        try:
+            # Quiet-hours P1 and P2 automatically enqueue into 0o600 private digest queue!
+            quiet_notifier = wn.Notifier(cfg, now_fn=lambda: self.quiet_time)
+            r1 = quiet_notifier.send(wn.AlertMessage(title="夜间P1政策提醒", body_md="美联储会议纪要要点", severity="P1", dedupe_key="q-p1"))[0]
+            r2 = quiet_notifier.send(wn.AlertMessage(title="夜间P2盘面观察", body_md="离岸人民币窄幅震荡", severity="P2", dedupe_key="q-p2"))[0]
+        finally:
+            os.umask(old_umask)
+
+        self.assertEqual(r1.status, "suppressed_quiet")
+        self.assertEqual(r2.status, "suppressed_quiet")
+        self.assertTrue(cfg.digest_queue_path.is_file())
+        self.assertEqual(S_IMODE(cfg.digest_queue_path.stat().st_mode), 0o600)
+        self.assertEqual(len(wn.read_digest_queue(cfg.digest_queue_path)), 2)
+
+        # Failed flush preserves queue items (never drops alerts!)
+        with mock.patch(
+            "scripts.wechat_notify.urllib.request.urlopen",
+            return_value=_FakeHTTPResponse({"code": 99999, "msg": "bad"}, status=200),
+        ):
+            fail_res = wn.flush_digest_queue(cfg, now_cst=_cst(2026, 12, 1, 7, 20))
+        self.assertEqual(fail_res["status"], "failed")
+        self.assertEqual(fail_res["flushed_count"], 0)
+        self.assertEqual(len(wn.read_digest_queue(cfg.digest_queue_path)), 2)
+
+        # Successful flush via CLI --flush-digest batches into ONE summary message and clears queue
+        cfg_file = self.tmp_dir / "flush_notify.json"
+        cfg_file.write_text(
+            json.dumps(
+                {
+                    "outbox_path": str(cfg.outbox_path),
+                    "dedupe_path": str(cfg.dedupe_path),
+                    "digest_queue_path": str(cfg.digest_queue_path),
+                    "providers": cfg.providers,
+                }
+            ),
+            encoding="utf-8",
+        )
+        os.chmod(cfg_file, 0o600)
+        sent_payloads: list[dict] = []
+
+        def fake_ok(req, timeout=10, context=None):
+            sent_payloads.append(json.loads(req.data.decode("utf-8")))
+            return _FakeHTTPResponse({"code": 0, "msg": "success"}, status=200)
+
+        buf = io.StringIO()
+        with mock.patch("scripts.wechat_notify.urllib.request.urlopen", side_effect=fake_ok), \
+                mock.patch.dict(os.environ, {}, clear=True), \
+                contextlib.redirect_stdout(buf):
+            rc = wn.main(["--config", str(cfg_file), "--flush-digest"])
+        self.assertEqual(rc, 0)
+        out = json.loads(buf.getvalue())
+        self.assertEqual(out["status"], "flushed")
+        self.assertEqual(out["flushed_count"], 2)
+        self.assertEqual(len(sent_payloads), 1)
+        body_sent = sent_payloads[0]["card"]["elements"][0]["content"]
+        self.assertIn("夜间P1政策提醒", body_sent)
+        self.assertIn("夜间P2盘面观察", body_sent)
+        self.assertEqual(wn.read_digest_queue(cfg.digest_queue_path), [])
+
+    def test_readonly_dir_dry_run_zero_writes_for_channels_and_digest_queue(self) -> None:
+        ro_dir = self.tmp_dir / "ro_state"
+        ro_dir.mkdir(mode=0o700)
+        q_path = ro_dir / "digest_queue.jsonl"
+        q_path.write_text(
+            json.dumps(
+                {
+                    "queued_at_cst": "2026-12-01T01:15:00+08:00",
+                    "severity": "P1",
+                    "category": "policy",
+                    "title": "只读目录干跑汇总",
+                    "body_md": "零写盘验证",
+                    "url": None,
+                    "dedupe_key": "ro-1",
+                },
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(q_path, 0o600)
+        before_q = q_path.read_bytes()
+
+        cfg = _make_config(
+            ro_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/ro-dry",
+                    "secret": "ro_secret",
+                },
+                "dingtalk_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=ro-dry",
+                    "secret": "ro_secret",
+                },
+                "smtp_email": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "host": "smtp.example.invalid",
+                    "port": 465,
+                    "tls_mode": "ssl",
+                    "from_addr": "a@example.invalid",
+                    "to_addrs": ["b@example.invalid"],
+                },
+            },
+            digest_queue_path=q_path,
+        )
+        os.chmod(ro_dir, 0o555)
+        try:
+            with mock.patch("scripts.wechat_notify.urllib.request.urlopen", side_effect=AssertionError("No HTTP in dry-run")), \
+                    mock.patch("scripts.wechat_notify.smtplib.SMTP_SSL", side_effect=AssertionError("No SMTP in dry-run")):
+                msg = wn.AlertMessage(title="干跑校验", body_md="正文", severity="P1", dedupe_key="ro-dry")
+                results = wn.Notifier(cfg, dry_run=True, now_fn=lambda: self.daytime).send(msg)
+                self.assertEqual({r.provider: r.status for r in results}, {
+                    "feishu_webhook": "dry_run",
+                    "dingtalk_webhook": "dry_run",
+                    "smtp_email": "dry_run",
+                })
+                enq = wn.enqueue_digest_item(msg, config=cfg, now_cst=self.quiet_time, dry_run=True)
+                self.assertEqual(enq["status"], "dry_run_queued")
+                flushed = wn.flush_digest_queue(cfg, dry_run=True, now_cst=_cst(2026, 12, 1, 7, 20))
+                self.assertEqual(flushed["status"], "dry_run")
+                self.assertEqual(flushed["queued_count"], 1)
+                self.assertEqual(flushed["flushed_count"], 0)
+            self.assertEqual(q_path.read_bytes(), before_q)
+            self.assertEqual(sorted(p.name for p in ro_dir.iterdir()), ["digest_queue.jsonl"])
+        finally:
+            os.chmod(ro_dir, 0o700)
+
+    def test_r2_p0_smtp_multiline_subject_sanitized_and_crlf_addresses_rejected(self) -> None:
+        sent_messages: list = []
+
+        class _FakeSMTPSSL:
+            def __init__(self, host, port, timeout=15, context=None):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return None
+
+            def login(self, user, pwd):
+                pass
+
+            def send_message(self, email_msg):
+                sent_messages.append(email_msg)
+
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "smtp_email": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "host": "smtp.example.invalid",
+                    "port": 465,
+                    "tls_mode": "ssl",
+                    "from_addr": "alerts@example.invalid",
+                    "to_addrs": ["user@example.invalid"],
+                }
+            },
+        )
+        msg = wn.AlertMessage(
+            title="第一行告警\r\nBcc: attacker@evil.invalid\n第三行",
+            body_md="正文内容",
+            severity="P1",
+        )
+        with mock.patch("scripts.wechat_notify.smtplib.SMTP_SSL", _FakeSMTPSSL):
+            res = wn.Notifier(cfg, now_fn=lambda: self.daytime).send(msg)[0]
+        self.assertEqual(res.status, "sent")
+        self.assertEqual(len(sent_messages), 1)
+        subj = str(sent_messages[0]["Subject"])
+        self.assertNotIn("\r", subj)
+        self.assertNotIn("\n", subj)
+        self.assertIn("第一行告警 Bcc: attacker@evil.invalid 第三行", subj)
+
+        # Reject CR/LF in from_addr or to_addrs inside _parse_smtp_settings()
+        bad_cases = [
+            {"host": "smtp.example.invalid", "from_addr": "a@example.invalid\r\nBcc: x@y.z", "to_addrs": ["b@example.invalid"]},
+            {"host": "smtp.example.invalid", "from_addr": "a@example.invalid\n", "to_addrs": ["b@example.invalid"]},
+            {"host": "smtp.example.invalid", "from_addr": "a@example.invalid", "to_addrs": "b@example.invalid\r\nCc: x@y.z"},
+            {"host": "smtp.example.invalid", "from_addr": "a@example.invalid", "to_addrs": ["b@example.invalid\n"]},
+        ]
+        for bad in bad_cases:
+            settings, reason = wn._parse_smtp_settings(bad)
+            self.assertIsNone(settings)
+            self.assertIn("CR/LF", reason)
+
+        bad_cfg = _make_config(
+            self.tmp_dir,
+            {
+                "smtp_email": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "host": "smtp.example.invalid",
+                    "port": 465,
+                    "tls_mode": "ssl",
+                    "from_addr": "alerts@example.invalid\r\nBcc: evil@example.invalid",
+                    "to_addrs": ["user@example.invalid"],
+                }
+            },
+        )
+        with mock.patch("scripts.wechat_notify.smtplib.SMTP_SSL") as m_smtp:
+            res_bad = wn.Notifier(bad_cfg, now_fn=lambda: self.daytime).send(
+                wn.AlertMessage(title="正常标题", body_md="正文", severity="P1")
+            )[0]
+        self.assertEqual(res_bad.status, "failed")
+        self.assertIn("CR/LF", res_bad.error or "")
+        self.assertEqual(m_smtp.call_count, 0)
+
+    def test_r2_p1_no_redirect_opener_and_feishu_hook_token_redaction(self) -> None:
+        import email.message
+        import urllib.request
+        import urllib.response
+
+        hook_uuid = "feishu-secret-uuid-9876543210ab"
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": f"https://open.feishu.cn/open-apis/bot/v2/hook/{hook_uuid}",
+                }
+            },
+        )
+        # _collect_secrets extracts trailing /hook/<token> segment so partial error echoes are redacted
+        secrets = wn._collect_secrets(cfg)
+        self.assertIn(hook_uuid, secrets)
+        partial_err = f"Feishu rejected token {hook_uuid} on upstream node"
+        redacted = wn.redact_text(partial_err, secrets)
+        self.assertNotIn(hook_uuid, redacted)
+        self.assertIn("***", redacted)
+
+        # Real no-redirect opener refuses 302 redirect to http:// metadata IP without following it
+        hdrs = email.message.Message()
+        hdrs["Location"] = "http://169.254.169.254/latest/meta-data/"
+        redir_resp = urllib.response.addinfourl(
+            io.BytesIO(b"redirecting"),
+            hdrs,
+            f"https://open.feishu.cn/open-apis/bot/v2/hook/{hook_uuid}",
+            code=302,
+        )
+        redir_resp.msg = "Found"
+        notifier = wn.Notifier(cfg, now_fn=lambda: self.daytime)
+        with mock.patch.object(urllib.request.HTTPSHandler, "https_open", return_value=redir_resp), \
+                mock.patch.object(
+                    urllib.request.HTTPHandler,
+                    "http_open",
+                    side_effect=AssertionError("Must never follow redirect to http://!"),
+                ):
+            with self.assertRaises(wn._HttpResult) as cm:
+                notifier._http_post_json(
+                    f"https://open.feishu.cn/open-apis/bot/v2/hook/{hook_uuid}",
+                    {"msg_type": "text", "content": {"text": "ping"}},
+                )
+        self.assertEqual(cm.exception.http_status, 302)
+        self.assertFalse(cm.exception.retryable)
+
+    def test_r2_p1_flush_digest_releases_lock_during_send_preserves_concurrent_append_and_fsyncs(self) -> None:
+        import fcntl
+
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "feishu_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/lock-free-1234",
+                }
+            },
+        )
+        # Missing file handled cleanly without TOCTOU or file creation
+        empty_res = wn.flush_digest_queue(cfg, now_cst=_cst(2026, 12, 1, 7, 20))
+        self.assertEqual(empty_res["status"], "empty")
+        self.assertFalse(cfg.digest_queue_path.exists())
+
+        fsync_calls: list[int] = []
+        real_fsync = os.fsync
+
+        def spy_fsync(fd: int) -> None:
+            fsync_calls.append(fd)
+            real_fsync(fd)
+
+        with mock.patch("scripts.wechat_notify.os.fsync", side_effect=spy_fsync):
+            wn.enqueue_digest_item(
+                wn.AlertMessage(title="先入队条目1", body_md="内容1", severity="P1", dedupe_key="k1"),
+                config=cfg,
+                now_cst=self.quiet_time,
+            )
+            wn.enqueue_digest_item(
+                wn.AlertMessage(title="先入队条目2", body_md="内容2", severity="P2", dedupe_key="k2"),
+                config=cfg,
+                now_cst=self.quiet_time,
+            )
+            self.assertEqual(len(fsync_calls), 2)
+
+            lock_was_free_during_send = False
+
+            def fake_urlopen_with_concurrent_enqueue(req, timeout=10, context=None):
+                nonlocal lock_was_free_during_send
+                # Verify LOCK_EX is NOT held during blocking network send
+                with open(cfg.digest_queue_path, "r+b") as probe:
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    lock_was_free_during_send = True
+                    fcntl.flock(probe, fcntl.LOCK_UN)
+                # Concurrently enqueue a new item while send is in flight!
+                wn.enqueue_digest_item(
+                    wn.AlertMessage(title="发送期间并发入队条目3", body_md="内容3", severity="P1", dedupe_key="k3"),
+                    config=cfg,
+                    now_cst=_cst(2026, 12, 1, 7, 21),
+                )
+                return _FakeHTTPResponse({"code": 0, "msg": "ok"}, status=200)
+
+            with mock.patch("scripts.wechat_notify.urllib.request.urlopen", side_effect=fake_urlopen_with_concurrent_enqueue):
+                flush_res = wn.flush_digest_queue(cfg, now_cst=_cst(2026, 12, 1, 7, 20))
+
+        self.assertTrue(lock_was_free_during_send)
+        self.assertEqual(flush_res["status"], "flushed")
+        self.assertEqual(flush_res["flushed_count"], 2)
+        # Concurrent item 3 MUST be preserved while items 1 & 2 were trimmed
+        remaining = wn.read_digest_queue(cfg.digest_queue_path)
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["title"], "发送期间并发入队条目3")
+        # enqueue x3 + outbox x1 + flush trim x1 => >= 5 fsync calls
+        self.assertGreaterEqual(len(fsync_calls), 5)
+
+    def test_r2_p2_deep_merge_provider_keys_and_midnight_flush_wraparound(self) -> None:
+        dotenv_file = self.tmp_dir / ".env.notify"
+        dotenv_file.write_text(
+            "\n".join(
+                [
+                    "GIR_NOTIFY_FEISHU_WEBHOOK_URL=https://open.feishu.cn/open-apis/bot/v2/hook/dotenv_hook_keep",
+                    "GIR_NOTIFY_FEISHU_SECRET=dotenv_secret_keep",
+                ]
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(dotenv_file, 0o600)
+        cfg_file = self.tmp_dir / "sparse_notify.json"
+        cfg_file.write_text(
+            json.dumps(
+                {
+                    "outbox_path": str(self.tmp_dir / "outbox.jsonl"),
+                    "dedupe_path": str(self.tmp_dir / "dedupe.json"),
+                    "digest_queue_path": str(self.tmp_dir / "digest.jsonl"),
+                    "providers": {
+                        "feishu_webhook": {
+                            "min_severity": "P0",
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        os.chmod(cfg_file, 0o600)
+        loaded = wn.load_notify_config(
+            config_path=cfg_file,
+            dotenv_path=dotenv_file,
+            env={"GIR_NOTIFY_FEISHU_SECRET": "env_secret_override"},
+        )
+        feishu = loaded.providers["feishu_webhook"]
+        self.assertTrue(feishu["enabled"])
+        self.assertIn("dotenv_hook_keep", feishu["webhook_url"])
+        self.assertEqual(feishu["min_severity"], "P0")
+        self.assertEqual(feishu["secret"], "env_secret_override")
+
+        # Midnight wraparound in is_digest_flush_window()
+        self.assertFalse(wn.is_digest_flush_window(_cst(2026, 12, 1, 23, 54), ("23:55",), window_minutes=10))
+        self.assertTrue(wn.is_digest_flush_window(_cst(2026, 12, 1, 23, 55), ("23:55",), window_minutes=10))
+        self.assertTrue(wn.is_digest_flush_window(_cst(2026, 12, 1, 23, 59), ("23:55",), window_minutes=10))
+        self.assertTrue(wn.is_digest_flush_window(_cst(2026, 12, 2, 0, 0), ("23:55",), window_minutes=10))
+        self.assertTrue(wn.is_digest_flush_window(_cst(2026, 12, 2, 0, 2), ("23:55",), window_minutes=10))
+        self.assertTrue(wn.is_digest_flush_window(_cst(2026, 12, 2, 0, 4), ("23:55",), window_minutes=10))
+        self.assertFalse(wn.is_digest_flush_window(_cst(2026, 12, 2, 0, 5), ("23:55",), window_minutes=10))
+
+
 if __name__ == "__main__":
     unittest.main()

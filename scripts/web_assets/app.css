@@ -8966,3 +8966,12 @@ body.special-report {
 .special-page summary { cursor: pointer; font-weight: 600; }
 .special-page ol { padding-inline-start: 1.35rem; font-size: .94rem; }
 .special-page li { margin: .45rem 0; }
+.calibration-svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 12px 0;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+}

@@ -19,13 +19,13 @@ from zoneinfo import ZoneInfo
 if __package__:
     from . import equity_forward_trial as old
     from . import equity_trial_clock, quote_sessions, stock_news_trial
-    from .gir_core import news_materials
+    from .gir_core import news_materials, trial_clock
     from .equity_market_challenger import interval_score
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import equity_forward_trial as old
     import equity_trial_clock, quote_sessions, stock_news_trial
-    from gir_core import news_materials
+    from gir_core import news_materials, trial_clock
     from equity_market_challenger import interval_score
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -218,23 +218,8 @@ def model_receipts(root, layer, model):
     raise ValueError("未知的前瞻模型")
 
 
-def planned_sessions(market, origin, horizon, rules):
-    days = [origin]
-    for _ in range(horizon):
-        days.append(old.next_session(market, days[-1], rules))
-    return days
-
-
-def planned_close(market, target, rules):
-    day = date.fromisoformat(target)
-    zone = ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[market][0])
-    ordinary = quote_sessions.regular_close_for_day(market, day)
-    declared_half_day = quote_sessions.HALF_DAY_CLOSES.get(market, ordinary)
-    for clock in sorted({ordinary, declared_half_day}):
-        close = datetime.combine(day, clock, zone)
-        if quote_sessions.closing_quote_available(target, market, close.isoformat(), rules):
-            return close
-    raise ValueError("登记目标交易日没有可核的收盘时点")
+planned_sessions = trial_clock.planned_sessions
+planned_close = trial_clock.planned_close
 
 
 def trial_materials(root, calendar_raw, at, *, frozen=None):
@@ -287,57 +272,10 @@ def sealed_experiment(calendar_raw, at, clock_version, *, packets=None, frozen=T
             **({"calendar_sha256": sha256(calendar_raw).hexdigest()} if frozen or strict else {}), "events": events}
 
 
-# Cash exchanges' first order, ATS pre-market, or block window, local time
-# (`at < limit` strictly requires registration before the window opens, e.g. <=07:59:59).
-# European composite venues retain the restrictive midnight rule. A named version
-# preserves the stricter midnight deadline used by the first sealed batches.
-CLOCK_VERSION = 2
-EARLY_WINDOWS = {
-    "jp-stock": (
-        time(8),
-        "https://www.jpx.co.jp/english/equities/trading/domestic/01.html",
-    ),
-    # Covers both KRX pre-hours (08:00 KST) and Nextrade ATS pre-market (08:00 KST, FSC 2025-03-04).
-    "kr-stock": (
-        time(8),
-        "https://www.fsc.go.kr/eng/pr010101/83967",
-    ),
-    "tw-stock": (time(8), "https://www.twse.com.tw/en/products/system/trading.html"),
-    "in-stock": (
-        time(8, 45),
-        "https://nsearchives.nseindia.com/web/sites/default/files/inline-files/NSE_FAQs_on_Block_Deal.pdf",
-    ),
-}
-
-
-def deadline(market, origin, rules, clock_version=CLOCK_VERSION):
-    if clock_version not in (1, 2, equity_trial_clock.STRICT_US_CLOCK_VERSION):
-        raise ValueError("未知登记时钟版本")
-    first = old.next_session(market, origin, rules)
-    if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION:
-        if market != "us-stock":
-            raise ValueError("美股严格登记时钟不能用于其他市场")
-        return equity_trial_clock.strict_us_deadline(first)
-    if market in old.ZONES:
-        return old.issue_deadline(market, first)
-    local = (
-        EARLY_WINDOWS.get(market, (time.min, None))[0]
-        if clock_version == 2
-        else time.min
-    )
-    return datetime.combine(
-        date.fromisoformat(first),
-        local,
-        ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[market][0]),
-    )
-
-
-def registration_clock(market, origin, registered_at, rules):
-    """Choose the applicable policy when first recording a batch; keep its version on replay."""
-    strict = equity_trial_clock.STRICT_US_CLOCK_VERSION
-    if market == "us-stock" and registered_at < deadline(market, origin, rules, strict):
-        return strict
-    return CLOCK_VERSION
+CLOCK_VERSION = trial_clock.CLOCK_VERSION
+EARLY_WINDOWS = trial_clock.EARLY_WINDOWS
+deadline = trial_clock.deadline
+registration_clock = trial_clock.registration_clock
 
 
 def make_batch(

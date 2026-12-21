@@ -3256,5 +3256,596 @@ class TestTrackDRealtimeMonitorHardening(unittest.TestCase):
                 store.close()
 
 
+class TestWave3RealtimeMonitorUpgrades(unittest.TestCase):
+    def test_all_compute_anchor_z_call_sites_pass_now_cst_and_5m_shock_scaling(self) -> None:
+        import ast
+
+        src = (rm.REPO_ROOT / "scripts" / "realtime_monitor.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        call_sites = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_compute_anchor_z":
+                kw_names = {kw.arg for kw in node.keywords if kw.arg}
+                call_sites.append((node.lineno, kw_names))
+        self.assertGreaterEqual(len(call_sites), 7)
+        for lineno, kw_names in call_sites:
+            self.assertIn("now_cst", kw_names, f"_compute_anchor_z call at line {lineno} must pass now_cst")
+
+        # Dedicated 5-minute shock Z-score test (prevents 4x+ underestimation of 5m shocks!)
+        now_dt = _cst(2026, 11, 25, 10, 35)
+        before_dt = now_dt - timedelta(minutes=5)
+        vols = {"sh000001": 1.25}
+        # +0.90% in 5 minutes is only 0.72 sigma on a full-day scale, but 3.27 sigma on a 5-min reaction window!
+        prior_tick = rm.QuoteTick(
+            "sh000001", "上证指数", 3300.0, 3300.0, 0.0, timestamp=before_dt.isoformat(), source="sina"
+        )
+        after_tick = rm.QuoteTick(
+            "sh000001", "上证指数", 3329.7, 3300.0, 0.90, timestamp=now_dt.isoformat(), source="sina"
+        )
+        z_unscaled = rm._compute_anchor_z("sh000001", after_tick, vols)
+        z_5m = rm._compute_anchor_z("sh000001", after_tick, vols, now_cst=now_dt, window_sec=300.0)
+        self.assertAlmostEqual(z_unscaled, 0.72, places=2)
+        self.assertGreaterEqual(z_5m / z_unscaled, 4.0)
+        self.assertAlmostEqual(z_5m, 3.27, places=2)
+
+        # End-to-end classify_and_score confirms the 5m shock yields s_confirm=35
+        item = rm.NewsItem(
+            source="pbc_news",
+            title="中国人民银行宣布全面降准0.5个百分点",
+            body="释放长期流动性。",
+            published_ts=(now_dt - timedelta(minutes=3)).timestamp(),
+            url="https://www.pbc.gov.cn/notice/5m",
+            importance_flag=1,
+            is_official=True,
+        )
+        sigs = rm.classify_and_score(
+            [item],
+            {"sh000001": after_tick},
+            vols,
+            now_cst=now_dt,
+            quote_history={"sh000001": [(prior_tick, before_dt.timestamp())]},
+        )
+        self.assertEqual(len(sigs), 1)
+        self.assertGreaterEqual(sigs[0].max_z, 3.0)
+        self.assertEqual(sigs[0].s_confirm, 35)
+
+        # US cash session intraday progress scaling (early NY open vs close)
+        us_tick = _tick("gb_inx", 6100.0, 1.20)
+        z_us_open = rm._compute_anchor_z("gb_inx", us_tick, {"gb_inx": 1.20}, now_cst=_cst(2026, 11, 25, 22, 45))
+        z_us_close = rm._compute_anchor_z("gb_inx", us_tick, {"gb_inx": 1.20}, now_cst=_cst(2026, 11, 26, 4, 55))
+        self.assertGreater(z_us_open, z_us_close)
+
+    def test_print_launchd_full_flag_passthrough_and_xml_escaping(self) -> None:
+        buf = io.StringIO()
+        special_state_dir = "/tmp/gir&state<dir>"
+        special_cfg = "/tmp/gir's_cfg/notify.json"
+        with contextlib.redirect_stdout(buf):
+            rc = rm.main(
+                [
+                    "--print-launchd",
+                    "--enable-llm",
+                    "--include-l2",
+                    "--interval",
+                    "120",
+                    "--quiet-interval",
+                    "900",
+                    "--quiet-start",
+                    "23:00",
+                    "--quiet-end",
+                    "07:00",
+                    "--sources",
+                    "sina_724,pbc_news",
+                    "--state-dir",
+                    special_state_dir,
+                    "--config",
+                    special_cfg,
+                ]
+            )
+        self.assertEqual(rc, 0)
+        xml_str = buf.getvalue()
+        ET.fromstring(xml_str)
+        plist = plistlib.loads(xml_str.encode("utf-8"))
+        prog_args = plist["ProgramArguments"]
+        self.assertIn("--daemon", prog_args)
+        self.assertIn("--enable-llm", prog_args)
+        self.assertIn("--include-l2", prog_args)
+        self.assertEqual(prog_args[prog_args.index("--active-interval") + 1], "120")
+        self.assertEqual(prog_args[prog_args.index("--quiet-interval") + 1], "900")
+        self.assertEqual(prog_args[prog_args.index("--quiet-start") + 1], "23:00")
+        self.assertEqual(prog_args[prog_args.index("--quiet-end") + 1], "07:00")
+        self.assertEqual(prog_args[prog_args.index("--sources") + 1], "sina_724,pbc_news")
+        self.assertEqual(prog_args[prog_args.index("--state-dir") + 1], str(Path(special_state_dir).absolute()))
+        self.assertEqual(prog_args[prog_args.index("--notify-config") + 1], str(Path(special_cfg).absolute()))
+
+    def test_export_digest_mutually_exclusive_and_exports_l2_signal_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            out_path = d / "digest.json"
+            # Mutual exclusion with daemon / once / doctor / print-launchd
+            for conflict_flag in ("--daemon", "--once", "--doctor", "--print-launchd"):
+                with self.subTest(conflict=conflict_flag), contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as cm:
+                        rm.parse_args([conflict_flag, "--export-digest", str(out_path)])
+                    self.assertEqual(cm.exception.code, 2)
+
+            db_path = d / "monitor.sqlite3"
+            store = rm.MonitorStateStore(db_path=db_path)
+            now_dt = datetime.now(rm.CST)
+            store.record_signal(_signal(signal_id="exp-p1", severity="P1", score=74), "dispatched", now_dt)
+            store.record_l2_signals(
+                [
+                    {
+                        "signal_id": "l2-sig-01",
+                        "source": "bluesky_atproto",
+                        "data_tier": rm.L2_DATA_TIER,
+                        "is_price_authoritative": False,
+                        "title": "[Bluesky/@macro] Fed rate path watch",
+                    },
+                    {
+                        "signal_id": "l2-sig-02",
+                        "source": "exchange_microflow_tff",
+                        "data_tier": rm.L2_DATA_TIER,
+                        "is_price_authoritative": False,
+                        "title": "[L2南向资金极值净流入] +18.2B HKD",
+                    },
+                ],
+                now_dt,
+            )
+            store.close()
+
+            before_bytes = db_path.read_bytes()
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = rm.main(["--state-db", str(db_path), "--export-digest", str(out_path)])
+            self.assertEqual(rc, 0)
+            self.assertEqual(db_path.read_bytes(), before_bytes)
+            self.assertEqual(out_path.stat().st_mode & 0o777, 0o600)
+
+            digest = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(digest["count"], 1)
+            self.assertIn("l2_signal_audit", digest)
+            l2_audit = digest["l2_signal_audit"]
+            self.assertEqual(l2_audit["data_tier"], rm.L2_DATA_TIER)
+            self.assertIs(l2_audit["is_price_authoritative"], False)
+            self.assertEqual(l2_audit["count"], 2)
+            self.assertEqual(
+                l2_audit["counts_by_source"],
+                {"bluesky_atproto": 1, "exchange_microflow_tff": 1},
+            )
+            self.assertEqual({s["signal_id"] for s in l2_audit["signals"]}, {"l2-sig-01", "l2-sig-02"})
+
+    def test_feed_health_exponential_backoff_and_csrc_pbc_fallback_parsers(self) -> None:
+        from stat import S_IMODE
+
+        now_ts = _cst(2026, 12, 1, 10, 0).timestamp()
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "health.sqlite3"
+            store = rm.MonitorStateStore(db_path=db_path)
+            try:
+                self.assertEqual(S_IMODE(db_path.stat().st_mode), 0o600)
+                # Verify exact feed_health schema columns
+                cols = {
+                    row["name"]
+                    for row in store._conn.execute("PRAGMA table_info(feed_health)").fetchall()
+                }
+                self.assertEqual(
+                    cols,
+                    {"source_id", "consecutive_failures", "last_ok_at", "last_error_at", "last_error", "backoff_until"},
+                )
+
+                # Fragile CMS sources (jin10_flash, csrc_json, pbc_news) get exponential backoff
+                h1 = store.record_feed_health("jin10_flash", ok=False, now_ts=now_ts, error="HTTP 403")
+                self.assertEqual(h1["consecutive_failures"], 1)
+                self.assertAlmostEqual(h1["backoff_until"] - now_ts, 300.0, places=1)
+                self.assertTrue(store.is_feed_in_backoff("jin10_flash", now_ts + 100.0))
+                self.assertFalse(store.is_feed_in_backoff("jin10_flash", now_ts + 301.0))
+
+                h2 = store.record_feed_health("jin10_flash", ok=False, now_ts=now_ts + 305.0, error="HTTP 502")
+                self.assertEqual(h2["consecutive_failures"], 2)
+                self.assertAlmostEqual(h2["backoff_until"] - (now_ts + 305.0), 600.0, places=1)
+
+                # poll_all_feeds skips jin10_flash during active backoff without hitting network!
+                with mock.patch.object(rm, "_http_get_bytes", side_effect=AssertionError("Must skip backed-off source")):
+                    items, errs = rm.poll_all_feeds(
+                        sources_filter={"jin10_flash"},
+                        now_ts=now_ts + 400.0,
+                        state_store=store,
+                        persist_health=True,
+                    )
+                self.assertEqual(items, [])
+                self.assertEqual(errs, {})
+
+                # Once backoff expires, recovery resets consecutive_failures=0 and backoff_until=0.0
+                ok_jin10 = json.dumps(
+                    {
+                        "data": [
+                            {
+                                "time": "2026-12-01 10:20:00",
+                                "important": 1,
+                                "data": {"content": "央行开展逆回购操作"},
+                            }
+                        ]
+                    }
+                ).encode("utf-8")
+                with mock.patch.object(rm, "_http_get_bytes", return_value=ok_jin10):
+                    items_ok, errs_ok = rm.poll_all_feeds(
+                        sources_filter={"jin10_flash"},
+                        now_ts=now_ts + 1000.0,
+                        state_store=store,
+                        persist_health=True,
+                    )
+                self.assertEqual(len(items_ok), 1)
+                self.assertEqual(errs_ok, {})
+                recovered = store.get_feed_health("jin10_flash")
+                self.assertEqual(recovered["consecutive_failures"], 0)
+                self.assertEqual(recovered["backoff_until"], 0.0)
+                self.assertAlmostEqual(recovered["last_ok_at"], now_ts + 1000.0, places=1)
+
+                # Dry-run persist_health=False MUST NOT mutate feed_health
+                with mock.patch.object(rm, "_http_get_bytes", side_effect=urllib.error.URLError("down")):
+                    rm.poll_all_feeds(
+                        sources_filter={"csrc_json"},
+                        now_ts=now_ts,
+                        state_store=store,
+                        persist_health=False,
+                    )
+                self.assertIsNone(store.get_feed_health("csrc_json"))
+            finally:
+                store.close()
+
+        # CSRC fallback parsers: alternate JSON envelope + HTML fallback + reject error HTML
+        alt_csrc_json = json.dumps(
+            {
+                "data": {
+                    "list": [
+                        {
+                            "docTitle": "证监会发布资本市场深化改革最新实施办法",
+                            "publishTime": "2026-12-01 09:30:00",
+                            "docUrl": "/csrc/c100028/c777/content.shtml",
+                        }
+                    ]
+                }
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        csrc_alt = rm.parse_csrc_json(alt_csrc_json, now_ts)
+        self.assertEqual(len(csrc_alt), 1)
+        self.assertEqual(csrc_alt[0].url, "https://www.csrc.gov.cn/csrc/c100028/c777/content.shtml")
+
+        csrc_html = """<html><body>
+          <div class="list-wrap">
+            <div class="item">
+              <a href="/csrc/c100028/c888/content.shtml">证监会关于优化融券与量化交易监管机制的公告</a>
+              <span>2026年12月1日</span>
+            </div>
+            <div class="item">
+              <a href="https://evil.example.com/fake">假冒外部链接公告应当被过滤掉</a>
+              <span>2026-12-01</span>
+            </div>
+          </div>
+        </body></html>""".encode("utf-8")
+        csrc_html_items = rm.parse_csrc_json(csrc_html, now_ts)
+        self.assertEqual(len(csrc_html_items), 1)
+        self.assertEqual(csrc_html_items[0].url, "https://www.csrc.gov.cn/csrc/c100028/c888/content.shtml")
+
+        with self.assertRaises(ValueError):
+            rm.parse_csrc_json(b"<html><body>502 Bad Gateway</body></html>", now_ts)
+
+        # PBC fallback parsers: nested div-in-li HTML + JSON fallback + reject error HTML
+        pbc_nested_html = """<html><body><ul>
+          <li class="notice">
+            <div class="title"><a href="/goutongjiaoliu/113456/p1.html">中国人民银行公开市场业务交易公告（2026年第250号）</a></div>
+            <div class="date">2026年12月1日</div>
+          </li>
+        </ul></body></html>""".encode("utf-8")
+        pbc_items = rm.parse_pbc_notices(pbc_nested_html, "pbc_news", "https://www.pbc.gov.cn", now_ts)
+        self.assertEqual(len(pbc_items), 1)
+        self.assertEqual(pbc_items[0].url, "https://www.pbc.gov.cn/goutongjiaoliu/113456/p1.html")
+        self.assertTrue(pbc_items[0].is_official)
+
+        pbc_json = json.dumps(
+            {
+                "data": [
+                    {
+                        "title": "中国人民银行决定下调金融机构存款准备金率0.5个百分点",
+                        "pubDate": "2026-12-01",
+                        "url": "/goutongjiaoliu/113456/p2.html",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        pbc_json_items = rm.parse_pbc_notices(pbc_json, "pbc_news", "https://www.pbc.gov.cn", now_ts)
+        self.assertEqual(len(pbc_json_items), 1)
+        self.assertEqual(pbc_json_items[0].url, "https://www.pbc.gov.cn/goutongjiaoliu/113456/p2.html")
+
+        with self.assertRaises(ValueError):
+            rm.parse_pbc_notices(b"<html><body>Service Unavailable</body></html>", "pbc_news", "https://www.pbc.gov.cn", now_ts)
+
+    def test_dry_run_zero_writes_in_readonly_state_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            ro_dir = d / "readonly_state"
+            ro_dir.mkdir(mode=0o700)
+            cfg = d / "notify.json"
+            cfg.write_text(
+                json.dumps(
+                    {
+                        "outbox_path": str(ro_dir / "outbox.jsonl"),
+                        "dedupe_path": str(ro_dir / "dedupe.json"),
+                        "digest_queue_path": str(ro_dir / "digest.jsonl"),
+                        "providers": {},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            os.chmod(cfg, 0o600)
+            os.chmod(ro_dir, 0o555)
+            try:
+                buf = io.StringIO()
+                with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                        mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                        mock.patch.object(rm, "detect_upcoming_calendar_alerts", return_value=[]), \
+                        mock.patch.object(rm, "detect_market_first_anomalies", return_value=[]), \
+                        contextlib.redirect_stdout(buf):
+                    rc = rm.main(
+                        [
+                            "--once",
+                            "--dry-run",
+                            "--state-dir",
+                            str(ro_dir),
+                            "--config",
+                            str(cfg),
+                        ]
+                    )
+                self.assertEqual(rc, 0)
+                self.assertEqual(list(ro_dir.iterdir()), [])
+            finally:
+                os.chmod(ro_dir, 0o700)
+
+    def test_r2_p1_csrc_fallback_empty_vs_error_envelope_and_primary_url_normalization(self) -> None:
+        now_ts = _cst(2026, 12, 1, 10, 0).timestamp()
+        # Explicitly present empty list containers -> valid empty feed []
+        for valid_empty in (b"[]", b'{"results": []}', b'{"data": {"list": []}}', b'{"data": {"results": []}}'):
+            self.assertEqual(rm.parse_csrc_json(valid_empty, now_ts), [])
+
+        # Unknown/error JSON envelopes without expected list container -> raise ValueError
+        for bad_envelope in (
+            b"{}",
+            b'{"error": "captcha_required"}',
+            b'{"data": {"message": "waf blocked"}}',
+            b'{"data": ["not_a_dict"]}',
+            b'"unexpected_string"',
+        ):
+            with self.assertRaises(ValueError, msg=f"Should reject {bad_envelope!r}"):
+                rm.parse_csrc_json(bad_envelope, now_ts)
+
+        # Primary parse_csrc_json normalizes relative & // URLs via _normalize_gov_url and drops unsafe URLs
+        primary_payload = {
+            "data": {
+                "results": [
+                    {
+                        "title": "证监会关于优化上市公司回购机制的通知",
+                        "publishedTimeStr": "2026-12-01 09:30:00",
+                        "url": "/csrc/c100028/c111/content.shtml",
+                    },
+                    {
+                        "title": "证监会关于完善期货市场风险监测的公告",
+                        "publishedTimeStr": "2026-12-01 09:35:00",
+                        "url": "//www.csrc.gov.cn/csrc/c100028/c222/content.shtml",
+                    },
+                    {
+                        "title": "伪造外部跳转链接应当被主解析器过滤",
+                        "publishedTimeStr": "2026-12-01 09:40:00",
+                        "url": "https://evil.example.com/phish",
+                    },
+                    {
+                        "title": "脚本注入链接应当被主解析器过滤",
+                        "publishedTimeStr": "2026-12-01 09:41:00",
+                        "url": "javascript:alert(1)",
+                    },
+                ]
+            }
+        }
+        items = rm.parse_csrc_json(json.dumps(primary_payload, ensure_ascii=False).encode("utf-8"), now_ts)
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0].url, "https://www.csrc.gov.cn/csrc/c100028/c111/content.shtml")
+        self.assertEqual(items[1].url, "https://www.csrc.gov.cn/csrc/c100028/c222/content.shtml")
+
+    def test_r2_p1_record_feed_health_large_failures_no_overflow(self) -> None:
+        now_ts = _cst(2026, 12, 1, 10, 0).timestamp()
+        with tempfile.TemporaryDirectory() as td:
+            store = rm.MonitorStateStore(db_path=Path(td) / "mon.sqlite3")
+            try:
+                with store._conn:
+                    store._conn.execute(
+                        """
+                        INSERT INTO feed_health(source_id, consecutive_failures, last_ok_at, last_error_at, last_error, backoff_until)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        ("csrc_json", 2000, None, now_ts - 60, "prev error", now_ts),
+                    )
+                state = store.record_feed_health("csrc_json", ok=False, now_ts=now_ts, error="still failing")
+                self.assertEqual(state["consecutive_failures"], 2001)
+                self.assertAlmostEqual(
+                    state["backoff_until"],
+                    now_ts + rm._FRAGILE_CMS_BACKOFF_MAX_SEC,
+                    places=2,
+                )
+            finally:
+                store.close()
+
+    def test_r2_p1_run_once_wires_quiet_p1_p2_digest_enqueue_and_scheduled_flush(self) -> None:
+        from scripts import wechat_notify as wn
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            cfg_path = d / "notify.json"
+            q_path = d / "digest_queue.jsonl"
+            cfg_path.write_text(
+                json.dumps(
+                    {
+                        "outbox_path": str(d / "outbox.jsonl"),
+                        "dedupe_path": str(d / "dedupe.json"),
+                        "digest_queue_path": str(q_path),
+                        "digest_queue_enabled": True,
+                        "digest_flush_times": ["07:20", "17:50"],
+                        "quiet_hours": {"enabled": True, "start": "23:30", "end": "07:15"},
+                        "providers": {
+                            "feishu_webhook": {
+                                "enabled": True,
+                                "min_severity": "P2",
+                                "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/run-once-digest-1234",
+                            }
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            os.chmod(cfg_path, 0o600)
+            store = rm.MonitorStateStore(db_path=d / "mon.sqlite3")
+            quiet_dt = _cst(2026, 12, 1, 1, 10)
+            flush_dt = _cst(2026, 12, 1, 7, 22)
+            p1_sig = _signal(
+                signal_id="sig-quiet-p1",
+                cluster_key="cn_pboc:quiet-p1",
+                title="静默时段P1央行流动性公告",
+                severity="P1",
+                score=78,
+            )
+            p2_sig = _signal(
+                signal_id="sig-quiet-p2",
+                cluster_key="cn_fiscal:quiet-p2",
+                domain_id="cn_fiscal",
+                title="常规P2财政部国债发行日程",
+                severity="P2",
+                score=58,
+            )
+            try:
+                # 1. Dry-run during quiet hours & flush window performs ZERO disk writes
+                ro_dir = d / "ro_digest_dir"
+                ro_dir.mkdir(mode=0o700)
+                ro_cfg = d / "ro_notify.json"
+                ro_cfg.write_text(
+                    json.dumps(
+                        {
+                            "outbox_path": str(ro_dir / "outbox.jsonl"),
+                            "dedupe_path": str(ro_dir / "dedupe.json"),
+                            "digest_queue_path": str(ro_dir / "digest.jsonl"),
+                            "digest_queue_enabled": True,
+                            "digest_flush_times": ["07:20"],
+                            "providers": {},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                os.chmod(ro_cfg, 0o600)
+                os.chmod(ro_dir, 0o555)
+                try:
+                    with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                            mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                            mock.patch.object(rm, "classify_and_score", return_value=[p1_sig, p2_sig]), \
+                            mock.patch.object(rm, "detect_upcoming_calendar_alerts", return_value=[]), \
+                            mock.patch.object(rm, "detect_market_first_anomalies", return_value=[]):
+                        dry_q = rm.run_once(store=store, dry_run=True, notify_config_path=ro_cfg, now_cst=quiet_dt)
+                        dry_f = rm.run_once(store=store, dry_run=True, notify_config_path=ro_cfg, now_cst=flush_dt)
+                    self.assertEqual(dry_q["digest_enqueued_count"], 0)
+                    self.assertIsNone(dry_f["digest_flush"])
+                    self.assertEqual(list(ro_dir.iterdir()), [])
+                finally:
+                    os.chmod(ro_dir, 0o700)
+
+                # 2. Live run during quiet hours enqueues both P1 (suppressed_quiet) and P2 (recorded_p2)
+                with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                        mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                        mock.patch.object(rm, "classify_and_score", return_value=[p1_sig, p2_sig]), \
+                        mock.patch.object(rm, "detect_upcoming_calendar_alerts", return_value=[]), \
+                        mock.patch.object(rm, "detect_market_first_anomalies", return_value=[]):
+                    q_res = rm.run_once(store=store, dry_run=False, notify_config_path=cfg_path, now_cst=quiet_dt)
+                self.assertEqual(q_res["digest_enqueued_count"], 2)
+                self.assertIsNone(q_res["digest_flush"])
+                queued_items = wn.read_digest_queue(q_path)
+                self.assertEqual(len(queued_items), 2)
+
+                # 3. Live run inside scheduled 07:20 flush window sends one batched summary and empties queue
+                sent_bodies: list[str] = []
+
+                def fake_feishu(req, timeout=10, context=None):
+                    payload = json.loads(req.data.decode("utf-8"))
+                    sent_bodies.append(payload["card"]["elements"][0]["content"])
+
+                    class _Resp:
+                        status = 200
+                        def read(self):
+                            return b'{"code": 0, "msg": "ok"}'
+                        def __enter__(self):
+                            return self
+                        def __exit__(self, *args):
+                            return None
+
+                    return _Resp()
+
+                with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                        mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                        mock.patch.object(rm, "classify_and_score", return_value=[]), \
+                        mock.patch.object(rm, "detect_upcoming_calendar_alerts", return_value=[]), \
+                        mock.patch.object(rm, "detect_market_first_anomalies", return_value=[]), \
+                        mock.patch("wechat_notify.urllib.request.urlopen", side_effect=fake_feishu), \
+                        mock.patch("scripts.wechat_notify.urllib.request.urlopen", side_effect=fake_feishu):
+                    f_res = rm.run_once(store=store, dry_run=False, notify_config_path=cfg_path, now_cst=flush_dt)
+                self.assertIsNotNone(f_res["digest_flush"])
+                self.assertEqual(f_res["digest_flush"]["status"], "flushed")
+                self.assertEqual(f_res["digest_flush"]["flushed_count"], 2)
+                self.assertEqual(len(sent_bodies), 1)
+                self.assertIn("静默时段P1央行流动性公告", sent_bodies[0])
+                self.assertIn("常规P2财政部国债发行日程", sent_bodies[0])
+                self.assertEqual(wn.read_digest_queue(q_path), [])
+            finally:
+                store.close()
+
+    def test_r2_p2_gov_notice_html_parser_ignores_script_and_style_bodies(self) -> None:
+        now_ts = _cst(2026, 12, 1, 10, 0).timestamp()
+        html_doc = """<html><body>
+          <div class="notice-row">
+            <script>var published = "2024-01-01"; document.write("2023-05-05");</script>
+            <style>/* updated 2022-11-11 */ .notice-row { color: #333; }</style>
+            <a href="/csrc/c100028/c555/content.shtml">证监会关于深化科创板并购重组制度改革的公告</a>
+            <span class="dt">2026-12-01</span>
+          </div>
+        </body></html>""".encode("utf-8")
+        items = rm.parse_csrc_json(html_doc, now_ts)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].url, "https://www.csrc.gov.cn/csrc/c100028/c555/content.shtml")
+        self.assertEqual(datetime.fromtimestamp(items[0].published_ts, rm.CST).strftime("%Y-%m-%d"), "2026-12-01")
+
+    def test_r2_p2_launchd_plist_redacts_proxy_credentials(self) -> None:
+        with mock.patch.dict(
+            os.environ,
+            {
+                "HTTP_PROXY": "http://alice:supersecret123@proxy.corp.invalid:8080",
+                "HTTPS_PROXY": "https://bob:topsecret456@secure-proxy.corp.invalid:8443",
+                "ALL_PROXY": "socks5://carol:sockssecret789@127.0.0.1:1080",
+                "NO_PROXY": "localhost,127.0.0.1",
+            },
+            clear=True,
+        ):
+            plist_xml = rm.render_launchd_plist()
+        for leaked in ("alice", "supersecret123", "bob", "topsecret456", "carol", "sockssecret789"):
+            self.assertNotIn(leaked, plist_xml)
+        parsed = plistlib.loads(plist_xml.encode("utf-8"))
+        env_map = parsed["EnvironmentVariables"]
+        self.assertEqual(env_map["HTTP_PROXY"], "http://REDACTED@proxy.corp.invalid:8080")
+        self.assertEqual(env_map["HTTPS_PROXY"], "https://REDACTED@secure-proxy.corp.invalid:8443")
+        self.assertEqual(env_map["ALL_PROXY"], "socks5://REDACTED@127.0.0.1:1080")
+        self.assertEqual(env_map["NO_PROXY"], "localhost,127.0.0.1")
+
+        # Also redacts explicit env_vars passed directly
+        plist_explicit = rm.render_launchd_plist(
+            env_vars={"https_proxy": "http://dan:explicitsecret@proxy2.invalid:3128"}
+        )
+        self.assertNotIn("explicitsecret", plist_explicit)
+        self.assertIn("http://REDACTED@proxy2.invalid:3128", plist_explicit)
+
+
 if __name__ == "__main__":
     unittest.main()

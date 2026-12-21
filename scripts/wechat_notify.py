@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Compliant zero-dependency WeChat & OS real-time alert notifier.
+"""Compliant zero-dependency WeChat, Feishu, DingTalk, SMTP & OS real-time alert notifier.
 
 Supports 4 official/compliant WeChat channels (wecom_webhook, wxpusher,
-pushplus, serverchan Turbo & SC3) plus Bark and macOS osascript fallbacks.
+pushplus, serverchan Turbo & SC3), Bark, Feishu custom bot webhook, DingTalk
+robot webhook, TLS-hardened SMTP email, macOS osascript fallbacks, and
+quiet-hours P1/P2 digest queue batching.
 Strictly forbids personal-WeChat protocol hooking (itchat/WeChatFerry/ntchat)
 and refuses to load any secret config file tracked by git or under gold/equity.
 """
@@ -10,13 +12,18 @@ and refuses to load any secret config file tracked by git or under gold/equity.
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import dataclasses
+import email.utils
+from email.message import EmailMessage
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import re
+import smtplib
 import sqlite3
 import stat
 import subprocess
@@ -28,7 +35,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
+from urllib.parse import quote_plus, urlsplit, urlunsplit
 
 if __package__:
     from .gir_core.http_transport import build_ssl_context, call_opener
@@ -42,7 +50,9 @@ DEFAULT_CONFIG_PATH = Path.home() / ".config" / "global-investment-research" / "
 DEFAULT_STATE_DIR = Path.home() / ".local" / "state" / "global-investment-research"
 DEFAULT_OUTBOX_PATH = DEFAULT_STATE_DIR / "notify_outbox.jsonl"
 DEFAULT_DEDUPE_PATH = DEFAULT_STATE_DIR / "notify_dedupe.json"
+DEFAULT_DIGEST_QUEUE_PATH = DEFAULT_STATE_DIR / "notify_digest_queue.jsonl"
 DEFAULT_DOTENV_PATH = REPO_ROOT / ".env.notify"
+DEFAULT_DIGEST_FLUSH_TIMES: tuple[str, ...] = ("07:20", "17:50")
 
 SEVERITY_RANK: dict[str, int] = {"P0": 0, "P1": 1, "P2": 2}
 SUPPORTED_PROVIDERS: tuple[str, ...] = (
@@ -51,12 +61,29 @@ SUPPORTED_PROVIDERS: tuple[str, ...] = (
     "pushplus",
     "serverchan",
     "bark",
+    "feishu_webhook",
+    "dingtalk_webhook",
+    "smtp_email",
     "macos_osascript",
 )
 _SC3_KEY_RE = re.compile(r"^sctp(\d+)t", re.IGNORECASE)
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
-_WEBHOOK_KEY_RE = re.compile(r"([?&]key=)([^&\s]+)", re.IGNORECASE)
+_WEBHOOK_KEY_RE = re.compile(r"([?&](?:key|access_token|sign)=)([^&\s]+)", re.IGNORECASE)
+_FEISHU_HOOK_RE = re.compile(r"/hook/([^/?#\s]+)", re.IGNORECASE)
 _PLACEHOLDER_RE = re.compile(r"REPLACE_WITH_|REPLACE_ME|YOUR_[A-Z0-9_]+|^\.\.\.$", re.IGNORECASE)
+_DEFAULT_URLOPEN = urllib.request.urlopen
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse HTTP 3xx redirects so webhook/Bark endpoints cannot redirect to http:// or internal IPs."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"Redirect refused ({msg})", headers, fp)
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        raise urllib.error.HTTPError(req.full_url, code, f"Redirect refused ({msg})", headers, fp)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
 @dataclass(frozen=True)
@@ -101,8 +128,18 @@ class NotifyConfig:
     )
     outbox_path: Path = DEFAULT_OUTBOX_PATH
     dedupe_path: Path = DEFAULT_DEDUPE_PATH
+    digest_queue_path: Path | None = None
+    digest_flush_times: tuple[str, ...] = DEFAULT_DIGEST_FLUSH_TIMES
+    digest_queue_enabled: bool = True
     config_source: str = "defaults"
     warnings: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.digest_queue_path is None:
+            if self.outbox_path != DEFAULT_OUTBOX_PATH:
+                self.digest_queue_path = self.outbox_path.with_name("notify_digest_queue.jsonl")
+            else:
+                self.digest_queue_path = DEFAULT_DIGEST_QUEUE_PATH
 
 
 def _is_placeholder(val: str) -> bool:
@@ -196,7 +233,7 @@ def _collect_secrets(cfg: NotifyConfig) -> list[str]:
     for pcfg in cfg.providers.values():
         if not isinstance(pcfg, dict):
             continue
-        for k in ("webhook_url", "key", "app_token", "token", "sendkey", "device_key", "base_url"):
+        for k in ("webhook_url", "key", "app_token", "token", "sendkey", "device_key", "base_url", "secret", "password", "access_token"):
             val = str(pcfg.get(k) or "").strip()
             if val and not _is_placeholder(val):
                 if k == "base_url":
@@ -212,6 +249,9 @@ def _collect_secrets(cfg: NotifyConfig) -> list[str]:
                 m = _WEBHOOK_KEY_RE.search(val)
                 if m:
                     secrets.append(m.group(2))
+                fm = _FEISHU_HOOK_RE.search(val)
+                if fm:
+                    secrets.append(fm.group(1))
         uids = pcfg.get("uids")
         if isinstance(uids, list):
             for u in uids:
@@ -227,6 +267,10 @@ def redact_text(text: str, secrets: list[str]) -> str:
     out = _WEBHOOK_KEY_RE.sub(
         lambda m: f"{m.group(1)}***{m.group(2)[-4:] if len(m.group(2)) > 4 else '****'}",
         text,
+    )
+    out = _FEISHU_HOOK_RE.sub(
+        lambda m: f"/hook/***{m.group(1)[-4:] if len(m.group(1)) > 4 else '****'}",
+        out,
     )
     for sec in secrets:
         if len(sec) < 4:
@@ -265,6 +309,8 @@ def _apply_env_overrides(cfg: NotifyConfig, env_map: dict[str, str]) -> None:
         cfg.outbox_path = Path(env_map["GIR_NOTIFY_OUTBOX_PATH"]).expanduser()
     if env_map.get("GIR_NOTIFY_DEDUPE_PATH"):
         cfg.dedupe_path = Path(env_map["GIR_NOTIFY_DEDUPE_PATH"]).expanduser()
+    if env_map.get("GIR_NOTIFY_DIGEST_QUEUE_PATH"):
+        cfg.digest_queue_path = Path(env_map["GIR_NOTIFY_DIGEST_QUEUE_PATH"]).expanduser()
     qh_env = env_map.get("GIR_NOTIFY_QUIET_HOURS", "").strip()
     if qh_env:
         if qh_env.lower() in ("off", "false", "0", "none"):
@@ -302,6 +348,49 @@ def _apply_env_overrides(cfg: NotifyConfig, env_map: dict[str, str]) -> None:
     if env_map.get("GIR_NOTIFY_BARK_URL"):
         p = _ensure_provider("bark", "P0")
         p["base_url"] = env_map["GIR_NOTIFY_BARK_URL"].strip().rstrip("/")
+    if env_map.get("GIR_NOTIFY_FEISHU_WEBHOOK_URL"):
+        p = _ensure_provider("feishu_webhook", "P1")
+        p["webhook_url"] = env_map["GIR_NOTIFY_FEISHU_WEBHOOK_URL"].strip()
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_FEISHU_SECRET"):
+        p = _ensure_provider("feishu_webhook", "P1")
+        p["secret"] = env_map["GIR_NOTIFY_FEISHU_SECRET"].strip()
+    if env_map.get("GIR_NOTIFY_DINGTALK_WEBHOOK_URL"):
+        p = _ensure_provider("dingtalk_webhook", "P1")
+        p["webhook_url"] = env_map["GIR_NOTIFY_DINGTALK_WEBHOOK_URL"].strip()
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_DINGTALK_SECRET"):
+        p = _ensure_provider("dingtalk_webhook", "P1")
+        p["secret"] = env_map["GIR_NOTIFY_DINGTALK_SECRET"].strip()
+    if env_map.get("GIR_NOTIFY_SMTP_HOST"):
+        p = _ensure_provider("smtp_email", "P2")
+        p["host"] = env_map["GIR_NOTIFY_SMTP_HOST"].strip()
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_SMTP_PORT"):
+        p = _ensure_provider("smtp_email", "P2")
+        raw_port = env_map["GIR_NOTIFY_SMTP_PORT"].strip()
+        try:
+            p["port"] = int(raw_port)
+        except ValueError:
+            p["port"] = raw_port
+    if env_map.get("GIR_NOTIFY_SMTP_USER") or env_map.get("GIR_NOTIFY_SMTP_USERNAME"):
+        p = _ensure_provider("smtp_email", "P2")
+        p["username"] = (env_map.get("GIR_NOTIFY_SMTP_USER") or env_map.get("GIR_NOTIFY_SMTP_USERNAME") or "").strip()
+    if env_map.get("GIR_NOTIFY_SMTP_PASSWORD"):
+        p = _ensure_provider("smtp_email", "P2")
+        p["password"] = env_map["GIR_NOTIFY_SMTP_PASSWORD"].strip()
+    if env_map.get("GIR_NOTIFY_SMTP_FROM"):
+        p = _ensure_provider("smtp_email", "P2")
+        p["from_addr"] = env_map["GIR_NOTIFY_SMTP_FROM"].strip()
+    if env_map.get("GIR_NOTIFY_SMTP_TO"):
+        p = _ensure_provider("smtp_email", "P2")
+        p["to_addrs"] = [a.strip() for a in env_map["GIR_NOTIFY_SMTP_TO"].split(",") if a.strip()]
+    if env_map.get("GIR_NOTIFY_SMTP_TLS"):
+        p = _ensure_provider("smtp_email", "P2")
+        p["tls_mode"] = env_map["GIR_NOTIFY_SMTP_TLS"].strip().lower()
+    if env_map.get("GIR_NOTIFY_SMTP_ALLOW_INSECURE"):
+        p = _ensure_provider("smtp_email", "P2")
+        p["allow_insecure"] = env_map["GIR_NOTIFY_SMTP_ALLOW_INSECURE"].strip().lower() in ("1", "true", "yes")
 
     explicit_list = env_map.get("GIR_NOTIFY_PROVIDERS", "").strip()
     if explicit_list:
@@ -362,20 +451,46 @@ def load_notify_config(
                     cfg.cooldown_seconds[sev] = int(cd[sev])
         if raw.get("outbox_path"):
             cfg.outbox_path = Path(str(raw["outbox_path"])).expanduser()
+            if not raw.get("digest_queue_path"):
+                cfg.digest_queue_path = cfg.outbox_path.with_name("notify_digest_queue.jsonl")
         if raw.get("dedupe_path"):
             cfg.dedupe_path = Path(str(raw["dedupe_path"])).expanduser()
+        if raw.get("digest_queue_path"):
+            cfg.digest_queue_path = Path(str(raw["digest_queue_path"])).expanduser()
+        if isinstance(raw.get("digest_queue_enabled"), bool):
+            cfg.digest_queue_enabled = raw["digest_queue_enabled"]
+        if isinstance(raw.get("digest_flush_times"), list):
+            valid_times = tuple(
+                str(t).strip()
+                for t in raw["digest_flush_times"]
+                if isinstance(t, str) and _HHMM_RE.match(t.strip())
+            )
+            if valid_times:
+                cfg.digest_flush_times = valid_times
         provs = raw.get("providers")
         if isinstance(provs, dict):
             for pname, pval in provs.items():
                 if pname in SUPPORTED_PROVIDERS and isinstance(pval, dict):
-                    cfg.providers[pname] = dict(pval)
+                    existing = cfg.providers.get(pname)
+                    if isinstance(existing, dict):
+                        cfg.providers[pname] = {**existing, **pval}
+                    else:
+                        cfg.providers[pname] = dict(pval)
 
     # Layer 3 (highest precedence): process environment
     proc_env = dict(os.environ if env is None else env)
     _apply_env_overrides(cfg, proc_env)
 
+    if cfg.digest_queue_path is None:
+        cfg.digest_queue_path = (
+            cfg.outbox_path.with_name("notify_digest_queue.jsonl")
+            if cfg.outbox_path != DEFAULT_OUTBOX_PATH
+            else DEFAULT_DIGEST_QUEUE_PATH
+        )
+
     _validate_state_output_path(cfg.outbox_path, "outbox_path")
     _validate_state_output_path(cfg.dedupe_path, "dedupe_path")
+    _validate_state_output_path(cfg.digest_queue_path, "digest_queue_path")
     return cfg
 
 
@@ -472,6 +587,118 @@ def _wecom_url(pcfg: dict[str, Any]) -> str:
     return f"https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key={raw}"
 
 
+def feishu_sign(timestamp: int | str, secret: str) -> str:
+    """Compute Feishu/Lark custom bot HMAC-SHA256 signature: base64(hmac(f'{ts}\\n{secret}', b'', sha256))."""
+    string_to_sign = f"{timestamp}\n{secret}".encode("utf-8")
+    digest = hmac.new(string_to_sign, b"", digestmod=hashlib.sha256).digest()
+    return base64.b64encode(digest).decode("utf-8")
+
+
+def dingtalk_sign(timestamp_ms: int | str, secret: str) -> str:
+    """Compute DingTalk robot URL-encoded HMAC-SHA256 signature for timestamp (ms) + secret."""
+    string_to_sign = f"{timestamp_ms}\n{secret}".encode("utf-8")
+    digest = hmac.new(secret.encode("utf-8"), string_to_sign, digestmod=hashlib.sha256).digest()
+    return quote_plus(base64.b64encode(digest).decode("utf-8"))
+
+
+def _feishu_url(pcfg: dict[str, Any]) -> str:
+    raw = str(pcfg.get("webhook_url") or "").strip()
+    if not raw.lower().startswith("https://"):
+        raise ValueError("Feishu webhook_url must use https:// (non-HTTPS scheme refused).")
+    return raw
+
+
+def _dingtalk_url(pcfg: dict[str, Any], now_cst: datetime) -> str:
+    raw = str(pcfg.get("webhook_url") or "").strip()
+    if not raw.lower().startswith("https://"):
+        raise ValueError("DingTalk webhook_url must use https:// (non-HTTPS scheme refused).")
+    secret = str(pcfg.get("secret") or "").strip()
+    if not secret or _is_placeholder(secret):
+        return raw
+    ts_ms = str(int(now_cst.timestamp() * 1000))
+    sig = dingtalk_sign(ts_ms, secret)
+    parsed = urlsplit(raw)
+    qs = f"{parsed.query}&timestamp={ts_ms}&sign={sig}" if parsed.query else f"timestamp={ts_ms}&sign={sig}"
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, qs, parsed.fragment))
+
+
+def _smtp_to_addrs(pcfg: dict[str, Any]) -> list[str]:
+    raw = pcfg.get("to_addrs")
+    if isinstance(raw, str):
+        candidates = [x.strip() for x in raw.split(",")]
+    elif isinstance(raw, list):
+        candidates = [str(x or "").strip() for x in raw]
+    else:
+        candidates = []
+    return list(dict.fromkeys(addr for addr in candidates if addr and not _is_placeholder(addr)))
+
+
+def _parse_smtp_settings(pcfg: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    host = str(pcfg.get("host") or "").strip()
+    if _is_placeholder(host):
+        return None, "missing smtp host"
+    raw_port = pcfg.get("port")
+    tls_raw = str(pcfg.get("tls_mode") or "").strip().lower()
+    if raw_port is None or raw_port == "":
+        port = 587 if tls_raw == "starttls" else 465
+    elif isinstance(raw_port, bool):
+        return None, "invalid smtp port (must be 1-65535)"
+    else:
+        try:
+            port = int(raw_port)
+        except (TypeError, ValueError):
+            return None, "invalid smtp port (must be 1-65535)"
+    if not (1 <= port <= 65535):
+        return None, "invalid smtp port (must be 1-65535)"
+
+    tls_mode = tls_raw or ("ssl" if port == 465 else "starttls")
+    if tls_mode not in ("ssl", "starttls", "none"):
+        return None, "invalid smtp tls_mode (expected ssl, starttls, or none)"
+    allow_insecure = bool(pcfg.get("allow_insecure", False))
+    if tls_mode == "none" and not allow_insecure:
+        return None, "insecure unencrypted SMTP rejected (use tls_mode=ssl/starttls or explicit allow_insecure=true)"
+
+    username = str(pcfg.get("username") or "").strip()
+    password = str(pcfg.get("password") or "").strip()
+    if _is_placeholder(username):
+        username = ""
+    if _is_placeholder(password):
+        password = ""
+    raw_from = str(pcfg.get("from_addr") or username or "")
+    if re.search(r"[\r\n]", raw_from):
+        return None, "invalid smtp from_addr (contains CR/LF)"
+    from_addr = raw_from.strip()
+    if _is_placeholder(from_addr):
+        return None, "missing smtp from_addr/username"
+    raw_to = pcfg.get("to_addrs")
+    if isinstance(raw_to, str) and re.search(r"[\r\n]", raw_to):
+        return None, "invalid smtp to_addrs (contains CR/LF)"
+    if isinstance(raw_to, list) and any(re.search(r"[\r\n]", str(x or "")) for x in raw_to):
+        return None, "invalid smtp to_addrs (contains CR/LF)"
+    to_addrs = _smtp_to_addrs(pcfg)
+    if not to_addrs:
+        return None, "missing smtp to_addrs"
+    if any(re.search(r"[\r\n]", addr) for addr in to_addrs):
+        return None, "invalid smtp to_addrs (contains CR/LF)"
+    timeout_raw = pcfg.get("timeout", 15)
+    try:
+        timeout = max(3, min(60, int(timeout_raw)))
+    except (TypeError, ValueError):
+        timeout = 15
+    return {
+        "host": host,
+        "port": port,
+        "tls_mode": tls_mode,
+        "allow_insecure": allow_insecure,
+        "username": username,
+        "password": password,
+        "from_addr": from_addr,
+        "to_addrs": to_addrs,
+        "subject_prefix": str(pcfg.get("subject_prefix") or "[GIR]").strip(),
+        "timeout": timeout,
+    }, "ok"
+
+
 def _wxpusher_destinations(pcfg: dict[str, Any]) -> tuple[list[str], list[int]]:
     raw_uids = pcfg.get("uids")
     raw_topics = pcfg.get("topic_ids")
@@ -514,6 +741,23 @@ def _provider_configured(name: str, pcfg: dict[str, Any]) -> tuple[bool, str]:
         if not base.lower().startswith("https://"):
             return False, "base_url must use https://"
         return True, "ok"
+    if name == "feishu_webhook":
+        u = str(pcfg.get("webhook_url") or "").strip()
+        if _is_placeholder(u):
+            return False, "missing webhook_url"
+        if not u.lower().startswith("https://"):
+            return False, "webhook_url must use https://"
+        return True, "ok"
+    if name == "dingtalk_webhook":
+        u = str(pcfg.get("webhook_url") or "").strip()
+        if _is_placeholder(u):
+            return False, "missing webhook_url"
+        if not u.lower().startswith("https://"):
+            return False, "webhook_url must use https://"
+        return True, "ok"
+    if name == "smtp_email":
+        parsed, reason = _parse_smtp_settings(pcfg)
+        return (parsed is not None), reason
     if name == "macos_osascript":
         return (sys.platform == "darwin"), "macOS only"
     return False, "unknown provider"
@@ -563,6 +807,7 @@ class Notifier:
             try:
                 fh.write(json.dumps(safe, ensure_ascii=False) + "\n")
                 fh.flush()
+                os.fsync(fh.fileno())
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
@@ -650,15 +895,25 @@ class Notifier:
             },
             method="POST",
         )
+        ssl_ctx = build_ssl_context()
+        opener = urllib.request.build_opener(
+            _NoRedirectHandler,
+            urllib.request.HTTPSHandler(context=ssl_ctx),
+        )
+        open_fn = (
+            urllib.request.urlopen
+            if urllib.request.urlopen is not _DEFAULT_URLOPEN
+            else opener.open
+        )
         try:
             with call_opener(
-                urllib.request.urlopen, req, timeout=timeout, context=build_ssl_context(),
+                open_fn, req, timeout=timeout, context=ssl_ctx,
             ) as resp:
                 status = int(getattr(resp, "status", 200))
                 raw = resp.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
             code = int(exc.code)
-            raw_err = exc.read().decode("utf-8", errors="replace")[:300]
+            raw_err = (exc.read().decode("utf-8", errors="replace") if exc.fp is not None else "")[:300]
             raise _HttpResult(
                 f"HTTP {code}: {raw_err}",
                 retryable=(code == 429 or code >= 500),
@@ -776,6 +1031,52 @@ class Notifier:
                 out.append((url, payload))
             return out
 
+        if provider == "feishu_webhook":
+            url = _feishu_url(pcfg)
+            msg_type = str(pcfg.get("msg_type") or "interactive").strip().lower()
+            chunks = chunk_text(full_md, max_bytes=24000)
+            secret = str(pcfg.get("secret") or "").strip()
+            has_secret = bool(secret and not _is_placeholder(secret))
+            ts_str = str(int(now_cst.timestamp()))
+            sign_val = feishu_sign(ts_str, secret) if has_secret else ""
+            header_template = "red" if sev == "P0" else ("orange" if sev == "P1" else "blue")
+            out = []
+            for c in chunks:
+                if msg_type == "text":
+                    payload = {"msg_type": "text", "content": {"text": c}}
+                else:
+                    payload = {
+                        "msg_type": "interactive",
+                        "card": {
+                            "header": {
+                                "title": {"tag": "plain_text", "content": stamped_title[:100]},
+                                "template": header_template,
+                            },
+                            "elements": [{"tag": "markdown", "content": c}],
+                        },
+                    }
+                if has_secret:
+                    payload["timestamp"] = ts_str
+                    payload["sign"] = sign_val
+                out.append((url, payload))
+            return out
+
+        if provider == "dingtalk_webhook":
+            url = _dingtalk_url(pcfg, now_cst)
+            msgtype = str(pcfg.get("msgtype") or "markdown").strip().lower()
+            chunks = chunk_text(full_md, max_bytes=18000)
+            out = []
+            for c in chunks:
+                if msgtype == "text":
+                    payload = {"msgtype": "text", "text": {"content": c}}
+                else:
+                    payload = {
+                        "msgtype": "markdown",
+                        "markdown": {"title": stamped_title[:100], "text": c},
+                    }
+                out.append((url, payload))
+            return out
+
         raise ValueError(f"Unsupported HTTP provider: {provider}")
 
     def _validate_api_response(
@@ -839,7 +1140,94 @@ class Notifier:
                 http_status=status,
                 api_code=code,
             )
+        if provider == "feishu_webhook":
+            code = data.get("code") if "code" in data else data.get("StatusCode")
+            if status == 200 and type(code) is int and code == 0:
+                return code, "feishu:ok"
+            raise _HttpResult(
+                f"Feishu error {code}: {data.get('msg') or data.get('StatusMessage') or ''}",
+                retryable=(status == 429 or status >= 500 or code in (9499, 11232)),
+                http_status=status,
+                api_code=code,
+            )
+        if provider == "dingtalk_webhook":
+            errcode = data.get("errcode")
+            if status == 200 and type(errcode) is int and errcode == 0:
+                return errcode, "dingtalk:ok"
+            raise _HttpResult(
+                f"DingTalk error {errcode}: {data.get('errmsg', '')}",
+                retryable=(status == 429 or status >= 500 or errcode in (-1, 130101)),
+                http_status=status,
+                api_code=errcode,
+            )
         return None, None
+
+    def _send_smtp_email(self, pcfg: dict[str, Any], msg: AlertMessage, now_cst: datetime) -> DeliveryResult:
+        t0 = time.monotonic()
+        settings, reason = _parse_smtp_settings(pcfg)
+        if settings is None:
+            return DeliveryResult("smtp_email", "failed", 0, 0, error=reason)
+        sev = msg.normalized_severity()
+        ts_hhmm = now_cst.strftime("%H:%M")
+        prefix = settings["subject_prefix"]
+        subject = f"{prefix} [{ts_hhmm} {sev}] {msg.title}".strip() if prefix else f"[{ts_hhmm} {sev}] {msg.title}".strip()
+        subject = re.sub(r"[\r\n]+", " ", subject).strip()
+        body = f"{msg.title}\n\n{msg.body_md}".strip()
+        if msg.url and msg.url not in body:
+            body = f"{body}\n\n详情链接：{msg.url}"
+
+        email_msg = EmailMessage()
+        email_msg["Subject"] = subject[:200]
+        email_msg["From"] = settings["from_addr"]
+        email_msg["To"] = ", ".join(settings["to_addrs"])
+        email_msg["Date"] = email.utils.format_datetime(now_cst)
+        email_msg.set_content(body, subtype="plain", charset="utf-8")
+
+        tls_mode = settings["tls_mode"]
+        ctx = build_ssl_context()
+        try:
+            if tls_mode == "ssl":
+                with smtplib.SMTP_SSL(
+                    settings["host"], settings["port"], timeout=settings["timeout"], context=ctx
+                ) as client:
+                    if settings["username"] and settings["password"]:
+                        client.login(settings["username"], settings["password"])
+                    client.send_message(email_msg)
+            elif tls_mode == "starttls":
+                with smtplib.SMTP(settings["host"], settings["port"], timeout=settings["timeout"]) as client:
+                    client.ehlo()
+                    client.starttls(context=ctx)
+                    client.ehlo()
+                    if settings["username"] and settings["password"]:
+                        client.login(settings["username"], settings["password"])
+                    client.send_message(email_msg)
+            elif tls_mode == "none" and settings["allow_insecure"]:
+                with smtplib.SMTP(settings["host"], settings["port"], timeout=settings["timeout"]) as client:
+                    client.ehlo()
+                    if settings["username"] and settings["password"]:
+                        client.login(settings["username"], settings["password"])
+                    client.send_message(email_msg)
+            else:
+                raise ValueError("Refusing insecure unencrypted SMTP delivery.")
+            ms = int((time.monotonic() - t0) * 1000)
+            return DeliveryResult(
+                "smtp_email",
+                "sent",
+                1,
+                1,
+                receipt=f"smtp:{len(settings['to_addrs'])}_recipients",
+                latency_ms=ms,
+            )
+        except Exception as exc:
+            ms = int((time.monotonic() - t0) * 1000)
+            return DeliveryResult(
+                "smtp_email",
+                "failed",
+                1,
+                1,
+                error=redact_text(str(exc), self._secrets),
+                latency_ms=ms,
+            )
 
     def _send_macos_osascript(self, msg: AlertMessage) -> DeliveryResult:
         t0 = time.monotonic()
@@ -912,6 +1300,11 @@ class Notifier:
                 return DeliveryResult(provider, "dry_run", 1, 0, receipt="dry_run:osascript")
             return self._record_dedupe(self._send_macos_osascript(msg), msg, sev)
 
+        if provider == "smtp_email":
+            if self.dry_run:
+                return DeliveryResult(provider, "dry_run", 1, 0, receipt="dry_run:smtp_email")
+            return self._record_dedupe(self._send_smtp_email(pcfg, msg, now_cst), msg, sev)
+
         payloads = self._build_chunks_and_payloads(provider, pcfg, msg, now_cst)
         if self.dry_run:
             return DeliveryResult(provider, "dry_run", len(payloads), 0, receipt=f"dry_run:{len(payloads)}_chunks")
@@ -958,7 +1351,15 @@ class Notifier:
                 return result
 
     def _send_chunks(self, provider, msg, sev, payloads, *, conn=None, message_id=None):
-        pacing = {"wecom_webhook": 3.2, "wxpusher": 1.1, "pushplus": 12.5, "serverchan": 1.5, "bark": 0.5}.get(provider, 1.0)
+        pacing = {
+            "wecom_webhook": 3.2,
+            "wxpusher": 1.1,
+            "pushplus": 12.5,
+            "serverchan": 1.5,
+            "bark": 0.5,
+            "feishu_webhook": 1.0,
+            "dingtalk_webhook": 3.2,
+        }.get(provider, 1.0)
         backoffs = (1.0, 2.5, 5.0)
         t0 = time.monotonic()
         total_attempts = 0
@@ -1019,6 +1420,7 @@ class Notifier:
         results: list[DeliveryResult] = []
         body_hash = hashlib.sha256((msg.body_md or "").encode("utf-8")).hexdigest()[:16]
 
+        quiet_queued = False
         for pname in targets:
             if pname not in SUPPORTED_PROVIDERS:
                 results.append(DeliveryResult(pname, "failed", 0, 0, error=f"Unsupported provider: {pname}"))
@@ -1026,13 +1428,33 @@ class Notifier:
             pcfg = self.config.providers.get(pname) or {}
             ok, reason = _provider_configured(pname, pcfg)
             if not ok:
-                if providers is not None or (pcfg.get("enabled") and "https://" in reason):
+                is_security_error = any(tok in reason.lower() for tok in ("https://", "insecure", "tls_mode", "cr/lf"))
+                if providers is not None or (pcfg.get("enabled") and is_security_error):
                     results.append(DeliveryResult(pname, "failed", 0, 0, error=f"Provider not ready: {reason}"))
                 continue
             try:
                 res = self._deliver_one(pname, pcfg, msg, now_cst)
             except Exception as exc:
                 res = DeliveryResult(pname, "failed", 0, 1, error=redact_text(str(exc), self._secrets))
+            if (
+                res.status == "suppressed_quiet"
+                and sev in ("P1", "P2")
+                and self.config.digest_queue_enabled
+                and not quiet_queued
+                and not self.dry_run
+            ):
+                quiet_queued = True
+                try:
+                    enqueue_digest_item(
+                        msg,
+                        config=self.config,
+                        now_cst=now_cst,
+                        dry_run=False,
+                        secrets=self._secrets,
+                    )
+                except OSError as exc:
+                    audit_errors = [error for error in (res.audit_error, redact_text(f"digest_queue: {exc}", self._secrets)) if error]
+                    res = dataclasses.replace(res, audit_error=" | ".join(audit_errors))
             if not self.dry_run:
                 try:
                     self._append_outbox(
@@ -1053,28 +1475,279 @@ class Notifier:
         return results
 
 
+def is_digest_flush_window(
+    now_cst: datetime,
+    flush_times: Sequence[str] = DEFAULT_DIGEST_FLUSH_TIMES,
+    *,
+    window_minutes: int = 10,
+) -> bool:
+    """Return True if now_cst is within [t, t + window_minutes) of any scheduled flush time (e.g. 07:20/17:50 CST)."""
+    dt = now_cst.astimezone(CST) if now_cst.tzinfo is not None else now_cst.replace(tzinfo=CST)
+    cur = dt.hour * 60 + dt.minute
+    span = max(1, int(window_minutes))
+    for hhmm in flush_times:
+        if not isinstance(hhmm, str) or not _HHMM_RE.match(hhmm.strip()):
+            continue
+        h, m = (int(x) for x in hhmm.strip().split(":"))
+        target = h * 60 + m
+        if (cur - target) % 1440 < span:
+            return True
+    return False
+
+
+def read_digest_queue(queue_path: Path) -> list[dict[str, Any]]:
+    """Read queued digest items strictly read-only without creating files or directories."""
+    if not queue_path.is_file():
+        return []
+    items: list[dict[str, Any]] = []
+    for raw_line in queue_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and obj.get("title"):
+            items.append(obj)
+    return items
+
+
+def enqueue_digest_item(
+    msg: AlertMessage,
+    *,
+    queue_path: Path | None = None,
+    config: NotifyConfig | None = None,
+    now_cst: datetime | None = None,
+    dry_run: bool = False,
+    secrets: list[str] | None = None,
+) -> dict[str, Any]:
+    """Store a quiet-hours P1 or P2 alert into a 0o600 private JSONL queue (strict zero-write in dry_run)."""
+    path = (
+        queue_path
+        if queue_path is not None
+        else (config.digest_queue_path if (config is not None and config.digest_queue_path is not None) else DEFAULT_DIGEST_QUEUE_PATH)
+    )
+    _validate_state_output_path(path, "digest_queue_path")
+    now_dt = now_cst if now_cst is not None else datetime.now(CST)
+    now_dt = now_dt.astimezone(CST) if now_dt.tzinfo is not None else now_dt.replace(tzinfo=CST)
+    sev = msg.normalized_severity()
+    sec_list = list(secrets) if secrets is not None else (_collect_secrets(config) if config is not None else [])
+    record: dict[str, Any] = {
+        "queued_at_cst": now_dt.isoformat(timespec="seconds"),
+        "severity": sev,
+        "category": msg.category,
+        "title": redact_text(msg.title, sec_list),
+        "body_md": redact_text(msg.body_md, sec_list),
+        "url": redact_text(msg.url, sec_list) if msg.url else None,
+        "dedupe_key": msg.dedupe_key,
+    }
+    if dry_run:
+        return {**record, "status": "dry_run_queued"}
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _open_private(path, os.O_CREAT | os.O_APPEND | os.O_RDWR, "a+") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+    return {**record, "status": "queued"}
+
+
+def render_digest_summary(items: list[dict[str, Any]], now_cst: datetime) -> AlertMessage:
+    """Batch queued quiet-hours P1 & P2 alerts into a single clean summary AlertMessage."""
+    now_dt = now_cst.astimezone(CST) if now_cst.tzinfo is not None else now_cst.replace(tzinfo=CST)
+    seen: set[str] = set()
+    deduped: list[dict[str, Any]] = []
+    for item in items:
+        key = str(item.get("dedupe_key") or item.get("title") or "").strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+
+    deduped.sort(key=lambda r: (SEVERITY_RANK.get(str(r.get("severity") or "P2").upper(), 2), str(r.get("queued_at_cst") or "")))
+    p1_cnt = sum(1 for r in deduped if str(r.get("severity") or "").upper() == "P1")
+    p2_cnt = sum(1 for r in deduped if str(r.get("severity") or "").upper() == "P2")
+    other_cnt = len(deduped) - p1_cnt - p2_cnt
+    sev = "P1" if (p1_cnt > 0 or other_cnt > 0) else "P2"
+    stamp = now_dt.strftime("%Y-%m-%d %H:%M CST")
+    title = f"静默时段与常规汇总（共 {len(deduped)} 条：P1 {p1_cnt} / P2 {p2_cnt}）"
+
+    lines = [
+        f"- **汇总时间**：{stamp}",
+        f"- **条目统计**：共 {len(deduped)} 条（P1 {p1_cnt} 条 / P2 {p2_cnt} 条）",
+        "",
+    ]
+    for idx, item in enumerate(deduped, start=1):
+        it_sev = str(item.get("severity") or "P2").upper()
+        it_cat = str(item.get("category") or "market")
+        it_ts = str(item.get("queued_at_cst") or "")
+        it_title = str(item.get("title") or "").strip()
+        it_body = re.sub(r"\s+", " ", str(item.get("body_md") or "")).strip()[:220]
+        it_url = str(item.get("url") or "").strip()
+        lines.append(f"{idx}. **[{it_sev} · {it_cat}] {it_title}**" + (f"（{it_ts}）" if it_ts else ""))
+        if it_body and it_body != it_title:
+            lines.append(f"   - {it_body}")
+        if it_url:
+            lines.append(f"   - 链接：{it_url}")
+
+    return AlertMessage(
+        title=title,
+        body_md="\n".join(lines),
+        severity=sev,
+        category="digest_summary",
+        bypass_quiet_hours=True,
+    )
+
+
+def flush_digest_queue(
+    config: NotifyConfig | None = None,
+    *,
+    queue_path: Path | None = None,
+    providers: list[str] | None = None,
+    dry_run: bool = False,
+    now_cst: datetime | None = None,
+    notifier: Notifier | None = None,
+) -> dict[str, Any]:
+    """Batch and deliver all queued digest items as one summary message; zero disk writes in dry_run."""
+    cfg = config if config is not None else (notifier.config if notifier is not None else load_notify_config())
+    path = (
+        queue_path
+        if queue_path is not None
+        else (cfg.digest_queue_path if cfg.digest_queue_path is not None else DEFAULT_DIGEST_QUEUE_PATH)
+    )
+    _validate_state_output_path(path, "digest_queue_path")
+    now_dt = now_cst if now_cst is not None else datetime.now(CST)
+    now_dt = now_dt.astimezone(CST) if now_dt.tzinfo is not None else now_dt.replace(tzinfo=CST)
+    eff_notifier = (
+        notifier
+        if notifier is not None
+        else Notifier(cfg, dry_run=dry_run, now_fn=lambda: now_dt)
+    )
+
+    if dry_run or eff_notifier.dry_run:
+        items = read_digest_queue(path)
+        if not items:
+            return {"status": "empty", "queued_count": 0, "flushed_count": 0, "results": []}
+        summary_msg = render_digest_summary(items, now_dt)
+        results = eff_notifier.send(summary_msg, providers=providers)
+        return {
+            "status": "dry_run",
+            "queued_count": len(items),
+            "flushed_count": 0,
+            "summary_title": summary_msg.title,
+            "summary_body": summary_msg.body_md,
+            "results": [dataclasses.asdict(r) for r in results],
+        }
+
+    try:
+        fh = _open_private(path, os.O_RDWR, "r+b")
+    except FileNotFoundError:
+        return {"status": "empty", "queued_count": 0, "flushed_count": 0, "results": []}
+
+    with fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            fh.seek(0)
+            snapshot_bytes = fh.read()
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+    items: list[dict[str, Any]] = []
+    for raw_line in snapshot_bytes.decode("utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and obj.get("title"):
+            items.append(obj)
+    if not items:
+        return {"status": "empty", "queued_count": 0, "flushed_count": 0, "results": []}
+
+    # Release LOCK_EX before blocking network delivery so concurrent enqueues never stall.
+    summary_msg = render_digest_summary(items, now_dt)
+    results = eff_notifier.send(summary_msg, providers=providers)
+    delivered = any(r.status == "sent" for r in results)
+    if delivered:
+        try:
+            with _open_private(path, os.O_RDWR, "r+b") as fh2:
+                fcntl.flock(fh2, fcntl.LOCK_EX)
+                try:
+                    fh2.seek(0)
+                    current_bytes = fh2.read()
+                    if current_bytes.startswith(snapshot_bytes):
+                        remaining_bytes = current_bytes[len(snapshot_bytes):]
+                    else:
+                        sent_lines = set(snapshot_bytes.splitlines(keepends=True))
+                        remaining_bytes = b"".join(
+                            ln for ln in current_bytes.splitlines(keepends=True)
+                            if ln not in sent_lines
+                        )
+                    fh2.seek(0)
+                    fh2.write(remaining_bytes)
+                    fh2.truncate(len(remaining_bytes))
+                    fh2.flush()
+                    os.fsync(fh2.fileno())
+                finally:
+                    fcntl.flock(fh2, fcntl.LOCK_UN)
+        except FileNotFoundError:
+            pass
+        status = "flushed"
+    elif not results:
+        status = "no_provider_configured"
+    else:
+        status = "failed"
+    return {
+        "status": status,
+        "queued_count": len(items),
+        "flushed_count": len(items) if delivered else 0,
+        "summary_title": summary_msg.title,
+        "results": [dataclasses.asdict(r) for r in results],
+    }
+
+
 def run_doctor(cfg: NotifyConfig) -> dict[str, Any]:
     report: dict[str, Any] = {
         "config_source": cfg.config_source,
         "quiet_hours": {"enabled": cfg.quiet_enabled, "start": cfg.quiet_start, "end": cfg.quiet_end},
         "outbox_path": str(cfg.outbox_path),
+        "digest_queue_path": str(cfg.digest_queue_path),
+        "digest_flush_times": list(cfg.digest_flush_times),
         "warnings": list(cfg.warnings),
         "providers": {},
     }
     for pname in SUPPORTED_PROVIDERS:
         pcfg = cfg.providers.get(pname) or {}
         ready, reason = _provider_configured(pname, pcfg)
-        report["providers"][pname] = {
+        entry: dict[str, Any] = {
             "enabled": bool(pcfg.get("enabled")),
             "ready": ready,
             "min_severity": str(pcfg.get("min_severity") or "P2"),
             "status": "ready" if ready else reason,
         }
+        if pname in ("feishu_webhook", "dingtalk_webhook") and pcfg.get("enabled"):
+            sec = str(pcfg.get("secret") or "").strip()
+            entry["signed"] = bool(sec and not _is_placeholder(sec))
+        if pname == "smtp_email" and pcfg.get("enabled"):
+            parsed, _ = _parse_smtp_settings(pcfg)
+            if parsed is not None:
+                entry["host"] = parsed["host"]
+                entry["port"] = parsed["port"]
+                entry["tls_mode"] = parsed["tls_mode"]
+                entry["recipients_count"] = len(parsed["to_addrs"])
+        report["providers"][pname] = entry
     return report
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Compliant zero-dependency WeChat & OS alert notifier.")
+    p = argparse.ArgumentParser(description="Compliant zero-dependency WeChat, Feishu, DingTalk, SMTP & OS alert notifier.")
     p.add_argument("--config", type=Path, default=None, help="External notify.json path (outside git & gold/equity).")
     p.add_argument("--severity", default="P1", choices=tuple(SEVERITY_RANK), help="Alert severity (P0 bypasses quiet hours).")
     p.add_argument("--category", default="market", help="Alert category.")
@@ -1086,6 +1759,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--dry-run", action="store_true", help="Preview routing without sending or writing local state.")
     p.add_argument("--doctor", action="store_true", help="Inspect config safety & ready providers (secrets redacted).")
     p.add_argument("--test", action="store_true", help="Send a safe P2 timestamped connectivity test message.")
+    p.add_argument("--flush-digest", action="store_true", help="Batch and send queued quiet-hours/P2 digest items as one summary.")
     return p.parse_args(argv)
 
 
@@ -1105,11 +1779,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     prov_list = [x.strip() for x in args.provider.split(",") if x.strip()] if args.provider else None
+    if args.flush_digest:
+        flush_res = flush_digest_queue(cfg, providers=prov_list, dry_run=args.dry_run)
+        print(json.dumps(flush_res, ensure_ascii=False, indent=2))
+        if flush_res.get("status") == "failed":
+            return 1
+        return 0
+
     if args.test:
         now_s = datetime.now(CST).strftime("%Y-%m-%d %H:%M CST")
         msg = AlertMessage(
             title=f"[TEST] 全球投研实时监测连通性测试 ({now_s})",
-            body_md="这是一条合规微信推送连通性自检消息。\n\n- 状态：配置加载正常，脱敏与去重门禁就绪\n- 说明：本通道仅在强信号（P0/P1）时推送，严守防刷屏冷却。",
+            body_md="这是一条合规推送连通性自检消息。\n\n- 状态：配置加载正常，脱敏与去重门禁就绪\n- 说明：本通道仅在强信号（P0/P1）时推送，严守防刷屏冷却。",
             severity="P2",
             category="test",
             url="https://nanless.github.io/global-investment-research/",
@@ -1117,7 +1798,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         if not args.title:
-            print("[FAIL] --title is required unless --doctor or --test is set.", file=sys.stderr)
+            print("[FAIL] --title is required unless --doctor, --test, or --flush-digest is set.", file=sys.stderr)
             return 2
         msg = AlertMessage(
             title=args.title,

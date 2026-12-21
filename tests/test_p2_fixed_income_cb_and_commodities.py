@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import date, timedelta
+import math
 from pathlib import Path
 import random
 import time
@@ -751,6 +752,294 @@ class TestP2FixedIncomeCBAndCommodities(unittest.TestCase):
         for banned_node in ("CU_MINE_SUPPLY_TCRC", "CU_GRID_AI_POWER_DEMAND", "CN_HOG_FEED_DEMAND_CRUSH"):
             self.assertEqual(state["node_raw_intensities"].get(banned_node, 0.0), 0.0, banned_node)
             self.assertNotIn(banned_node, active_ids, banned_node)
+
+    # -----------------------------------------------------------------------
+    # 7. PR-3B Institutional Non-Equity Pricing Upgrades
+    # -----------------------------------------------------------------------
+
+    def test_pr3b_afns_convexity_cn_3factor_acm_cross_holder_tax_and_dts_log_ou(self) -> None:
+        # 1. AFNS Convexity adjustment: strictly negative, monotonically deeper with maturity
+        adjs = [non_equity_v2.afns_convexity_adjustment(t) for t in (0.5, 2.0, 5.0, 10.0, 30.0)]
+        for a in adjs:
+            self.assertLess(a["yield_adj_bp"], 0.0)
+        for prev, nxt in zip(adjs, adjs[1:]):
+            self.assertGreater(prev["yield_adj_bp"], nxt["yield_adj_bp"])
+        zero_vol = non_equity_v2.afns_convexity_adjustment(10.0, sigma_level=0.0, sigma_slope=0.0, sigma_curvature=0.0)
+        self.assertEqual(zero_vol["yield_adj_bp"], 0.0)
+        # Small-tau Taylor limit stability
+        tiny = non_equity_v2.afns_convexity_adjustment(0.0005, sigma_level=0.01, sigma_slope=0.0, sigma_curvature=0.0)
+        self.assertAlmostEqual(tiny["yield_adj_decimal"], -(0.01 ** 2) * (0.0005 ** 2) / 6.0, places=14)
+        # eval_dns_yield integration
+        dns = non_equity_v2.fit_dns_curve([1.0, 2.0, 5.0, 10.0, 30.0], [1.2, 1.3, 1.45, 1.65, 2.10])
+        y_plain = non_equity_v2.eval_dns_yield(dns, 30.0)
+        y_afns = non_equity_v2.eval_dns_yield(dns, 30.0, include_afns_convexity=True)
+        adj30 = non_equity_v2.afns_convexity_adjustment(30.0, lam=dns["lambda"])
+        self.assertAlmostEqual(y_afns - y_plain, adj30["yield_adj_decimal"] * 100.0, places=10)
+
+        # 2. Exact 3x3 cubic spectral radius (non-normal upper-triangular & complex conjugate roots)
+        upper_m = [[0.97, 0.80, 0.50], [0.0, 0.94, 0.80], [0.0, 0.0, 0.88]]
+        self.assertAlmostEqual(non_equity_v2._mat3_spectral_radius_bound(upper_m), 0.97, places=10)
+        # Complex conjugate pair: eigenvalues 0.5 and 0.8 * exp(+-i*pi/3) -> spectral radius == 0.8
+        rot_m = [
+            [0.5, 0.0, 0.0],
+            [0.0, 0.4, -0.4 * math.sqrt(3.0)],
+            [0.0, 0.4 * math.sqrt(3.0), 0.4],
+        ]
+        self.assertAlmostEqual(non_equity_v2._mat3_spectral_radius_bound(rot_m), 0.8, places=10)
+
+        # 2b. Pure-stdlib 3-factor China ACM Term Premium decomposition
+        rng = random.Random(301)
+        tenors = (0.5, 1.0, 2.0, 5.0, 10.0, 30.0)
+        hist = {t: [] for t in tenors}
+        lvl, slp, crv = 2.0, -0.7, -0.2
+        for _ in range(90):
+            lvl = 2.0 + 0.92 * (lvl - 2.0) + rng.gauss(0.0, 0.03)
+            slp = -0.7 + 0.88 * (slp + 0.7) + rng.gauss(0.0, 0.03)
+            crv = -0.2 + 0.85 * (crv + 0.2) + rng.gauss(0.0, 0.04)
+            for t in tenors:
+                l1, l2, l3 = non_equity_v2._dns_loadings(t, 0.35)
+                hist[t].append(lvl * l1 + slp * l2 + crv * l3 + rng.gauss(0.0, 0.005))
+        for bad_persist in (0.0, -0.5, 1.0, 1.05, float("nan")):
+            with self.assertRaises(ValueError):
+                non_equity_v2.cn_3factor_acm_term_premium(hist, max_var_persistence=bad_persist)
+        for bad_steps in (0, -10):
+            with self.assertRaises(ValueError):
+                non_equity_v2.cn_3factor_acm_term_premium(hist, steps_per_year=bad_steps)
+        acm = non_equity_v2.cn_3factor_acm_term_premium(hist)
+        self.assertEqual(acm["model"], "CN_3FACTOR_ACM_VAR1")
+        self.assertLess(acm["var1_spectral_radius"], 0.996)
+        self.assertAlmostEqual(
+            acm["observed_10y_pct"],
+            acm["expected_path_10y_pct"] + acm["term_premium_10y_pct"],
+            places=5,
+        )
+        # Upward-sloping curve yields positive 10Y term premium
+        self.assertGreater(acm["term_premium_10y_bp"], 0.0)
+        for tk, row in acm["by_tenor"].items():
+            self.assertAlmostEqual(
+                row["observed_yield_pct"],
+                row["expected_short_rate_pct"] + row["term_premium_pct"],
+                places=5,
+                msg=tk,
+            )
+
+        # 3. Cross-Holder After-Tax Equivalent Yield Table (tax_rules SSOT)
+        tbl = non_equity_v2.cross_holder_after_tax_yield_table(
+            cgb_yield_pct=1.65,
+            credit_yield_pct=2.25,
+            as_of_date="2026-12-15",
+            avg_maturity_years=9.0,
+        )
+        bh = tbl["by_holder"]
+        self.assertAlmostEqual(bh["individual_direct_cgb"]["after_tax_yield_pct"], 1.65, places=4)
+        self.assertLess(bh["rate_bond_etf"]["after_tax_yield_pct"], bh["individual_direct_cgb"]["after_tax_yield_pct"])
+        self.assertGreater(bh["bank_proprietary_cgb"]["tax_drag_bp"], bh["rate_bond_etf"]["tax_drag_bp"])
+        self.assertLess(bh["bank_proprietary_credit"]["after_tax_yield_pct"], bh["credit_bond_etf"]["after_tax_yield_pct"])
+        self.assertGreater(tbl["bank_prop_breakeven_credit_spread_bp"], 0.0)
+        # Missing credit spread omits credit rows cleanly instead of fabricating a spread
+        tbl_no_crd = non_equity_v2.cross_holder_after_tax_yield_table(
+            cgb_yield_pct=1.40,
+            credit_yield_pct=None,
+            as_of_date="2026-12-15",
+            avg_maturity_years=5.0,
+        )
+        self.assertIsNone(tbl_no_crd["credit_yield_pct"])
+        self.assertIsNone(tbl_no_crd["gross_credit_spread_bp"])
+        self.assertNotIn("credit_bond_etf", tbl_no_crd["by_holder"])
+        self.assertIn("individual_direct_cgb", tbl_no_crd["by_holder"])
+
+        # 4. Credit Spread DTS & Positive Right-Skewed Log-OU
+        rng_s = random.Random(88)
+        sp_hist = [48.0]
+        for _ in range(120):
+            x = math.log(sp_hist[-1])
+            x_next = math.log(48.0) + 0.85 * (x - math.log(48.0)) + rng_s.gauss(0.0, 0.06)
+            sp_hist.append(math.exp(x_next))
+        dts_res = non_equity_v2.credit_spread_dts_log_ou(sp_hist[-1], 4.5, sp_hist, horizon_days=20)
+        self.assertAlmostEqual(dts_res["dts"], 4.5 * sp_hist[-1], places=2)
+        self.assertEqual(dts_res["log_ou_status"], "ok")
+        self.assertGreater(dts_res["forecast_p10_bp"], 0.0)
+        self.assertGreater(dts_res["expected_spread_median_bp"], 0.0)
+        # Strict right-skewness: E[exp(X)] > median(exp(X)) and skewness > 0
+        self.assertGreater(dts_res["expected_spread_mean_bp"], dts_res["expected_spread_median_bp"])
+        self.assertGreater(dts_res["conditional_skewness"], 0.0)
+        # Missing history degrades gracefully to DTS-only without fabrication
+        dts_only = non_equity_v2.credit_spread_dts_log_ou(55.0, 3.0, None)
+        self.assertEqual(dts_only["dts"], 165.0)
+        self.assertEqual(dts_only["log_ou_status"], "dts_only_insufficient_history")
+        self.assertIsNone(dts_only["expected_spread_mean_bp"])
+
+    def test_pr3b_cb_das_sundaram_hazard_bgk_parisian_greeks_and_creit_upgrades(self) -> None:
+        # 1. Das-Sundaram stock-dependent default hazard monotonicity: higher alpha -> lower CB price on stock+credit drawdown
+        ds0 = non_equity_v2.cb_binomial_price_v2(
+            stock_price=8.5, conv_price=10.0, years_to_maturity=3.5, coupon_rate_pct=1.2,
+            credit_spread_pct=5.0, stock_vol_pct=38.0, reset_prob=0.0, hazard_alpha=0.0,
+        )
+        ds1 = non_equity_v2.cb_binomial_price_v2(
+            stock_price=8.5, conv_price=10.0, years_to_maturity=3.5, coupon_rate_pct=1.2,
+            credit_spread_pct=5.0, stock_vol_pct=38.0, reset_prob=0.0, hazard_alpha=0.75,
+        )
+        ds2 = non_equity_v2.cb_binomial_price_v2(
+            stock_price=8.5, conv_price=10.0, years_to_maturity=3.5, coupon_rate_pct=1.2,
+            credit_spread_pct=5.0, stock_vol_pct=38.0, reset_prob=0.0, hazard_alpha=1.50,
+        )
+        self.assertEqual(ds1["pricing_engine"], "Das_Sundaram_stock_hazard")
+        self.assertGreater(ds0["model_fair_lower_bound"], ds1["model_fair_lower_bound"])
+        self.assertGreater(ds1["model_fair_lower_bound"], ds2["model_fair_lower_bound"])
+
+        # 2. BGK discrete-monitoring Parisian 15/30 soft-call barrier shift monotonicity
+        no_bgk = non_equity_v2.cb_binomial_price_v2(
+            stock_price=12.8, conv_price=10.0, years_to_maturity=3.5, coupon_rate_pct=1.2,
+            credit_spread_pct=2.2, stock_vol_pct=40.0, reset_prob=0.0, bgk_soft_call_shift=False,
+        )
+        bgk_1 = non_equity_v2.cb_binomial_price_v2(
+            stock_price=12.8, conv_price=10.0, years_to_maturity=3.5, coupon_rate_pct=1.2,
+            credit_spread_pct=2.2, stock_vol_pct=40.0, reset_prob=0.0,
+            bgk_soft_call_shift=True, soft_call_trigger_days=1, soft_call_window_days=30,
+        )
+        bgk_15 = non_equity_v2.cb_binomial_price_v2(
+            stock_price=12.8, conv_price=10.0, years_to_maturity=3.5, coupon_rate_pct=1.2,
+            credit_spread_pct=2.2, stock_vol_pct=40.0, reset_prob=0.0,
+            bgk_soft_call_shift=True, soft_call_trigger_days=15, soft_call_window_days=30,
+        )
+        self.assertEqual(no_bgk["bgk_barrier_shift_mult"], 1.0)
+        self.assertGreater(bgk_1["bgk_barrier_shift_mult"], 1.0)
+        self.assertGreater(bgk_15["bgk_barrier_shift_mult"], bgk_1["bgk_barrier_shift_mult"])
+        self.assertGreaterEqual(bgk_1["model_fair_lower_bound"], no_bgk["model_fair_lower_bound"])
+        self.assertGreater(bgk_15["model_fair_lower_bound"], no_bgk["model_fair_lower_bound"])
+        self.assertLessEqual(bgk_15["model_fair_lower_bound"], bgk_15["model_fair_upper_bound"])
+
+        # 3. Numerical Greeks (delta, gamma, vega, cs01) & bond_floor_cushion_pct
+        atm_cb = non_equity_v2.cb_binomial_price_v2(
+            stock_price=10.0, conv_price=10.0, years_to_maturity=3.5, coupon_rate_pct=1.2,
+            credit_spread_pct=2.2, stock_vol_pct=35.0, reset_prob=0.0, no_call_until_years=3.5,
+        )
+        self.assertGreater(atm_cb["delta"], 0.0)
+        self.assertGreater(atm_cb["gamma"], 0.0)
+        self.assertGreater(atm_cb["vega"], 0.0)
+        self.assertLess(atm_cb["cs01"], 0.0)
+        expected_cushion = round(((atm_cb["model_fair_lower_bound"] / atm_cb["pure_bond_floor"]) - 1.0) * 100.0, 2)
+        self.assertAlmostEqual(atm_cb["bond_floor_cushion_pct"], expected_cushion, delta=0.05)
+
+        # 4. C-REIT RLUT finite-land-tenure decay monotonicity
+        rlut_vals = [non_equity_v2.creit_rlut_decay_pct(t, 4.5)["rlut_decay_pct"] for t in (15.0, 25.0, 40.0, 60.0)]
+        for hi, lo in zip(rlut_vals, rlut_vals[1:]):
+            self.assertGreater(hi, lo)
+        self.assertGreater(rlut_vals[-1], 0.0)
+        rlut_zero_r = non_equity_v2.creit_rlut_decay_pct(25.0, 0.0, gross_dist_yield_pct=6.5)
+        self.assertAlmostEqual(rlut_zero_r["rlut_decay_pct"], 4.0, places=4)
+        self.assertAlmostEqual(rlut_zero_r["net_yield_ex_rlut_pct"], 2.5, places=4)
+        # P1-2: Continuity at r -> 0+ (pv_finite -> 0.0, NOT 1.0!) and overflow guard at large T*ln(1+r)
+        self.assertEqual(rlut_zero_r["finite_tenure_pv_factor"], 0.0)
+        rlut_tiny_r = non_equity_v2.creit_rlut_decay_pct(25.0, 2e-7)
+        self.assertLess(rlut_tiny_r["finite_tenure_pv_factor"], 1e-4)
+        rlut_huge = non_equity_v2.creit_rlut_decay_pct(5000.0, 50.0)
+        self.assertEqual(rlut_huge["rlut_decay_pct"], 0.0)
+        self.assertEqual(rlut_huge["finite_tenure_pv_factor"], 1.0)
+
+        # 5. Concession C-REIT Macaulay-duration-matched CGB + return-of-principal + 20d turnover haircut
+        cgb_curve = non_equity_v2.pchip_yield_curve([1.0, 3.0, 5.0, 7.0, 10.0, 30.0], [1.15, 1.25, 1.38, 1.50, 1.70, 2.15])
+        con_liq = non_equity_v2.reit_franchise_irr(
+            market_price=10.0, annual_distribution=1.15, remaining_years=14,
+            cgb_curve=cgb_curve, turnover_20d_pct=0.60,
+        )
+        con_thin = non_equity_v2.reit_franchise_irr(
+            market_price=10.0, annual_distribution=1.15, remaining_years=14,
+            cgb_curve=cgb_curve, turnover_20d_pct=0.10,
+        )
+        self.assertAlmostEqual(
+            con_liq["surface_distribution_yield_pct"],
+            con_liq["income_yield_pct"] + con_liq["return_of_principal_pct"],
+            places=3,
+        )
+        self.assertLess(con_liq["macaulay_duration_years"], 14.0)
+        self.assertGreater(con_liq["macaulay_duration_years"], 4.0)
+        # Duration-matched CGB yield (< 10Y CGB 1.70% since Macaulay duration ~ 6.6Y!)
+        self.assertLess(con_liq["matched_cgb_yield_pct"], 1.70)
+        self.assertEqual(con_liq["liquidity_haircut_bp"], 0.0)
+        self.assertGreater(con_thin["liquidity_haircut_bp"], 0.0)
+        self.assertLess(con_thin["liquidity_adjusted_spread_bp"], con_liq["liquidity_adjusted_spread_bp"])
+
+    def test_pr3b_commodity_helpers_cb_floor_crack321_cot_soymeal_and_vat_wedge(self) -> None:
+        # 1. 公告2025年第11号 7pp non-investment gold VAT wedge metadata
+        self.assertEqual(commodity_valuation.NON_INVESTMENT_GOLD_VAT_WEDGE_PP, 7.0)
+        vat_meta = commodity_valuation.non_investment_gold_vat_wedge_metadata()
+        self.assertEqual(vat_meta["non_investment_vat_wedge_pp"], 7.0)
+        self.assertIn("2025年第11号", vat_meta["notice"])
+
+        # 2. PIT-lagged central-bank structural gold purchase floor (strict lag => zero look-ahead!)
+        pts = [
+            ["2025-11-30", 7280.0],
+            ["2025-12-31", 7300.0],
+            ["2026-01-31", 7330.0],
+            ["2026-02-28", 7360.0],
+            ["2026-03-31", 7400.0],
+            ["2026-04-30", 7450.0],
+            ["2026-05-31", 7520.0],
+            ["2026-06-30", 9999.0],  # Future observation released 2026-07-10 -> MUST NOT leak at 2026-07-05!
+        ]
+        pit_res = commodity_valuation.central_bank_structural_gold_floor_pct(pts, "2026-07-05", lag_days=10)
+        self.assertEqual(pit_res["data_status"], "pit_verified")
+        self.assertEqual(pit_res["latest_known_obs_date"], "2026-05-31")
+        self.assertEqual(pit_res["consecutive_buy_months"], 6)
+        self.assertGreater(pit_res["structural_floor_pct"], 0.0)
+        self.assertLessEqual(pit_res["structural_floor_pct"], 7.0)
+        # Span is 6 months (< 10 months) -> yoy_reserve_growth_pct must be None, period_reserve_growth_pct populated
+        self.assertIsNone(pit_res["yoy_reserve_growth_pct"])
+        self.assertIsNotNone(pit_res["period_reserve_growth_pct"])
+        # Deduplication keeps latest value per obs_date and >= 10m span populates yoy_reserve_growth_pct
+        pts_12m = [
+            ["2025-05-31", 7000.0],
+            ["2025-05-31", 7100.0],  # duplicate date -> latest (7100.0) wins
+            ["2025-11-30", 7280.0],
+            ["2026-04-30", 7450.0],
+            ["2026-05-31", 7520.0],
+        ]
+        pit_yoy = commodity_valuation.central_bank_structural_gold_floor_pct(pts_12m, "2026-07-05", lag_days=10)
+        self.assertEqual(pit_yoy["observations_known"], 4)
+        self.assertAlmostEqual(pit_yoy["yoy_reserve_growth_pct"], ((7520.0 / 7100.0) - 1.0) * 100.0, places=3)
+        # Missing PIT data -> 0.0 floor, zero fabrication
+        empty_res = commodity_valuation.central_bank_structural_gold_floor_pct(pts, "2025-12-01", lag_days=10)
+        self.assertEqual(empty_res["data_status"], "missing_pit_data")
+        self.assertEqual(empty_res["structural_floor_pct"], 0.0)
+
+        # 3. 3-2-1 Crack spread + 5-year seasonal Z-score
+        crack = commodity_valuation.crack_spread_321_seasonal_z(
+            wti_bbl=70.0, rbob_gal=2.20, ho_gal=2.40, history_321_same_week=[18.0, 20.0, 22.0, 24.0, 26.0]
+        )
+        expected_crack = (2.0 * 42.0 * 2.20 + 42.0 * 2.40 - 3.0 * 70.0) / 3.0
+        self.assertAlmostEqual(crack["crack_321_usd_bbl"], expected_crack, places=4)
+        self.assertAlmostEqual(crack["seasonal_5y_mean_usd_bbl"], 22.0, places=4)
+        self.assertIsNotNone(crack["seasonal_z"])
+        self.assertGreater(crack["seasonal_z"], 0.5)
+        crack_no_hist = commodity_valuation.crack_spread_321_seasonal_z(70.0, 2.20, 2.40)
+        self.assertIsNone(crack_no_hist["seasonal_z"])
+
+        # 4. Smooth piecewise-linear COT crowding (continuity + monotonicity, zero cliffs!)
+        cot_hist = [float(i) for i in range(101)]
+        scores = [
+            commodity_valuation.piecewise_linear_cot_crowding(v, cot_hist)["crowding_score"]
+            for v in (0.0, 14.5, 15.0, 15.5, 50.0, 84.5, 85.0, 85.5, 100.0)
+        ]
+        for a, b in zip(scores, scores[1:]):
+            self.assertGreaterEqual(a, b)
+        self.assertAlmostEqual(scores[4], 0.0, places=5)
+        # Continuity across the 15% and 85% knots (no step jump!)
+        self.assertLess(abs(scores[1] - scores[3]), 0.08)
+        self.assertLess(abs(scores[5] - scores[7]), 0.08)
+
+        # 5. Dual-contract soybean meal roll yield
+        back = commodity_valuation.dual_contract_soymeal_roll_pct(3100.0, 3000.0, 4.0)
+        self.assertTrue(back["roll_verified"])
+        self.assertEqual(back["curve_structure"], "backwardation")
+        self.assertAlmostEqual(back["roll_yield_ann_pct"], ((3100.0 / 3000.0) ** 3.0 - 1.0) * 100.0, places=2)
+        unv = commodity_valuation.dual_contract_soymeal_roll_pct(None, 3000.0, 4.0)
+        self.assertFalse(unv["roll_verified"])
+        self.assertIsNone(unv["roll_yield_ann_pct"])
+        # Tiny months_apart (< 0.1) guarded against exponent overflow
+        tiny_ma = commodity_valuation.dual_contract_soymeal_roll_pct(3100.0, 3000.0, 0.001)
+        self.assertFalse(tiny_ma["roll_verified"])
+        self.assertIsNone(tiny_ma["roll_yield_ann_pct"])
 
 
 if __name__ == "__main__":

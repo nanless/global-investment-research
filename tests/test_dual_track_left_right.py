@@ -598,5 +598,234 @@ class DualTrackPortalRenderingAndLintTests(unittest.TestCase):
         self.assertIn("dual_track", bridge["etf_518880"])
 
 
+class OrthogonalDualTrackUpgradeTests(unittest.TestCase):
+    """PR-3A: Research vs Action separation, structured financial health, >=2% IOPV block, liquidity, spacing, exit line."""
+
+    def test_research_observation_and_action_authorization_separation_and_gold_compliance(self) -> None:
+        res = dual_track_signals.evaluate_all_assets_dual_track(REPO_ROOT, include_backtest=False)
+        # Core markets, stocks, ETFs, sectors, commodities all expose orthogonal envelopes
+        for bucket in (
+            list(res["core_markets"].values()),
+            list(res["stocks"].values())[:10],
+            list(res["etfs"].values())[:10],
+            res["sectors"][:5],
+            res["commodities"][:5],
+        ):
+            for item in bucket:
+                self.assertIn("research_observation", item)
+                self.assertIn("action_authorization", item)
+                aa = item["action_authorization"]
+                self.assertIn("new_buy_allowed", aa)
+                self.assertIn("invalidation_line", aa)
+                self.assertIn("do_not_act_conditions", aa)
+                self.assertIn("tranche_spacing_guard", aa)
+
+        # Gold compliance preserved: ONLY 518660/518850 have low_fee_physical_gold_etf_only scope; MSTR/COIN hard-blocked
+        etfs = res["etfs"]
+        self.assertEqual(etfs["518660"]["action_authorization"]["eligibility_scope"], "low_fee_physical_gold_etf_only")
+        self.assertEqual(etfs["518850"]["action_authorization"]["eligibility_scope"], "low_fee_physical_gold_etf_only")
+        for gcode in ("518660", "518850"):
+            aa_g = etfs[gcode]["action_authorization"]
+            self.assertEqual(aa_g["action_authorized"], aa_g["new_buy_allowed"], gcode)
+        self.assertFalse(etfs["518880"]["action_authorization"]["new_buy_allowed"])
+        self.assertFalse(etfs["518880"]["action_authorization"]["action_authorized"])
+        self.assertFalse(etfs["517520"]["action_authorization"]["new_buy_allowed"])
+        self.assertFalse(etfs["517520"]["action_authorization"]["action_authorized"])
+        self.assertFalse(res["stocks"]["us-stock:MSTR"]["action_authorization"]["new_buy_allowed"])
+        self.assertFalse(res["stocks"]["us-stock:COIN"]["action_authorization"]["new_buy_allowed"])
+
+        # Liquid onshore HK-Connect ETFs ("境内非QDII港股通") get 100x lot multiplier and are NEVER falsely trapped!
+        for hk_onshore in ("159545", "513630", "520900", "513920", "513690"):
+            if hk_onshore in etfs:
+                lg = etfs[hk_onshore]["action_authorization"]["liquidity_gate"]
+                self.assertFalse(lg["liquidity_trap"], f"{hk_onshore} falsely flagged as liquidity trap: {lg}")
+                self.assertNotIn("流动性陷阱禁买", " ".join(etfs[hk_onshore].get("anti_trap_flags") or ()))
+
+    def test_structured_dated_financial_health_checks_and_pit_guard(self) -> None:
+        # Dated going-concern & low interest coverage + negative FCF trigger hard_block
+        bad = dual_track_signals.evaluate_structured_financial_health(
+            {
+                "financial_health": {
+                    "as_of_date": "2026-12-10",
+                    "going_concern_warning": True,
+                    "interest_coverage": 1.1,
+                    "fcf_ttm": -250.0,
+                }
+            },
+            cutoff_date="2026-12-16",
+        )
+        self.assertTrue(bad["hard_block"])
+        self.assertGreaterEqual(len(bad["hard_flags"]), 2)
+
+        # Future-dated record (> cutoff_date) is strictly ignored (zero lookahead!)
+        future = dual_track_signals.evaluate_structured_financial_health(
+            {
+                "financial_health": {
+                    "as_of_date": "2026-12-20",
+                    "going_concern_warning": True,
+                }
+            },
+            cutoff_date="2026-12-16",
+        )
+        self.assertFalse(future["hard_block"])
+        self.assertEqual(future["hard_flags"], [])
+
+    def test_iopv_premium_2pct_hard_buy_block_and_liquidity_trap_gate(self) -> None:
+        # >= 2.0% IOPV premium triggers hard buy block
+        g_blk = dual_track_signals.evaluate_iopv_premium_gate({"iopv_premium_pct": 2.35}, {})
+        self.assertTrue(g_blk["hard_blocked"])
+        g_ok = dual_track_signals.evaluate_iopv_premium_gate({"iopv_premium_pct": 0.45}, {})
+        self.assertFalse(g_ok["hard_blocked"])
+
+        # End-to-end ETF evaluation enforces action_authorization.new_buy_allowed = False at >= 2.0% IOPV premium
+        mock_gold_auth = {
+            "mode": "left_base_only",
+            "hard_halted": False,
+            "left_authorized": True,
+            "left_cap_pct": 3.5,
+            "right_authorized": False,
+            "right_cap_pct": 0.0,
+            "miners_right_locked": True,
+            "left_right_detail": {
+                "mode": "left_base_only",
+                "hard_halted": False,
+                "left_score": 78.0,
+                "left_tier": "strong_dip",
+                "left_label": "ok",
+                "left_triggers": [],
+                "left_buy_allowed": True,
+                "left_buy_cap_pct": 3.5,
+                "right_score": 30.0,
+                "right_tier": "right_defend",
+                "right_label": "lock",
+                "right_buy_allowed": False,
+                "right_buy_cap_pct": 0.0,
+            },
+        }
+        etf_res = dual_track_signals._evaluate_etfs_dual_track(
+            etf_hist={"518660": (["2026-12-01"] * 25, [5.0] * 25, [100000.0] * 25)},
+            etf_universe={"etfs": [{"code": "518660", "name": "黄金ETF", "asset_class": "gold", "region": "cn", "channel": "境内场内", "iopv_premium_pct": 2.4}]},
+            etf_fundamentals={"etfs": []},
+            market_eval={"core_markets": {}, "indices": {}},
+            sectors=[],
+            commodities=[],
+            fi_items=[],
+            gold_auth=mock_gold_auth,
+        )
+        self.assertTrue(etf_res["518660"]["hard_block"])
+        self.assertFalse(etf_res["518660"]["action_authorization"]["new_buy_allowed"])
+        self.assertFalse(etf_res["518660"]["action_authorization"]["action_authorized"])
+        self.assertTrue(etf_res["518660"]["action_authorization"]["iopv_premium_gate"]["hard_blocked"])
+
+        # Authorized low-fee gold ETF (normal IOPV & liquid) sets BOTH new_buy_allowed and action_authorized to True!
+        etf_ok = dual_track_signals._evaluate_etfs_dual_track(
+            etf_hist={
+                "518660": (["2026-12-01"] * 25, [5.0] * 25, [100000.0] * 25),
+                "159545": (["2026-12-01"] * 25, [1.5] * 25, [800000.0] * 25),
+            },
+            etf_universe={
+                "etfs": [
+                    {"code": "518660", "name": "黄金ETF", "asset_class": "gold", "region": "cn", "channel": "境内场内", "iopv_premium_pct": 0.1},
+                    {"code": "159545", "name": "港股通红利低波ETF", "asset_class": "equity", "region": "hk", "channel": "境内非QDII港股通"},
+                ]
+            },
+            etf_fundamentals={"etfs": []},
+            market_eval={"core_markets": {}, "indices": {}},
+            sectors=[],
+            commodities=[],
+            fi_items=[],
+            gold_auth=mock_gold_auth,
+        )
+        self.assertTrue(etf_ok["518660"]["action_authorization"]["new_buy_allowed"])
+        self.assertTrue(etf_ok["518660"]["action_authorization"]["action_authorized"])
+        # 159545 (境内非QDII港股通): 1.5 * 800,000 * 100 = 120M RMB >> 5M trap floor -> NOT liquidity trapped!
+        lg_159545 = etf_ok["159545"]["action_authorization"]["liquidity_gate"]
+        self.assertFalse(lg_159545["liquidity_trap"])
+        self.assertEqual(lg_159545["avg_turnover_20d"], 120000000.0)
+
+        # 20d average turnover liquidity trap gate blocks thinly traded ETFs
+        liq_bad = dual_track_signals.evaluate_liquidity_trap_gate([10.0] * 25, [5000.0] * 25, market="a-share")
+        self.assertTrue(liq_bad["liquidity_trap"])
+        self.assertEqual(liq_bad["avg_turnover_20d"], 50000.0)
+        liq_ok = dual_track_signals.evaluate_liquidity_trap_gate([10.0] * 25, [800000.0] * 25, market="a-share")
+        self.assertFalse(liq_ok["liquidity_trap"])
+
+    def test_left_tranche_minimum_spacing_prevents_three_consecutive_days(self) -> None:
+        # 1. Shallow daily dips (-1%/day): only day 0 and day 5 fire (min_tranche_gap_sessions=5)
+        closes_mild = [100.0 * (0.99 ** i) for i in range(10)]
+        fired_mild = dual_track_signals.apply_left_tranche_spacing_to_series(
+            [True] * 10, closes_mild, min_tranche_gap_sessions=5, step_down_pct=-5.0
+        )
+        self.assertEqual([i for i, f in enumerate(fired_mild) if f], [0, 5])
+
+        # 2. Severe crash (-7% every single day): step-down allows at most 1 early tranche, NEVER 3 days in a row!
+        closes_crash = [100.0 * (0.93 ** i) for i in range(12)]
+        fired_crash = dual_track_signals.apply_left_tranche_spacing_to_series(
+            [True] * 12, closes_crash, min_tranche_gap_sessions=5, step_down_pct=-5.0
+        )
+        for i in range(len(fired_crash) - 2):
+            self.assertFalse(
+                fired_crash[i] and fired_crash[i + 1] and fired_crash[i + 2],
+                f"Tranches fired 3 consecutive days at {i}: {fired_crash}",
+            )
+
+        # 3. High-vol mode enforces 10-session minimum gap and -6% step-down
+        chk_hv = dual_track_signals.check_left_tranche_spacing(
+            sessions_since_last_tranche=7,
+            price_change_from_last_tranche_pct=-5.5,
+            high_vol_mode=True,
+        )
+        self.assertFalse(chk_hv["allowed"])
+        self.assertEqual(chk_hv["min_tranche_gap_sessions"], 10)
+        self.assertEqual(chk_hv["step_down_pct"], -6.0)
+
+    def test_right_exit_line_max_ma60_or_peak_minus_2_5_atr20_and_breadth(self) -> None:
+        # Case A: Sharp rally then pullback -> chandelier (peak - 2.5*ATR20) > MA60 binds!
+        closes_rally = [100.0] * 50 + [100.0 + 2.0 * i for i in range(1, 21)]  # peaks at 140
+        highs_rally = [c + 1.0 for c in closes_rally]
+        lows_rally = [c - 1.0 for c in closes_rally]
+        ex_a = dual_track_signals.compute_right_exit_line(closes_rally, highs_rally, lows_rally)
+        self.assertTrue(ex_a["available"])
+        self.assertEqual(ex_a["binding_rule"], "chandelier_atr20")
+        self.assertAlmostEqual(ex_a["exit_line"], max(ex_a["ma60"], ex_a["peak"] - 2.5 * ex_a["atr20"]), places=3)
+        self.assertFalse(ex_a["below_exit_line"])
+
+        # Case B: Flat / high-ATR chop where MA60 > peak - 2.5*ATR20 -> MA60 binds!
+        closes_chop = [100.0 + (8.0 if i % 2 == 0 else -8.0) for i in range(70)]
+        closes_chop[-1] = 92.0
+        ex_b = dual_track_signals.compute_right_exit_line(closes_chop)
+        self.assertEqual(ex_b["binding_rule"], "ma60")
+        self.assertAlmostEqual(ex_b["exit_line"], ex_b["ma60"], places=3)
+        self.assertTrue(ex_b["below_exit_line"])
+
+        # Case C: Guard chandelier <= 0 cleanly when n < 60 (no non-positive exit_line with available=True!)
+        closes_wild = [10.0 if i % 2 == 0 else 2.0 for i in range(30)]
+        ex_wild = dual_track_signals.compute_right_exit_line(closes_wild)
+        self.assertFalse(ex_wild["available"])
+        self.assertIsNone(ex_wild["exit_line"])
+        self.assertIsNone(ex_wild["chandelier_stop"])
+        self.assertIsNone(ex_wild["binding_rule"])
+
+        # Case D: _compute_price_telemetry passes highs & lows so ATR20 uses true range
+        closes_flat = [100.0] * 70
+        highs_wide = [106.0] * 70
+        lows_wide = [94.0] * 70
+        tel_cc = dual_track_signals._compute_price_telemetry(closes_flat)
+        tel_hl = dual_track_signals._compute_price_telemetry(closes_flat, highs=highs_wide, lows=lows_wide)
+        self.assertEqual(tel_cc["right_exit_line"]["atr20"], 0.0)
+        self.assertAlmostEqual(tel_hl["right_exit_line"]["atr20"], 12.0, places=3)
+
+        # Right-track breadth calculation
+        b_out = dual_track_signals.compute_market_breadth([
+            {"available": True, "latest_close": 110.0, "ma60": 100.0, "ma_bull_aligned": True},
+            {"available": True, "latest_close": 105.0, "ma60": 100.0, "ma_bull_aligned": True},
+            {"available": True, "latest_close": 95.0, "ma60": 100.0, "ma_bull_aligned": False},
+        ])
+        self.assertTrue(b_out["available"])
+        self.assertEqual(b_out["above_ma60_count"], 2)
+        self.assertAlmostEqual(b_out["breadth_pct"], 66.7, places=1)
+        self.assertTrue(b_out["breadth_confirmed"])
+
+
 if __name__ == "__main__":
     unittest.main()

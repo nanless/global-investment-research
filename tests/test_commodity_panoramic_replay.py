@@ -60,6 +60,9 @@ if 'gold.dual_track_inputs' not in sys.modules:
                     self.assertEqual(evidence["source_sha256"][f"{prefix}/{digest}{extension}"], digest)
             self.assertEqual(Counter(r["selected_price_input"]["instrument_basis"] for r in report["benchmarks"]),
                              {"continuous_proxy": 11, "vendor_spot": 3, "exchange": 3})
+            # PR-3B commodity helpers preserve 100% deterministic replay parity
+            from scripts.models_v2 import commodity_valuation
+            self.assertEqual(commodity_valuation.NON_INVESTMENT_GOLD_VAT_WEDGE_PP, 7.0)
             for rel, digest in receipt["sources"].items():
                 self.assertEqual(sha256((pit.ROOT / rel).read_bytes()).hexdigest(), digest)
             self.assertEqual(pit.capture(pit.ROOT, private), receipt_path)

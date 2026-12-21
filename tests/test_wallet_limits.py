@@ -55,8 +55,8 @@ for (curProfile of Object.keys(PROFILES)) {
         wallet = APP[APP.index("const walletDataEl ="):APP.index("     17. QDII")].rsplit("/*", 1)[0]
         self.run_js("""
 const inputs = {};
-for (const name of ["copy","gold-held","amount","hasgold","buckets","rules"]) {
-  inputs[name] = { parentElement:{style:{}}, addEventListener(k,fn){this[k] = fn;},
+for (const name of ["copy","gold-held","amount","hasgold","buckets","rules","emergency-months","monthly-expense"]) {
+  inputs[name] = { value: "", parentElement:{style:{}}, addEventListener(k,fn){this[k] = fn;},
     get valueAsNumber(){return this.value === "" ? NaN : Number(this.value);} };
 }
 const box = {querySelector:s=>inputs[s.slice(12,-1)],querySelectorAll:()=>[]};
@@ -83,6 +83,18 @@ assert.match(inputs.rules.innerHTML,/已超过剩余额度/);
 inputs.copy.click();
 assert.match(copied,/最多新增 ¥470/);
 assert.match(copied,/518660.518850/);
+// Emergency reserve shortfall triggers lock AND includes shortfall warning in copied summary
+inputs["emergency-months"].value = "6";
+inputs["monthly-expense"].value = "20000";
+inputs["monthly-expense"].input();
+inputs.copy.click();
+assert.match(copied,/应急刚性支出红线触发/);
+assert.match(copied,/缺口/);
+assert.match(copied,/最多新增 ¥0/);
+assert.match(copied,/应急红线触发期间暂停新增/);
+inputs["emergency-months"].value = "";
+inputs["monthly-expense"].value = "";
+inputs["monthly-expense"].input();
 cfg.gold_codes = ["518850"];
 mountWallet(); inputs.copy.click();
 assert.match(inputs.rules.innerHTML,/518850 每 100 份/);
@@ -143,4 +155,38 @@ for(const v of [NaN,Infinity,-1,100001]) assert.ok(computeWalletPlan(0,v).error)
 assert.ok(computeWalletPlan(3000,98000).error);
 wCfg.eq_cap_pct=null;
 assert.equal(computeWalletPlan().multiAmt+computeWalletPlan().eqAmt,0);
+""")
+
+    def test_emergency_carveout_lock_and_no_double_deduction(self):
+        plan = APP[APP.index("const PROFILES = {"):APP.index("    function currentWalletPlan()")]
+        self.run_js(plan + """
+const wCfg={gold_left_ok:true,gold_codes:["518660","518850"],expires_at:expiry,gold_left_cap_pct:3.27,eq_cap_pct:40,a_left_budget_pct:35,a_right_budget_pct:0};
+let curWan=10,curProfile='balanced';
+// 1. Shortfall: totalCash=100k < 6 * 20k = 120k => strictly lock new equity, multi & gold to ¥0
+const locked = computeWalletPlan(0, 0, 6, 20000);
+assert.equal(locked.emergencyLocked, true);
+assert.equal(locked.emergencyTarget, 120000);
+assert.equal(locked.emergencyShortfallAmt, 20000);
+assert.equal(locked.eqAmt, 0);
+assert.equal(locked.multiAmt, 0);
+assert.equal(locked.goldNewAmt, 0);
+assert.equal(locked.liqAmt, 100000);
+assert.equal(locked.stabAmt, 0);
+assert.equal(locked.liqAmt + locked.stabAmt + locked.eqAmt + locked.multiAmt + locked.goldAmt + locked.riskHeldAmt, 100000);
+
+// 2. Met emergency carve-out: 9m * 6k = 54k <= 100k => liqAmt >= 54k and exact 1-yuan conservation
+const met = computeWalletPlan(0, 0, 9, 6000);
+assert.equal(met.emergencyLocked, false);
+assert.equal(met.emergencyTarget, 54000);
+assert.ok(met.liqAmt >= 54000);
+assert.equal(met.liqAmt + met.stabAmt + met.eqAmt + met.multiAmt + met.goldAmt + met.riskHeldAmt, 100000);
+
+// 3. Pending risk + existing risk never double-deducted
+curWan = 20;
+const splitRisk = computeWalletPlan(0, 15000, 6, 10000, 5000);
+const combinedRisk = computeWalletPlan(0, 20000, 6, 10000, 0);
+for (const k of ["riskHeldAmt", "eqAmt", "multiAmt", "goldAmt", "liqAmt", "stabAmt"]) {
+  assert.equal(splitRisk[k], combinedRisk[k]);
+}
+assert.equal(splitRisk.riskHeldAmt + splitRisk.eqAmt + splitRisk.multiAmt + splitRisk.goldAmt + splitRisk.liqAmt + splitRisk.stabAmt, 200000);
 """)

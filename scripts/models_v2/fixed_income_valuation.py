@@ -94,8 +94,13 @@ from .fixed_income_factor_graph import (
 from .multifactor_ridge import cholesky_solve, fit_ridge
 from .non_equity_v2 import (
     DEFAULT_DNS_LAMBDA,
+    afns_convexity_adjustment,
     bond_full_repricing_metrics,
     cb_binomial_price_v2,
+    cn_3factor_acm_term_premium,
+    credit_spread_dts_log_ou,
+    creit_rlut_decay_pct,
+    cross_holder_after_tax_yield_table,
     eval_pchip_yield,
     fit_dns_curve,
     fit_ou_credit_spread,
@@ -1668,6 +1673,95 @@ def evaluate_fixed_income_panoramic(
             },
         }
 
+    # AFNS convexity adjustments across key sovereign tenors
+    cn_afns_convexity_bp = {
+        f"{t:g}Y": afns_convexity_adjustment(t, lam=DEFAULT_DNS_LAMBDA)["yield_adj_bp"]
+        for t in (2.0, 5.0, 10.0, 30.0)
+    }
+    us_afns_convexity_bp = {
+        f"{t:g}Y": afns_convexity_adjustment(t, lam=DEFAULT_DNS_LAMBDA)["yield_adj_bp"]
+        for t in (2.0, 5.0, 10.0, 30.0)
+    }
+
+    # FRED THREEFYTP10 (NY Fed ACM 10Y term premium): strictly from archive/inputs, NEVER fabricated
+    us_acm_tp10_series = (
+        rate_series.get("THREEFYTP10")
+        or rate_series.get("threefytp10")
+        or rate_series.get("us_threefytp10")
+        or {}
+    )
+    if us_acm_tp10_series:
+        acm_day = max(us_acm_tp10_series.keys())
+        acm_val = _safe_float(us_acm_tp10_series.get(acm_day))
+        us_acm_tp10 = {
+            "series_id": "THREEFYTP10",
+            "status": "observed_in_archive" if acm_val is not None else "unavailable_in_archive",
+            "observation_date": acm_day if acm_val is not None else None,
+            "term_premium_10y_pct": round(acm_val, 4) if acm_val is not None else None,
+            "expected_path_10y_pct": round(live_levels["US10Y"] - acm_val, 4) if acm_val is not None else None,
+        }
+    elif _safe_float(snap.get("threefytp10_pct")) is not None:
+        acm_val = float(snap["threefytp10_pct"])
+        us_acm_tp10 = {
+            "series_id": "THREEFYTP10",
+            "status": "observed_in_snapshot",
+            "observation_date": factors["as_of_date"],
+            "term_premium_10y_pct": round(acm_val, 4),
+            "expected_path_10y_pct": round(live_levels["US10Y"] - acm_val, 4),
+        }
+    else:
+        us_acm_tp10 = {
+            "series_id": "THREEFYTP10",
+            "status": "unavailable_in_archive",
+            "observation_date": None,
+            "term_premium_10y_pct": None,
+            "expected_path_10y_pct": None,
+        }
+
+    # Pure-stdlib 3-factor China ACM term premium decomposition from aligned historical CN tenors
+    cn_acm_candidates = [
+        (t_yr, rate_series.get(k) or {})
+        for t_yr, k in zip(cn_tenors_y, cn_tenor_keys)
+        if len(rate_series.get(k) or {}) >= 25
+    ]
+    cn_acm_tp: dict[str, Any] | None = None
+    if len(cn_acm_candidates) >= 3:
+        common_acm_days = sorted(set.intersection(*(set(m.keys()) for _, m in cn_acm_candidates)))
+        if len(common_acm_days) >= 25:
+            acm_panel = {
+                t_yr: [float(m[d]) for d in common_acm_days]
+                for t_yr, m in cn_acm_candidates
+            }
+            cn_acm_tp = cn_3factor_acm_term_premium(acm_panel, lam=DEFAULT_DNS_LAMBDA)
+
+    # Cross-holder after-tax equivalent yield table (tenor-matched CN 5Y CGB vs observed AAA 5Y credit;
+    # falls back to CN10Y only if CN5Y is unobserved; omits credit column cleanly when credit_bundle absent)
+    cn5y_observed = (
+        round(cn_yields_pct[5], 4)
+        if (cn_gov_row is not None or bool(rate_series.get("cn_5Y")))
+        else None
+    )
+    cgb_ref_tenor = "CN5Y" if cn5y_observed is not None else "CN10Y"
+    cgb_ref_yield = cn5y_observed if cn5y_observed is not None else live_levels["CN10Y"]
+    cgb_ref_maturity_years = 5.0 if cn5y_observed is not None else 9.0
+    cn_aaa5_live_bp: float | None = None
+    if credit_bundle:
+        s5_tmp = nec.spread_series(credit_bundle, "notes", 4)
+        if s5_tmp:
+            cn_aaa5_live_bp = float(s5_tmp[max(s5_tmp.keys())])
+    cn_credit_ref_yield = (
+        round(cgb_ref_yield + cn_aaa5_live_bp / 100.0, 4)
+        if cn_aaa5_live_bp is not None
+        else None
+    )
+    cross_holder_tax_table = cross_holder_after_tax_yield_table(
+        cgb_yield_pct=cgb_ref_yield,
+        credit_yield_pct=cn_credit_ref_yield,
+        as_of_date=as_of_date,
+        avg_maturity_years=cgb_ref_maturity_years,
+    )
+    cross_holder_tax_table["cgb_reference_tenor"] = cgb_ref_tenor
+
     layer1 = {
         "cn_curve": {
             "as_of": cn_last_day,
@@ -1684,6 +1778,8 @@ def evaluate_fixed_income_panoramic(
             "dns_opt_rmse_bp": cn_dns_opt["rmse_bp"],
             "nss_rmse_bp": cn_nss["rmse_bp"],
             "nss_params": cn_nss,
+            "afns_convexity_bp": cn_afns_convexity_bp,
+            "acm_3factor_term_premium": cn_acm_tp,
             "slope_2s10s_bp": round((live_levels["CN10Y"] - live_levels["CN2Y"]) * 100.0, 1),
             "slope_10s30s_bp": round((live_levels["CN30Y"] - live_levels["CN10Y"]) * 100.0, 1),
         },
@@ -1701,6 +1797,8 @@ def evaluate_fixed_income_panoramic(
             "dns_opt_rmse_bp": us_dns_opt["rmse_bp"],
             "nss_rmse_bp": us_nss["rmse_bp"],
             "nss_params": us_nss,
+            "afns_convexity_bp": us_afns_convexity_bp,
+            "nyfed_acm_threefytp10": us_acm_tp10,
             "tips_tenors_years": tips_tenors_y,
             "tips_live_yields_pct": [round(v, 4) for v in tips_yields_pct],
             "tips_pchip_params": tips_pchip,
@@ -1710,6 +1808,7 @@ def evaluate_fixed_income_panoramic(
             "slope_2s10s_bp": round((live_levels["US10Y"] - live_levels["US2Y"]) * 100.0, 1),
             "cn_us_10y_spread_bp": round((live_levels["CN10Y"] - live_levels["US10Y"]) * 100.0, 1),
         },
+        "cross_holder_after_tax_yield_table": cross_holder_tax_table,
         "fisher_identity_check": {
             "live_us10y_pct": live_levels["US10Y"],
             "live_dfii10_pct": live_levels["DFII10"],
@@ -1733,15 +1832,15 @@ def evaluate_fixed_income_panoramic(
     # -----------------------------------------------------------------------
     # M6 fix: pass prop_5d["spread_deltas_bp"] directly for 5d forecasts & prop_20d for 20d!
     cn_credit_specs = (
-        ("cn_aaa_mtn_1y", "notes", 2, 0.5 * prop_5d["spread_deltas_bp"]["CN_AAA_3Y"], 0.5 * prop_20d["spread_deltas_bp"]["CN_AAA_3Y"]),
-        ("cn_aaa_mtn_3y", "notes", 3, prop_5d["spread_deltas_bp"]["CN_AAA_3Y"], prop_20d["spread_deltas_bp"]["CN_AAA_3Y"]),
-        ("cn_aaa_mtn_5y", "notes", 4, prop_5d["spread_deltas_bp"]["CN_AAA_5Y"], prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]),
-        ("cn_aaa_mtn_10y", "notes", 6, 0.85 * prop_5d["spread_deltas_bp"]["CN_AAA_5Y"], 0.85 * prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]),
-        ("cn_aaa_bank_5y", "bank", 4, 0.80 * prop_5d["spread_deltas_bp"]["CN_AAA_5Y"], 0.80 * prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]),
+        ("cn_aaa_mtn_1y", "notes", 2, 0.95, 0.5 * prop_5d["spread_deltas_bp"]["CN_AAA_3Y"], 0.5 * prop_20d["spread_deltas_bp"]["CN_AAA_3Y"]),
+        ("cn_aaa_mtn_3y", "notes", 3, 2.75, prop_5d["spread_deltas_bp"]["CN_AAA_3Y"], prop_20d["spread_deltas_bp"]["CN_AAA_3Y"]),
+        ("cn_aaa_mtn_5y", "notes", 4, 4.40, prop_5d["spread_deltas_bp"]["CN_AAA_5Y"], prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]),
+        ("cn_aaa_mtn_10y", "notes", 6, 8.20, 0.85 * prop_5d["spread_deltas_bp"]["CN_AAA_5Y"], 0.85 * prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]),
+        ("cn_aaa_bank_5y", "bank", 4, 4.40, 0.80 * prop_5d["spread_deltas_bp"]["CN_AAA_5Y"], 0.80 * prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]),
     )
     cn_spreads_out: dict[str, Any] = {}
     spread_hist_map: dict[str, dict[str, float]] = {}
-    for key, kind, idx, forcing_5d, forcing_20d in cn_credit_specs:
+    for key, kind, idx, approx_dur, forcing_5d, forcing_20d in cn_credit_specs:
         if credit_bundle:
             s_map = nec.spread_series(credit_bundle, kind, idx)
             spread_hist_map[key] = s_map
@@ -1749,12 +1848,19 @@ def evaluate_fixed_income_panoramic(
             if len(vals) >= 25:
                 fc20 = causal_ou_credit_forecast(vals, forcing_20d, horizon_days=20, forcing_already_horizon_scaled=True)
                 fc5 = causal_ou_credit_forecast(vals, forcing_5d, horizon_days=5, forcing_already_horizon_scaled=True)
+                pos_vals = [v for v in vals if v > 0.0]
+                dts_log_ou = (
+                    credit_spread_dts_log_ou(vals[-1], approx_dur, pos_vals if len(pos_vals) >= 20 else None, horizon_days=20)
+                    if vals[-1] > 0.0
+                    else None
+                )
                 cn_spreads_out[key] = {
                     **fc20,
                     "n_obs": len(vals),
                     "last_date": max(s_map.keys()),
                     "expected_5d_change_bp": fc5["total_expected_change_bp"],
                     "causal_forcing_5d_bp": fc5["causal_forcing_bp"],
+                    "dts_log_ou": dts_log_ou,
                     "regime_zh": (
                         "理财赎回冲击导致利差显著高于历史中枢（左侧观察区）"
                         if fc20["z_vs_equilibrium"] >= 1.5
@@ -2409,6 +2515,7 @@ def evaluate_fixed_income_panoramic(
         }
 
     win_1y: dict[str, Any] | None = None
+    win_252d: dict[str, Any] | None = None
     win_2y: dict[str, Any] | None = None
     win_150d_biased: dict[str, Any] | None = None
     if d_last is not None:
@@ -2416,6 +2523,10 @@ def evaluate_fixed_income_panoramic(
         cut_1y = (end_dt - timedelta(days=365)).isoformat()
         dates_1y = [d for d in all_common_reit if d >= cut_1y]
         win_1y = _compute_reit_rolling_window(dates_1y, min_sessions=220, min_days=340)
+
+        dates_252 = all_common_reit[-252:]
+        if len(dates_252) == 252:
+            win_252d = _compute_reit_rolling_window(dates_252, min_sessions=252, min_days=340)
 
         cut_2y = (end_dt - timedelta(days=730)).isoformat()
         dates_2y = [d for d in all_common_reit if d >= cut_2y]
@@ -2425,9 +2536,10 @@ def evaluate_fixed_income_panoramic(
         if len(dates_150) == 150:
             win_150d_biased = _compute_reit_rolling_window(dates_150, min_sessions=150, min_days=180)
 
-    primary_win = win_1y or win_2y
+    primary_win = win_1y or win_252d or win_2y
     d_first = primary_win["start"] if primary_win else (all_common_reit[0] if all_common_reit else None)
     implied_dist_yield_1y_pct = win_1y["implied_ann_dist_yield_pct"] if win_1y else None
+    implied_dist_yield_252d_pct = win_252d["implied_ann_dist_yield_pct"] if win_252d else None
     implied_dist_yield_2y_pct = win_2y["implied_ann_dist_yield_pct"] if win_2y else None
     implied_dist_yield_pct = primary_win["implied_ann_dist_yield_pct"] if primary_win else None
     biased_150d_yield_pct = win_150d_biased["implied_ann_dist_yield_pct"] if win_150d_biased else None
@@ -2470,7 +2582,16 @@ def evaluate_fixed_income_panoramic(
         annual_distribution=1.15,
         remaining_years=14,
         distribution_growth_pct=0.0,
+        cgb_curve=cn_pchip,
     )
+    rlut_decay_schedule = {
+        f"{yr}Y": creit_rlut_decay_pct(
+            remaining_land_years=float(yr),
+            discount_rate_pct=prop_housing["fair_net_dist_hurdle_pct"],
+            gross_dist_yield_pct=implied_dist_yield_pct,
+        )
+        for yr in (20, 35, 50)
+    }
     # Separate franchise principal-amortization return from true economic net income yield
     franchise_index_weight_est = 0.45
     sample_surface = float(franchise_sample["surface_distribution_yield_pct"] or 0.0)
@@ -2495,20 +2616,24 @@ def evaluate_fixed_income_panoramic(
         "idx_932006_px_close": round(r_px_map[d_last], 2) if d_last else None,
         "aligned_window": (
             {"start": primary_win["start"], "end": primary_win["end"], "sessions": primary_win["sessions"],
-             "calendar_days": primary_win["calendar_days"], "window_type": "rolling_1y" if win_1y else "rolling_2y"}
+             "calendar_days": primary_win["calendar_days"],
+             "window_type": "rolling_1y" if win_1y else ("rolling_252d" if win_252d else "rolling_2y")}
             if primary_win
             else {"start": d_first, "end": d_last, "sessions": len(all_common_reit), "window_type": "insufficient_full_year"}
         ),
         "rolling_1y_window": win_1y,
+        "rolling_252d_window": win_252d,
         "rolling_2y_window": win_2y,
         "tr_150d_return_pct": tr_ret_150d,
         "px_150d_return_pct": px_ret_150d,
         "implied_ann_dist_yield_pct": implied_dist_yield_pct,
         "implied_ann_dist_yield_1y_pct": implied_dist_yield_1y_pct,
+        "implied_ann_dist_yield_252d_pct": implied_dist_yield_252d_pct,
         "implied_ann_dist_yield_2y_pct": implied_dist_yield_2y_pct,
         "window_150d_biased_yield_pct": biased_150d_yield_pct,
         "seasonal_150d_bias_bp": seasonal_150d_bias_bp,
-        "yield_window_basis": "full_1y_rolling_tr_minus_px" if win_1y else ("full_2y_rolling_tr_minus_px" if win_2y else "insufficient_full_year"),
+        "yield_window_basis": "full_1y_rolling_tr_minus_px" if win_1y else ("full_252d_deseasonalized_tr_minus_px" if win_252d else ("full_2y_rolling_tr_minus_px" if win_2y else "insufficient_full_year")),
+        "rlut_finite_tenure_decay": rlut_decay_schedule,
         "franchise_amortization_decomposition": {
             "headline_index_dist_yield_1y_pct": implied_dist_yield_1y_pct,
             "headline_index_dist_yield_2y_pct": implied_dist_yield_2y_pct,

@@ -695,6 +695,177 @@ def render(root, *, assets_dir=None):
         return _render(root)
 
 
+def render_murphy_calibration_svg(murphy, *, width=540, height=310):
+    """Render an inline SVG reliability / calibration curve for Murphy (1973) Brier decomposition."""
+    pad_l, pad_r, pad_t, pad_b = 64, 28, 34, 54
+    plot_w = width - pad_l - pad_r
+    plot_h = height - pad_t - pad_b
+
+    def sx(p):
+        return pad_l + max(0.0, min(1.0, float(p))) * plot_w
+
+    def sy(o):
+        return pad_t + (1.0 - max(0.0, min(1.0, float(o)))) * plot_h
+
+    parts = [
+        f'<svg class="calibration-svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" '
+        'role="img" aria-label="概率预测校准曲线图" '
+        'style="max-width:100%;height:auto;display:block;margin:12px 0;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px">',
+        "<title>概率预测校准曲线与 45 度理想校准参考线</title>",
+    ]
+
+    # Grid lines and axis ticks at 0%, 25%, 50%, 75%, 100%
+    for tick in (0.0, 0.25, 0.50, 0.75, 1.0):
+        tx = sx(tick)
+        ty = sy(tick)
+        lbl = f"{int(tick * 100)}%"
+        parts.append(
+            f'<line x1="{pad_l:.1f}" y1="{ty:.1f}" x2="{pad_l + plot_w:.1f}" y2="{ty:.1f}" '
+            'stroke="#e2e8f0" stroke-width="1"/>'
+        )
+        parts.append(
+            f'<line x1="{tx:.1f}" y1="{pad_t:.1f}" x2="{tx:.1f}" y2="{pad_t + plot_h:.1f}" '
+            'stroke="#f1f5f9" stroke-width="1"/>'
+        )
+        parts.append(
+            f'<text x="{pad_l - 8:.1f}" y="{ty + 4:.1f}" text-anchor="end" '
+            f'font-size="11" fill="#475569">{lbl}</text>'
+        )
+        parts.append(
+            f'<text x="{tx:.1f}" y="{pad_t + plot_h + 18:.1f}" text-anchor="middle" '
+            f'font-size="11" fill="#475569">{lbl}</text>'
+        )
+
+    # Axes border
+    parts.append(
+        f'<rect x="{pad_l}" y="{pad_t}" width="{plot_w}" height="{plot_h}" '
+        'fill="none" stroke="#94a3b8" stroke-width="1"/>'
+    )
+
+    # Perfect 45-degree calibration line
+    parts.append(
+        f'<line x1="{sx(0):.1f}" y1="{sy(0):.1f}" x2="{sx(1):.1f}" y2="{sy(1):.1f}" '
+        'stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5,4"/>'
+    )
+
+    curve = murphy.get("calibration_curve") or []
+    max_cnt = max((int(b["count"]) for b in curve), default=1)
+    if len(curve) >= 2:
+        pts = " ".join(f'{sx(b["mean_forecast_prob"]):.1f},{sy(b["observed_freq"]):.1f}' for b in curve)
+        parts.append(
+            f'<polyline points="{pts}" fill="none" stroke="#2563eb" stroke-width="2.2"/>'
+        )
+
+    for b in curve:
+        cx = sx(b["mean_forecast_prob"])
+        cy = sy(b["observed_freq"])
+        r = 4.5 + 4.5 * (int(b["count"]) / max(1, max_cnt))
+        parts.append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" '
+            'fill="#2563eb" fill-opacity="0.82" stroke="#ffffff" stroke-width="1.5"/>'
+        )
+
+    # Chart title & axis captions (well separated from plot frame)
+    parts.append(
+        f'<text x="{pad_l:.1f}" y="20" font-size="12" font-weight="600" fill="#0f172a">'
+        '校准曲线（虚线为理想校准，圆点越大样本越多）</text>'
+    )
+    parts.append(
+        f'<text x="{pad_l + plot_w / 2:.1f}" y="{height - 10:.1f}" text-anchor="middle" '
+        'font-size="11" fill="#334155">模型预测上涨概率</text>'
+    )
+    parts.append(
+        f'<text x="16" y="{pad_t + plot_h / 2:.1f}" text-anchor="middle" '
+        f'font-size="11" fill="#334155" transform="rotate(-90 16 {pad_t + plot_h / 2:.1f})">实际发生频率</text>'
+    )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def murphy_calibration_section(root, saved_audit):
+    """Render Murphy (1973) Brier 3-way decomposition, inline calibration SVG, and hit-rate x payoff."""
+    inputs = market_accuracy_audit.read_inputs(root, saved_audit)
+    samples = market_accuracy_audit.collect_calibration_samples(
+        inputs, horizon=1, target="absolute", groups=("market_index", "broad_sector")
+    )
+    if not samples:
+        return ""
+    probs = [s["probability"] for s in samples]
+    outcomes = [s["positive"] for s in samples]
+    returns_pct = [s["realized_pct"] for s in samples]
+    murphy = market_accuracy_audit.murphy_brier_decomposition(probs, outcomes, n_bins=5)
+    # Signed directional payoff: if model called up (p > 0.5), long return; else flat/short comparison on raw realization
+    payoff = market_accuracy_audit.hit_rate_payoff_matrix(outcomes, returns_pct)
+    call_hits = [(p > 0.5) == bool(o) for p, o in zip(probs, outcomes)]
+    call_rets = [r if p > 0.5 else -r for p, r in zip(probs, returns_pct)]
+    dir_payoff = market_accuracy_audit.hit_rate_payoff_matrix(call_hits, call_rets)
+
+    intro = (
+        f'<p>基于冻结历史行情复算的 {murphy["n"]} 个次日大盘与宽行业预测起点，'
+        "按 Murphy (1973) 恒等式将概率误差拆解为「可靠性误差 − 分辨率 + 基础不确定性」："
+        "可靠性误差越低说明预测概率越贴近真实频率；分辨率越高说明高概率与低概率区间能有效拉开差异。</p>"
+    )
+    svg_html = render_murphy_calibration_svg(murphy)
+
+    decomp_table = table(
+        ["分解项", "数值", "含义说明"],
+        (
+            ("分箱布莱尔评分 (Brier)", fmt(murphy["brier_score"], digits=6), "等于 可靠性误差 − 分辨率 + 基础不确定性（越低越好）"),
+            ("可靠性误差 (Reliability)", fmt(murphy["reliability"], digits=6), "预测概率与同箱真实发生频率的偏差平方均值（越接近 0 越准）"),
+            ("分辨率 (Resolution)", fmt(murphy["resolution"], digits=6), "各概率箱真实频率偏离基准上涨率的区分能力（越高越好）"),
+            ("基础不确定性 (Uncertainty)", fmt(murphy["uncertainty"], digits=6), "样本基准上涨率自身的固有方差 p̄(1 − p̄)"),
+            ("原始逐点布莱尔评分", fmt(murphy["raw_brier_score"], digits=6), "未分箱逐样本平方误差均值"),
+            ("布莱尔技巧分 (BSS)", fmt(murphy["brier_skill_score"] * 100.0, "%", signed=True), "相对基准频率的误差改进比例（>0 表示优于基准）"),
+        ),
+    )
+
+    bin_rows = [
+        (
+            f'{int(b["lower"] * 100)}%–{int(b["upper"] * 100)}%',
+            str(b["count"]),
+            pct(b["mean_forecast_prob"] * 100.0) if b["mean_forecast_prob"] is not None else "—",
+            pct(b["observed_freq"] * 100.0) if b["observed_freq"] is not None else "—",
+            fmt(b["calibration_gap"] * 100.0, "pp", signed=True) if b["calibration_gap"] is not None else "—",
+        )
+        for b in murphy["bins"]
+    ]
+    bins_table = (
+        "<details><summary>查看分箱校准明细（5 档概率区间）</summary>"
+        + table(["预测概率区间", "样本数", "箱内平均预测概率", "实际发生频率", "校准偏差"], bin_rows)
+        + "</details>"
+    )
+
+    payoff_table = table(
+        ["统计口径", "样本数", "胜率", "平均盈利", "平均亏损", "盈亏比", "单次期望收益"],
+        (
+            (
+                "标的次日自然涨跌",
+                str(payoff["n"]),
+                pct(payoff["win_rate_pct"]),
+                fmt(payoff["avg_win_pct"], "%", signed=True),
+                fmt(payoff["avg_loss_pct"], "%", signed=True),
+                fmt(payoff["payoff_ratio"], digits=2) if payoff["payoff_ratio"] is not None else "—",
+                fmt(payoff["expectancy_pct"], "%", signed=True),
+            ),
+            (
+                "模型方向信号（多空对照，未扣费）",
+                str(dir_payoff["n"]),
+                pct(dir_payoff["win_rate_pct"]),
+                fmt(dir_payoff["avg_win_pct"], "%", signed=True),
+                fmt(dir_payoff["avg_loss_pct"], "%", signed=True),
+                fmt(dir_payoff["payoff_ratio"], digits=2) if dir_payoff["payoff_ratio"] is not None else "—",
+                fmt(dir_payoff["expectancy_pct"], "%", signed=True),
+            ),
+        ),
+    )
+
+    return _section(
+        "murphy-calibration",
+        "概率校准曲线、布莱尔三项拆解与胜率盈亏比",
+        intro + svg_html + decomp_table + bins_table + "<h3>胜率与盈亏比矩阵</h3>" + payoff_table,
+    )
+
+
 def _render(root):
     indices = market_accuracy_audit.verify_saved_audit(root)
     stocks = equity_stock_accuracy.verify_saved(root)
@@ -718,6 +889,7 @@ def _render(root):
         ("cross-market-transmission", "跨市传导与全标的模型"),
         ("latest-markets", "大盘与板块现状"),
         ("price-check", "当前报价与估值"),
+        ("murphy-calibration", "校准曲线与盈亏比"),
         ("market-accuracy", "逐指数与行业"),
         ("stock-accuracy", "逐只股票"),
         ("breadth-test", "市场宽度试验"),
@@ -732,6 +904,7 @@ def _render(root):
         f"<h2>原方法的历次检验</h2><p>逐股历史检验中，{group_count} 组市场、期限与目标组合有 {better} 组的概率误差优于该股既往频率。</p>",
         latest_market(quotes),
         prices(root),
+        murphy_calibration_section(root, indices),
         market_tests(indices, quotes),
         stock_tests(stocks),
         breadth(equity_breadth_trial.run(root)),

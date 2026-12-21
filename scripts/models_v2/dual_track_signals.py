@@ -175,9 +175,31 @@ def _read_json_maybe_gz(path: Path) -> Any:
 def _compute_price_telemetry(
     closes: Sequence[float],
     volumes: Sequence[float] | None = None,
+    highs: Sequence[float] | None = None,
+    lows: Sequence[float] | None = None,
 ) -> dict[str, Any]:
     """Compute strictly causal price/volume dip & trend telemetry from chronological series."""
-    px = [float(c) for c in closes if _sf(c) is not None and float(c) > 0.0]
+    use_hl = (
+        highs is not None
+        and lows is not None
+        and len(highs) == len(closes)
+        and len(lows) == len(closes)
+    )
+    px: list[float] = []
+    hi_aligned: list[float] | None = [] if use_hl else None
+    lo_aligned: list[float] | None = [] if use_hl else None
+    for idx, c in enumerate(closes):
+        cv = _sf(c)
+        if cv is not None and cv > 0.0:
+            px.append(cv)
+            if hi_aligned is not None and lo_aligned is not None and highs is not None and lows is not None:
+                hv, lv = _sf(highs[idx]), _sf(lows[idx])
+                if hv is not None and lv is not None and hv >= lv > 0.0:
+                    hi_aligned.append(hv)
+                    lo_aligned.append(lv)
+                else:
+                    hi_aligned.append(cv)
+                    lo_aligned.append(cv)
     n = len(px)
     if n < 5:
         return {"bars": n, "available": False}
@@ -265,6 +287,7 @@ def _compute_price_telemetry(
 
     ma_bull_aligned = bool(ma20 and ma60 and cur > ma20 and ma20 >= ma60)
     above_200d = bool(ma200 and cur > ma200) if ma200 else (bool(ma120 and cur > ma120) if ma120 else None)
+    right_exit = compute_right_exit_line(px, hi_aligned, lo_aligned)
 
     return {
         "bars": n,
@@ -295,7 +318,468 @@ def _compute_price_telemetry(
         "vol_ratio_5d": vol_ratio_5d,
         "ma_bull_aligned": ma_bull_aligned,
         "above_200d": above_200d,
+        "right_exit_line": right_exit,
     }
+
+
+def compute_right_exit_line(
+    closes: Sequence[float],
+    highs: Sequence[float] | None = None,
+    lows: Sequence[float] | None = None,
+    *,
+    ma_window: int = 60,
+    atr_window: int = 20,
+    atr_mult: float = 2.5,
+    peak_window: int = 60,
+) -> dict[str, Any]:
+    """Strictly causal right-track trailing exit line: `max(MA60, peak - 2.5 * ATR20)`.
+
+    Uses true OHLC True Range when aligned `highs` and `lows` are provided; otherwise
+    falls back cleanly to close-to-close absolute daily range `|c_t - c_{t-1}|`.
+    """
+    px = [float(c) for c in closes if _sf(c) is not None and float(c) > 0.0]
+    n = len(px)
+    if n < 2:
+        return {
+            "available": False,
+            "exit_line": None,
+            "ma60": None,
+            "peak": None,
+            "atr20": None,
+            "chandelier_stop": None,
+            "binding_rule": None,
+            "below_exit_line": False,
+            "distance_to_exit_pct": None,
+        }
+    cur = px[-1]
+    ma60 = (sum(px[-ma_window:]) / float(ma_window)) if n >= ma_window else None
+    peak = max(px[-peak_window:]) if n >= peak_window else max(px)
+
+    use_hl = (
+        highs is not None
+        and lows is not None
+        and len(highs) == len(closes)
+        and len(lows) == len(closes)
+        and len(px) == len(closes)
+    )
+    trs: list[float] = []
+    for i in range(1, n):
+        prev_c = px[i - 1]
+        if use_hl and highs is not None and lows is not None:
+            hi_v, lo_v = _sf(highs[i]), _sf(lows[i])
+            if hi_v is not None and lo_v is not None and hi_v >= lo_v > 0.0:
+                trs.append(max(hi_v - lo_v, abs(hi_v - prev_c), abs(lo_v - prev_c)))
+                continue
+        trs.append(abs(px[i] - prev_c))
+
+    atr20 = (sum(trs[-atr_window:]) / float(atr_window)) if len(trs) >= atr_window else None
+    raw_chandelier = (peak - float(atr_mult) * atr20) if atr20 is not None else None
+    chandelier = raw_chandelier if (raw_chandelier is not None and raw_chandelier > 0.0) else None
+    candidates = [v for v in (ma60, chandelier) if v is not None and v > 0.0]
+    exit_line = max(candidates) if candidates else None
+    if exit_line is None:
+        binding = None
+    elif ma60 is not None and (chandelier is None or ma60 >= chandelier):
+        binding = "ma60"
+    else:
+        binding = "chandelier_atr20"
+
+    return {
+        "available": exit_line is not None,
+        "exit_line": round(exit_line, 4) if exit_line is not None else None,
+        "ma60": round(ma60, 4) if ma60 is not None else None,
+        "peak": round(peak, 4),
+        "atr20": round(atr20, 4) if atr20 is not None else None,
+        "chandelier_stop": round(chandelier, 4) if chandelier is not None else None,
+        "binding_rule": binding,
+        "below_exit_line": bool(exit_line is not None and cur < exit_line),
+        "distance_to_exit_pct": (
+            round(((cur / exit_line) - 1.0) * 100.0, 2)
+            if (exit_line is not None and exit_line > 0.0)
+            else None
+        ),
+    }
+
+
+def compute_market_breadth(telemetry_items: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Compute strictly causal right-track breadth (% of constituents above MA60)."""
+    total = 0
+    above_ma60 = 0
+    bull_aligned = 0
+    for item in telemetry_items:
+        tel = item.get("telemetry") if isinstance(item.get("telemetry"), Mapping) else item
+        if not isinstance(tel, Mapping) or not tel.get("available"):
+            continue
+        c = _sf(tel.get("latest_close"))
+        m60 = _sf(tel.get("ma60"))
+        if c is None or m60 is None or m60 <= 0.0:
+            continue
+        total += 1
+        if c > m60:
+            above_ma60 += 1
+        if tel.get("ma_bull_aligned"):
+            bull_aligned += 1
+    if total == 0:
+        return {
+            "available": False,
+            "total": 0,
+            "above_ma60_count": 0,
+            "breadth_pct": None,
+            "bull_aligned_pct": None,
+            "breadth_confirmed": False,
+        }
+    breadth_pct = round(100.0 * above_ma60 / float(total), 1)
+    bull_pct = round(100.0 * bull_aligned / float(total), 1)
+    return {
+        "available": True,
+        "total": total,
+        "above_ma60_count": above_ma60,
+        "breadth_pct": breadth_pct,
+        "bull_aligned_pct": bull_pct,
+        "breadth_confirmed": breadth_pct >= 50.0,
+    }
+
+
+def check_left_tranche_spacing(
+    *,
+    sessions_since_last_tranche: int | None,
+    price_change_from_last_tranche_pct: float | None,
+    min_tranche_gap_sessions: int = 5,
+    step_down_pct: float = -5.0,
+    high_vol_mode: bool = False,
+    consecutive_early_step_downs: int = 0,
+) -> dict[str, Any]:
+    """Enforce left-tranche minimum session spacing (5/10d) or -5%/-6% step-down guard.
+
+    Prevents consecutive-day knife-catching (cannot fire 3 days in a row even in a crash).
+    """
+    eff_gap = max(int(min_tranche_gap_sessions), 10) if high_vol_mode else max(1, int(min_tranche_gap_sessions))
+    eff_step = min(float(step_down_pct), -6.0) if high_vol_mode else float(step_down_pct)
+    if sessions_since_last_tranche is None:
+        return {
+            "allowed": True,
+            "reason": "first_tranche",
+            "min_tranche_gap_sessions": eff_gap,
+            "step_down_pct": eff_step,
+        }
+    gap = int(sessions_since_last_tranche)
+    if gap >= eff_gap:
+        return {
+            "allowed": True,
+            "reason": "min_gap_satisfied",
+            "min_tranche_gap_sessions": eff_gap,
+            "step_down_pct": eff_step,
+        }
+    chg = _sf(price_change_from_last_tranche_pct)
+    if (
+        gap >= 1
+        and chg is not None
+        and chg <= eff_step
+        and int(consecutive_early_step_downs) < 1
+    ):
+        return {
+            "allowed": True,
+            "reason": "step_down_threshold_met",
+            "min_tranche_gap_sessions": eff_gap,
+            "step_down_pct": eff_step,
+        }
+    return {
+        "allowed": False,
+        "reason": (
+            f"左侧分批间距护栏拦截：距上次仅{gap}个交易日(<{eff_gap}日)"
+            + ("且已用尽单次急跌步进配额" if int(consecutive_early_step_downs) >= 1 else f"且回撤未达{eff_step:.1f}%")
+        ),
+        "min_tranche_gap_sessions": eff_gap,
+        "step_down_pct": eff_step,
+    }
+
+
+def apply_left_tranche_spacing_to_series(
+    raw_signals: Sequence[bool],
+    closes: Sequence[float],
+    *,
+    min_tranche_gap_sessions: int = 5,
+    step_down_pct: float = -5.0,
+    high_vol_mode: bool = False,
+) -> list[bool]:
+    """Filter chronological left-tranche trigger flags with spacing & step-down guards (zero lookahead)."""
+    n = min(len(raw_signals), len(closes))
+    out: list[bool] = []
+    last_idx: int | None = None
+    last_px: float | None = None
+    early_step_downs = 0
+    for i in range(n):
+        if not raw_signals[i]:
+            out.append(False)
+            continue
+        cur_px = _sf(closes[i])
+        if cur_px is None or cur_px <= 0.0:
+            out.append(False)
+            continue
+        gap = (i - last_idx) if last_idx is not None else None
+        chg_pct = (((cur_px / last_px) - 1.0) * 100.0) if (last_px is not None and last_px > 0.0) else None
+        chk = check_left_tranche_spacing(
+            sessions_since_last_tranche=gap,
+            price_change_from_last_tranche_pct=chg_pct,
+            min_tranche_gap_sessions=min_tranche_gap_sessions,
+            step_down_pct=step_down_pct,
+            high_vol_mode=high_vol_mode,
+            consecutive_early_step_downs=early_step_downs,
+        )
+        if chk["allowed"]:
+            out.append(True)
+            if chk["reason"] == "step_down_threshold_met":
+                early_step_downs += 1
+            else:
+                early_step_downs = 0
+            last_idx = i
+            last_px = cur_px
+        else:
+            out.append(False)
+    return out
+
+
+def evaluate_iopv_premium_gate(
+    etf_row: Mapping[str, Any] | None = None,
+    ef_row: Mapping[str, Any] | None = None,
+    *,
+    hard_block_threshold_pct: float = 2.0,
+) -> dict[str, Any]:
+    """Evaluate ETF IOPV/NAV premium hard buy-block (`>= 2.0%` -> `new_buy_allowed = False`)."""
+    e = etf_row or {}
+    ef = ef_row or {}
+    prem = _sf(ef.get("validated_premium_pct"))
+    source = "validated_premium_pct" if prem is not None else None
+    if prem is None:
+        prem = _sf(ef.get("iopv_premium_pct"))
+        if prem is not None:
+            source = "ef_iopv_premium_pct"
+    if prem is None:
+        prem = _sf(e.get("iopv_premium_pct"))
+        if prem is not None:
+            source = "etf_iopv_premium_pct"
+    if prem is None:
+        lc = _sf(ef.get("latest_close"))
+        onav = _sf(ef.get("official_nav"))
+        if (
+            lc is not None
+            and onav is not None
+            and onav > 0.0
+            and ef.get("latest_close_date")
+            and ef.get("latest_close_date") == ef.get("official_nav_date")
+            and ef.get("nav_tier") == "verified_same_day_nav"
+        ):
+            prem = ((lc / onav) - 1.0) * 100.0
+            source = "same_day_close_vs_official_nav"
+    blocked = bool(prem is not None and prem >= float(hard_block_threshold_pct))
+    return {
+        "available": prem is not None,
+        "premium_pct": round(prem, 3) if prem is not None else None,
+        "threshold_pct": float(hard_block_threshold_pct),
+        "source": source,
+        "hard_blocked": blocked,
+        "reason": (
+            f"场内IOPV溢价(+{prem:.2f}%) >= {hard_block_threshold_pct:.1f}% 硬拦截禁买"
+            if blocked and prem is not None
+            else None
+        ),
+    }
+
+
+def evaluate_liquidity_trap_gate(
+    closes: Sequence[float],
+    volumes: Sequence[float] | None,
+    *,
+    market: str = "a-share",
+    volume_multiplier: float = 1.0,
+    min_avg_turnover_20d: float | None = None,
+    explicit_avg_turnover_20d: float | None = None,
+) -> dict[str, Any]:
+    """Evaluate 20d average daily turnover liquidity trap gate (strictly causal)."""
+    default_thresholds = {
+        "a-share": 5_000_000.0,
+        "cn": 5_000_000.0,
+        "hk-stock": 2_000_000.0,
+        "hk": 2_000_000.0,
+        "us-stock": 1_000_000.0,
+        "us": 1_000_000.0,
+    }
+    threshold = (
+        float(min_avg_turnover_20d)
+        if (min_avg_turnover_20d is not None and math.isfinite(float(min_avg_turnover_20d)) and float(min_avg_turnover_20d) > 0.0)
+        else default_thresholds.get(str(market or "").strip().lower(), 2_000_000.0)
+    )
+    avg_turnover = _sf(explicit_avg_turnover_20d)
+    if avg_turnover is None and volumes:
+        turnovers: list[float] = []
+        n = min(len(closes), len(volumes))
+        for i in range(max(0, n - 20), n):
+            c = _sf(closes[i])
+            v = _sf(volumes[i])
+            if c is not None and c > 0.0 and v is not None and v > 0.0:
+                turnovers.append(c * v * float(volume_multiplier))
+        if len(turnovers) >= 20:
+            avg_turnover = sum(turnovers[-20:]) / 20.0
+    is_trap = bool(avg_turnover is not None and avg_turnover < threshold)
+    return {
+        "available": avg_turnover is not None,
+        "avg_turnover_20d": round(avg_turnover, 2) if avg_turnover is not None else None,
+        "min_threshold": threshold,
+        "liquidity_trap": is_trap,
+        "reason": (
+            f"近20日日均成交额 {avg_turnover:,.0f} 低于流动性门槛 {threshold:,.0f}（流动性陷阱禁买）"
+            if is_trap and avg_turnover is not None
+            else None
+        ),
+    }
+
+
+def evaluate_structured_financial_health(
+    sf: Mapping[str, Any] | None,
+    efe_release: Mapping[str, Any] | None = None,
+    *,
+    cutoff_date: str | None = None,
+    paradigm: str = "",
+) -> dict[str, Any]:
+    """Structured dated financial-health checks (zero lookahead; runs alongside text checks)."""
+    hard_flags: list[str] = []
+    warn_flags: list[str] = []
+    cdate = str(cutoff_date or "")[:10]
+
+    def _is_known(rec: Mapping[str, Any]) -> bool:
+        if not cdate:
+            return True
+        pub = str(
+            rec.get("published_on")
+            or rec.get("as_of_date")
+            or rec.get("filing_date")
+            or (rec.get("source") or {}).get("published_on")
+            or ""
+        )[:10]
+        return (not pub) or (pub <= cdate)
+
+    # 1. Dated PIT financial evidence release
+    if isinstance(efe_release, Mapping) and _is_known(efe_release):
+        st = str(efe_release.get("status") or "").strip().lower()
+        if st in ("distressed", "going_concern", "audit_qualified", "delisting_warning", "late_filing", "negative_equity"):
+            hard_flags.append(f"结构化财报风险({st})")
+        elif st == "weakening":
+            warn_flags.append("结构化季报盈利或现金流走弱")
+
+    # 2. Structured dated health block on stock fundamentals
+    sf_map = sf if isinstance(sf, Mapping) else {}
+    health = sf_map.get("financial_health") if isinstance(sf_map.get("financial_health"), Mapping) else {}
+    extra = sf_map.get("extra_verified_metrics") if isinstance(sf_map.get("extra_verified_metrics"), Mapping) else {}
+    is_financial_sector = any(k in str(paradigm or "").lower() for k in ("bank", "insurance", "broker", "financial", "reit"))
+
+    for blk in (health, extra):
+        if not blk or not _is_known(blk):
+            continue
+        for flag_key, label in (
+            ("going_concern_warning", "结构化持续经营警示"),
+            ("qualified_audit_opinion", "结构化非标审计意见"),
+            ("delisting_risk", "结构化退市风险警示"),
+            ("late_filing_nt_10q", "结构化财报逾期未披露(NT 10-Q)"),
+            ("negative_shareholders_equity", "结构化净资产为负"),
+        ):
+            if blk.get(flag_key) is True:
+                hard_flags.append(label)
+        ic = _sf(blk.get("interest_coverage"))
+        fcf = _sf(blk.get("fcf_ttm"))
+        ocf = _sf(blk.get("ocf_ttm"))
+        if ic is not None and ic < 2.0 and ((fcf is not None and fcf < 0.0) or (ocf is not None and ocf < 0.0)):
+            hard_flags.append(f"结构化偿债告警(利息覆盖{ic:.2f}x叠负现金流)")
+        elif ic is not None and ic < 1.5 and not is_financial_sector:
+            warn_flags.append(f"结构化利息覆盖偏低({ic:.2f}x)")
+        nd_ebitda = _sf(blk.get("net_debt_to_ebitda"))
+        if not is_financial_sector and nd_ebitda is not None and nd_ebitda > 6.0:
+            warn_flags.append(f"结构化高杠杆(净负债/EBITDA={nd_ebitda:.1f}x)")
+        curr_ratio = _sf(blk.get("current_ratio"))
+        if not is_financial_sector and curr_ratio is not None and curr_ratio < 0.6:
+            warn_flags.append(f"结构化短期流动性紧张(流动比率{curr_ratio:.2f})")
+
+    hard_flags = list(dict.fromkeys(hard_flags))
+    warn_flags = list(dict.fromkeys(warn_flags))
+    return {
+        "hard_block": bool(hard_flags),
+        "hard_flags": hard_flags,
+        "warn_flags": warn_flags,
+    }
+
+
+def _attach_research_and_action_envelopes(
+    item: dict[str, Any],
+    *,
+    new_buy_allowed: bool,
+    eligibility_scope: str,
+    do_not_act_conditions: Sequence[str] = (),
+    right_exit_line: dict[str, Any] | None = None,
+    tranche_spacing_guard: dict[str, Any] | None = None,
+    liquidity_gate: dict[str, Any] | None = None,
+    iopv_premium_gate: dict[str, Any] | None = None,
+    structured_health: dict[str, Any] | None = None,
+    breadth: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Attach orthogonal `research_observation` and `action_authorization` blocks (backwards-compatible)."""
+    tel = item.get("telemetry") if isinstance(item.get("telemetry"), Mapping) else {}
+    rexit = right_exit_line if isinstance(right_exit_line, dict) else (
+        tel.get("right_exit_line") if isinstance(tel.get("right_exit_line"), dict) else None
+    )
+    invalidation_line = rexit.get("exit_line") if isinstance(rexit, dict) else None
+    vol_ann = _sf(tel.get("vol_20d_ann_pct"))
+    high_vol = bool(vol_ann is not None and vol_ann >= 30.0)
+    spacing = tranche_spacing_guard or {
+        "min_tranche_gap_sessions": 10 if high_vol else 5,
+        "step_down_pct": -6.0 if high_vol else -5.0,
+        "max_consecutive_days": 1,
+    }
+
+    dna: list[str] = list(do_not_act_conditions)
+    if item.get("hard_block") and item.get("hard_block_reason"):
+        dna.append(str(item["hard_block_reason"]))
+    for fl in item.get("anti_trap_flags") or ():
+        if fl:
+            dna.append(str(fl))
+    if isinstance(iopv_premium_gate, dict) and iopv_premium_gate.get("hard_blocked") and iopv_premium_gate.get("reason"):
+        dna.append(str(iopv_premium_gate["reason"]))
+    if isinstance(liquidity_gate, dict) and liquidity_gate.get("liquidity_trap") and liquidity_gate.get("reason"):
+        dna.append(str(liquidity_gate["reason"]))
+    if isinstance(rexit, dict) and rexit.get("below_exit_line"):
+        dna.append(f"收盘跌破右侧跟踪止损线 max(MA60, peak-2.5*ATR20)={invalidation_line}")
+    dedup_dna = list(dict.fromkeys(c for c in dna if c))
+
+    eff_new_buy = bool(new_buy_allowed)
+    if item.get("hard_block"):
+        eff_new_buy = False
+    if isinstance(iopv_premium_gate, dict) and iopv_premium_gate.get("hard_blocked"):
+        eff_new_buy = False
+    if isinstance(liquidity_gate, dict) and liquidity_gate.get("liquidity_trap"):
+        eff_new_buy = False
+
+    item["research_observation"] = {
+        "left_score": item.get("left_score"),
+        "left_tier": item.get("left_tier"),
+        "right_score": item.get("right_score"),
+        "right_tier": item.get("right_tier"),
+        "combined_tier": item.get("combined_tier"),
+        "left_triggers": list(item.get("left_triggers") or ()),
+        "right_triggers": list(item.get("right_triggers") or ()),
+        "valuation_regime": item.get("paradigm") or item.get("asset_class") or item.get("market") or item.get("group"),
+        "breadth": breadth,
+    }
+    item["action_authorization"] = {
+        "new_buy_allowed": eff_new_buy,
+        "action_authorized": eff_new_buy,
+        "eligibility_scope": eligibility_scope,
+        "invalidation_line": invalidation_line,
+        "right_exit_line": rexit,
+        "do_not_act_conditions": dedup_dna,
+        "tranche_spacing_guard": spacing,
+        "liquidity_gate": liquidity_gate,
+        "iopv_premium_gate": iopv_premium_gate,
+        "structured_health": structured_health,
+    }
+    return item
 
 
 def _classify_left_tier(
@@ -423,10 +907,24 @@ def _bounded_prices(repo, path, cutoff, edition):
                               sha256(raw).hexdigest(), cutoff, expected_edition_id=edition)[0]
 
 
-def _load_index_histories(repo: Path, cutoff_date: str, *, cutoff=None, edition=None) -> dict[str, tuple[list[str], list[float], list[float]]]:
+def _unpack_hist_tuple(
+    rec: tuple[Any, ...] | None,
+) -> tuple[list[str], list[float], list[float], list[float] | None, list[float] | None]:
+    if not rec:
+        return ([], [], [], None, None)
+    if len(rec) >= 5:
+        return (rec[0], rec[1], rec[2], rec[3], rec[4])
+    return (rec[0], rec[1], rec[2] if len(rec) >= 3 else [], None, None)
+
+
+def _load_index_histories(
+    repo: Path, cutoff_date: str, *, cutoff=None, edition=None
+) -> dict[str, tuple[list[str], list[float], list[float], list[float] | None, list[float] | None]]:
     """Load stitched 10-year index closes (market_challenger_inputs) + 150d OHLCV (klines/core.json)."""
     series_map: dict[str, dict[str, float]] = {}
     vol_map: dict[str, dict[str, float]] = {}
+    high_map: dict[str, dict[str, float]] = {}
+    low_map: dict[str, dict[str, float]] = {}
 
     # 1. Multi-year market_challenger_inputs (2016..2026)
     mc_path = repo / "equity/state/market_challenger.json"
@@ -449,37 +947,55 @@ def _load_index_histories(repo: Path, cutoff_date: str, *, cutoff=None, edition=
                         if d <= cutoff_date and c is not None and c > 0.0:
                             bucket[d] = c
 
-    # 2. Overlay 150d OHLCV from klines/core.json (captures latest midday/today bar + volume)
+    # 2. Overlay 150d OHLCV from klines/core.json (captures latest midday/today bar + H/L + volume)
     core_path = repo / "equity/state/klines/core.json"
     if core_path.is_file():
         core = _bounded_prices(repo, core_path, cutoff, edition)
         for sym_id, rec in (core.get("series") or {}).items():
             bucket = series_map.setdefault(sym_id, {})
             vbucket = vol_map.setdefault(sym_id, {})
+            hbucket = high_map.setdefault(sym_id, {})
+            lbucket = low_map.setdefault(sym_id, {})
             for bar in (rec.get("bars") or ()):
                 if isinstance(bar, list) and len(bar) >= 5:
                     d = str(bar[0])[:10]
+                    h = _sf(bar[2])
+                    low = _sf(bar[3])
                     c = _sf(bar[4])
                     v = _sf(bar[5]) if len(bar) >= 6 else None
                     if d <= cutoff_date and c is not None and c > 0.0:
                         bucket[d] = c
+                        if h is not None and low is not None and h >= low > 0.0:
+                            hbucket[d] = h
+                            lbucket[d] = low
                         if v is not None and v > 0.0:
                             vbucket[d] = v
 
-    out: dict[str, tuple[list[str], list[float], list[float]]] = {}
+    out: dict[str, tuple[list[str], list[float], list[float], list[float] | None, list[float] | None]] = {}
     for sym_id, dmap in series_map.items():
         dates = sorted(dmap.keys())
         closes = [dmap[d] for d in dates]
         vdict = vol_map.get(sym_id) or {}
         vols = [vdict.get(d, 0.0) for d in dates]
-        out[sym_id] = (dates, closes, vols)
+        hdict = high_map.get(sym_id) or {}
+        ldict = low_map.get(sym_id) or {}
+        if hdict and ldict:
+            highs: list[float] | None = [hdict.get(d, dmap[d]) for d in dates]
+            lows: list[float] | None = [ldict.get(d, dmap[d]) for d in dates]
+        else:
+            highs, lows = None, None
+        out[sym_id] = (dates, closes, vols, highs, lows)
     return out
 
 
-def _load_stock_histories(repo: Path, cutoff_date: str, *, cutoff=None, edition=None) -> dict[str, tuple[list[str], list[float], list[float]]]:
+def _load_stock_histories(
+    repo: Path, cutoff_date: str, *, cutoff=None, edition=None
+) -> dict[str, tuple[list[str], list[float], list[float], list[float] | None, list[float] | None]]:
     """Load stitched ~400d stock closes (stock_accuracy_inputs) + 150d OHLCV (klines/stocks_*.json)."""
     series_map: dict[str, dict[str, float]] = {}
     vol_map: dict[str, dict[str, float]] = {}
+    high_map: dict[str, dict[str, float]] = {}
+    low_map: dict[str, dict[str, float]] = {}
 
     # 1. ~400d stock_accuracy_inputs
     sa_path = repo / "equity/state/stock_accuracy.json"
@@ -524,29 +1040,45 @@ def _load_stock_histories(repo: Path, cutoff_date: str, *, cutoff=None, edition=
             ckey = f"{mkt}:{code}"
             bucket = series_map.setdefault(ckey, {})
             vbucket = vol_map.setdefault(ckey, {})
+            hbucket = high_map.setdefault(ckey, {})
+            lbucket = low_map.setdefault(ckey, {})
             for bar in (rec.get("bars") or ()):
                 if isinstance(bar, list) and len(bar) >= 5:
                     d = str(bar[0])[:10]
+                    h = _sf(bar[2])
+                    low = _sf(bar[3])
                     c = _sf(bar[4])
                     v = _sf(bar[5]) if len(bar) >= 6 else None
                     if d <= cutoff_date and c is not None and c > 0.0:
                         bucket[d] = c
+                        if h is not None and low is not None and h >= low > 0.0:
+                            hbucket[d] = h
+                            lbucket[d] = low
                         if v is not None and v > 0.0:
                             vbucket[d] = v
 
-    out: dict[str, tuple[list[str], list[float], list[float]]] = {}
+    out: dict[str, tuple[list[str], list[float], list[float], list[float] | None, list[float] | None]] = {}
     for ckey, dmap in series_map.items():
         dates = sorted(dmap.keys())
         closes = [dmap[d] for d in dates]
         vdict = vol_map.get(ckey) or {}
         vols = [vdict.get(d, 0.0) for d in dates]
-        out[ckey] = (dates, closes, vols)
+        hdict = high_map.get(ckey) or {}
+        ldict = low_map.get(ckey) or {}
+        if hdict and ldict:
+            highs: list[float] | None = [hdict.get(d, dmap[d]) for d in dates]
+            lows: list[float] | None = [ldict.get(d, dmap[d]) for d in dates]
+        else:
+            highs, lows = None, None
+        out[ckey] = (dates, closes, vols, highs, lows)
     return out
 
 
-def _load_etf_histories(repo: Path, cutoff_date: str, *, cutoff=None, edition=None) -> dict[str, tuple[list[str], list[float], list[float]]]:
+def _load_etf_histories(
+    repo: Path, cutoff_date: str, *, cutoff=None, edition=None
+) -> dict[str, tuple[list[str], list[float], list[float], list[float] | None, list[float] | None]]:
     """Load 150d OHLCV for all 181 ETFs across the 3 ETF kline shards."""
-    out: dict[str, tuple[list[str], list[float], list[float]]] = {}
+    out: dict[str, tuple[list[str], list[float], list[float], list[float] | None, list[float] | None]] = {}
     for fname in ("etfs_onshore.json", "etfs_crossborder.json", "etfs_offshore.json"):
         p = repo / "equity/state/klines" / fname
         if not p.is_file():
@@ -556,21 +1088,27 @@ def _load_etf_histories(repo: Path, cutoff_date: str, *, cutoff=None, edition=No
             code = str(rec.get("code") or "").strip().upper()
             if not code:
                 continue
-            by_day: dict[str, tuple[float, float]] = {}
+            by_day: dict[str, tuple[float, float, float, float]] = {}
             for bar in (rec.get("bars") or ()):
                 if isinstance(bar, list) and len(bar) >= 5:
                     d = str(bar[0])[:10]
+                    h = _sf(bar[2])
+                    low = _sf(bar[3])
                     c = _sf(bar[4])
                     v = _sf(bar[5]) if len(bar) >= 6 else 0.0
                     if d <= cutoff_date and c is not None and c > 0.0:
-                        by_day[d] = (c, v if v is not None and v > 0.0 else 0.0)
+                        hv = h if (h is not None and low is not None and h >= low > 0.0) else c
+                        lv = low if (h is not None and low is not None and h >= low > 0.0) else c
+                        by_day[d] = (c, v if v is not None and v > 0.0 else 0.0, hv, lv)
             if by_day:
                 dates = sorted(by_day.keys())
                 closes = [by_day[d][0] for d in dates]
                 vols = [by_day[d][1] for d in dates]
-                out[code] = (dates, closes, vols)
+                highs = [by_day[d][2] for d in dates]
+                lows = [by_day[d][3] for d in dates]
+                out[code] = (dates, closes, vols, highs, lows)
                 if code.endswith(".HK"):
-                    out[code[:-3]] = (dates, closes, vols)
+                    out[code[:-3]] = (dates, closes, vols, highs, lows)
     return out
 
 
@@ -707,7 +1245,7 @@ def _evaluate_markets_dual_track(
     # 1. Gold Dual-Track (reuses gold_dual_track_authorization SSOT)
     xau_dates, xau_closes = comm_archive.get("daily", {}).get("cmd_XAU", ([], []))
     if not xau_closes and "cmd_XAU" in idx_hist:
-        _, xau_closes, _ = idx_hist["cmd_XAU"]
+        _, xau_closes, _, _, _ = _unpack_hist_tuple(idx_hist["cmd_XAU"])
     gold_cot = (comm_archive.get("cot_pctiles") or {}).get("cot_088691", {}).get("percentile")
     gold_auth = gold_dual_track_authorization(
         gold_snap,
@@ -722,8 +1260,8 @@ def _evaluate_markets_dual_track(
     def _idx_tel(sym_id: str) -> dict[str, Any]:
         if sym_id not in idx_hist:
             return {"bars": 0, "available": False}
-        _, cs, vs = idx_hist[sym_id]
-        return _compute_price_telemetry(cs, vs)
+        _, cs, vs, hs, ls = _unpack_hist_tuple(idx_hist[sym_id])
+        return _compute_price_telemetry(cs, vs, highs=hs, lows=ls)
 
     def _cap(value):
         return float(value) if type(value) in (int, float) and 0 <= value <= 100 else None
@@ -732,7 +1270,7 @@ def _evaluate_markets_dual_track(
         return f"{value:g}%" if value is not None else "待核，暂停新增"
 
     def _above_with_volume(sym, sessions):
-        _, prices, volumes = idx_hist.get(sym, ([], [], []))
+        _, prices, volumes, _, _ = _unpack_hist_tuple(idx_hist.get(sym))
         if len(prices) < 199 + sessions or len(prices) != len(volumes):
             return False
         for i in range(len(prices) - sessions, len(prices)):
@@ -1231,6 +1769,40 @@ def _evaluate_markets_dual_track(
             row.update(action_authorized=False, rule_source="valuation_trend_observation")
             for step in row.get("deep_pit_ladder", ()):
                 step["action"] = "仅复评，不自动增加额度。"
+        mkt_idx_items = [x for x in all_indices.values() if x.get("market") == market]
+        mkt_breadth = compute_market_breadth(mkt_idx_items) if mkt_idx_items else None
+        if market == "gold":
+            gold_new_buy = bool(
+                not gold_lr.get("hard_halted")
+                and (gold_lr.get("left_buy_allowed") or gold_lr.get("right_buy_allowed"))
+            )
+            gold_scope = str(gold_lr.get("left_eligible_scope") or "none")
+            gold_dna = (
+                ["黄金双轨硬熔断锁 0%"] if gold_lr.get("hard_halted")
+                else (["右侧红灯锁：金矿股与杠杆禁追高，仅限低费实物金 ETF 518660/518850"] if gold_lr.get("miners_right_locked") else [])
+            )
+            _attach_research_and_action_envelopes(
+                row,
+                new_buy_allowed=gold_new_buy,
+                eligibility_scope=gold_scope,
+                do_not_act_conditions=gold_dna,
+                breadth=mkt_breadth,
+            )
+        else:
+            _attach_research_and_action_envelopes(
+                row,
+                new_buy_allowed=False,
+                eligibility_scope="observation_only",
+                do_not_act_conditions=["研究观察打分不构成自动加仓授权，仓位上限须单独核验"],
+                breadth=mkt_breadth,
+            )
+    for idx_row in all_indices.values():
+        idx_row["action_authorized"] = False
+        _attach_research_and_action_envelopes(
+            idx_row,
+            new_buy_allowed=False,
+            eligibility_scope="observation_only",
+        )
     return {
         "core_markets": core_markets,
         "indices": all_indices,
@@ -1284,7 +1856,7 @@ def _evaluate_sectors_dual_track(
                     break
         date_rets: dict[str, list[float]] = {}
         for ck in keys:
-            ds, cs, _ = sh_map.get(ck, ([], [], []))
+            ds, cs, _, _, _ = _unpack_hist_tuple(sh_map.get(ck))
             if len(cs) < 20:
                 continue
             for i in range(1, len(cs)):
@@ -1392,8 +1964,8 @@ def _evaluate_sectors_dual_track(
             if mkt == "us-stock":
                 spdr = str(row.get("spdr_etf") or "").strip().upper()
                 if spdr and spdr in eh:
-                    _, sp_cs, sp_vs = eh[spdr]
-                    tel = _compute_price_telemetry(sp_cs, sp_vs)
+                    _, sp_cs, sp_vs, sp_hs, sp_ls = _unpack_hist_tuple(eh[spdr])
+                    tel = _compute_price_telemetry(sp_cs, sp_vs, highs=sp_hs, lows=sp_ls)
             elif mkt == "hk-stock":
                 hk_cs = _build_hk_sector_series(name, row)
                 if len(hk_cs) >= 20:
@@ -1543,6 +2115,7 @@ def _evaluate_stocks_dual_track(
 
     # Load PIT quarterly financial evidence (38 verified filings)
     efe_status_by_key: dict[str, str] = {}
+    efe_release_by_key: dict[str, dict[str, Any]] = {}
     efe_p = repo / "equity/state/equity_financial_evidence.json"
     if efe_p.is_file():
         efe = json.loads(efe_p.read_text(encoding="utf-8"))
@@ -1551,7 +2124,9 @@ def _evaluate_stocks_dual_track(
                 continue
             published = str((rel.get("source") or {}).get("published_on") or rel.get("published_on") or "")[:10]
             if published and published <= cutoff_date:
-                efe_status_by_key[str(rel["security"])] = str(rel.get("status") or "")
+                sec_key = str(rel["security"])
+                efe_status_by_key[sec_key] = str(rel.get("status") or "")
+                efe_release_by_key[sec_key] = rel
 
     # Gather panoramic causal stock evaluations across A/HK/US
     causal_by_key: dict[str, dict[str, Any]] = {}
@@ -1636,8 +2211,8 @@ def _evaluate_stocks_dual_track(
         if mp is None:
             mp = _sf(cs_eval.get("base_mispricing_pct"))
 
-        dates, closes, vols = stock_hist.get(ckey, ([], [], []))
-        tel = _compute_price_telemetry(closes, vols)
+        dates, closes, vols, highs, lows = _unpack_hist_tuple(stock_hist.get(ckey))
+        tel = _compute_price_telemetry(closes, vols, highs=highs, lows=lows)
 
         # ---- Layer 0: Hard Compliance & Anti-Knife / Anti-Trap Kill-Switch ----
         hard_block = False
@@ -1683,6 +2258,34 @@ def _evaluate_stocks_dual_track(
                     anti_traps.append(hard_reason)
                 else:
                     anti_traps.append("历史档案提及关联企业申报风险，当前进展待核")
+
+        # Structured dated financial health checks (strictly PIT <= cutoff_date, alongside text checks)
+        struct_health = evaluate_structured_financial_health(
+            sf,
+            efe_release_by_key.get(ckey),
+            cutoff_date=cutoff_date,
+            paradigm=paradigm,
+        )
+        if struct_health["hard_block"] and not hard_block:
+            hard_block = True
+            hard_reason = struct_health["hard_flags"][0]
+        for hf in struct_health["hard_flags"]:
+            if hf not in anti_traps:
+                anti_traps.append(hf)
+        for wf in struct_health["warn_flags"]:
+            if wf not in anti_traps:
+                anti_traps.append(wf)
+
+        # 20d average turnover liquidity trap gate (A-share kline volume is in 100-share lots)
+        liq_gate = evaluate_liquidity_trap_gate(
+            closes,
+            vols,
+            market=mkt,
+            volume_multiplier=100.0 if mkt == "a-share" else 1.0,
+            explicit_avg_turnover_20d=_sf(sf.get("avg_turnover_20d")),
+        )
+        if liq_gate["liquidity_trap"] and liq_gate["reason"]:
+            anti_traps.append(liq_gate["reason"])
 
         # Hard accounting traps from valuation/engine.py
         if "loss_making_or_extreme_multiple_guard" in triggered_guards or (
@@ -1893,7 +2496,16 @@ def _evaluate_stocks_dual_track(
             "pe_ttm": pe,
             "dy_pct": dy,
             "composite_z": comp_z,
+            "action_authorized": False,
         }
+        _attach_research_and_action_envelopes(
+            out[ckey],
+            new_buy_allowed=False,
+            eligibility_scope="observation_only",
+            right_exit_line=tel.get("right_exit_line"),
+            liquidity_gate=liq_gate,
+            structured_health=struct_health,
+        )
     return out
 
 
@@ -2147,7 +2759,11 @@ def _evaluate_fi_reits_cb_dual_track(
     })
 
     # 3. Convertible Bonds (000832 / 511380 / 511180)
-    cb_tel = _compute_price_telemetry(idx_hist["idx_sh000832"][1], idx_hist["idx_sh000832"][2]) if "idx_sh000832" in idx_hist else {"available": False}
+    if "idx_sh000832" in idx_hist:
+        _, _cb_c, _cb_v, _cb_h, _cb_l = _unpack_hist_tuple(idx_hist["idx_sh000832"])
+        cb_tel = _compute_price_telemetry(_cb_c, _cb_v, highs=_cb_h, lows=_cb_l)
+    else:
+        cb_tel = {"available": False}
     cb_trigs: list[str] = []
     cb_l = 45.0
     if cb_tel.get("available"):
@@ -2187,7 +2803,11 @@ def _evaluate_fi_reits_cb_dual_track(
     })
 
     # 4. C-REITs (932047 / 932006)
-    reit_tel = _compute_price_telemetry(idx_hist["idx_932047"][1], idx_hist["idx_932047"][2]) if "idx_932047" in idx_hist else {"available": False}
+    if "idx_932047" in idx_hist:
+        _, _rt_c, _rt_v, _rt_h, _rt_l = _unpack_hist_tuple(idx_hist["idx_932047"])
+        reit_tel = _compute_price_telemetry(_rt_c, _rt_v, highs=_rt_h, lows=_rt_l)
+    else:
+        reit_tel = {"available": False}
     reit_block = l4_assets.get("c_reits") if isinstance(l4_assets, dict) else {}
     reit_decomp = (reit_block or {}).get("franchise_amortization_decomposition") if isinstance(reit_block, dict) else None
     reit_r1y = (reit_block or {}).get("rolling_1y_window") if isinstance(reit_block, dict) else None
@@ -2337,21 +2957,27 @@ def _evaluate_etfs_dual_track(
         ch = str(e.get("channel") or "")
         prem_st = str(e.get("premium_status") or "normal")
         ef = ef_by_code.get(code) or ef_by_code.get(code_bare) or {}
-        val_prem = _sf(ef.get("validated_premium_pct"))
-        if val_prem is None:
-            _lc = _sf(ef.get("latest_close"))
-            _onav = _sf(ef.get("official_nav"))
-            if (_lc is not None and _onav is not None and _onav > 0 and ef.get("latest_close_date")
-                    and ef.get("latest_close_date") == ef.get("official_nav_date")
-                    and ef.get("nav_tier") == "verified_same_day_nav"):
-                val_prem = ((_lc / _onav) - 1.0) * 100.0
+        iopv_gate = evaluate_iopv_premium_gate(e, ef, hard_block_threshold_pct=2.0)
+        val_prem = iopv_gate["premium_pct"]
         nav_tier = str(ef.get("nav_tier") or "")
         eff_ter = _sf(ef.get("effective_ter_pct")) or _sf(e.get("lookthrough_ter_pct")) or _sf(e.get("fee_num"))
         risk_flags = set(str(x) for x in list(e.get("risk_flags") or ()) + list(ef.get("risk_flags") or ()))
         action_role_str = str(e.get("action_role") or "")
 
-        dates, closes, vols = etf_hist.get(code) or etf_hist.get(code_bare) or ([], [], [])
-        tel = _compute_price_telemetry(closes, vols)
+        dates, closes, vols, highs, lows = _unpack_hist_tuple(etf_hist.get(code) or etf_hist.get(code_bare))
+        tel = _compute_price_telemetry(closes, vols, highs=highs, lows=lows)
+        is_onshore_etf = (
+            ch.startswith("境内")
+            or (not code.endswith(".HK") and len(code_bare) == 6 and code_bare.isdigit())
+            or (reg == "cn" and not code.endswith(".HK"))
+        )
+        etf_liq_gate = evaluate_liquidity_trap_gate(
+            closes,
+            vols,
+            market="a-share" if is_onshore_etf else ("hk-stock" if (reg == "hk" or code.endswith(".HK")) else "us-stock"),
+            volume_multiplier=100.0 if is_onshore_etf else 1.0,
+            explicit_avg_turnover_20d=_sf(ef.get("avg_turnover_20d") or e.get("avg_turnover_20d")),
+        )
 
         # ---- Layer 0: Strict ETF Execution / Premium / Structural / Tax Kill-Switch ----
         hard_block = False
@@ -2366,11 +2992,11 @@ def _evaluate_etfs_dual_track(
             hard_block = True
             hard_reason = "IRS §1446(f) 卖出总款 10% 预扣税硬回避"
             anti_traps.append(hard_reason)
-        elif prem_st == "high_risk" or ef.get("premium_status") == "high_risk" or "high_risk_avoid" in risk_flags or "高危回避" in action_role_str or (val_prem is not None and val_prem >= 2.0):
+        elif prem_st == "high_risk" or ef.get("premium_status") == "high_risk" or "high_risk_avoid" in risk_flags or "高危回避" in action_role_str or iopv_gate["hard_blocked"]:
             hard_block = True
             hard_reason = (
                 f"场内高溢价(+{val_prem:.2f}%)严禁抄底或追高"
-                if val_prem is not None and val_prem >= 2.0
+                if iopv_gate["hard_blocked"] and val_prem is not None
                 else "产品风险限制，暂停新增"
             )
             anti_traps.append(hard_reason)
@@ -2378,6 +3004,8 @@ def _evaluate_etfs_dual_track(
             hard_block = True
             hard_reason = "停申高溢价陷阱禁场内接盘"
             anti_traps.append(hard_reason)
+        if etf_liq_gate["liquidity_trap"] and etf_liq_gate["reason"]:
+            anti_traps.append(etf_liq_gate["reason"])
 
         is_lof_warn = code_bare in LOF_DELISTING_WARN_CODES or "szse_lof_delisting_proposal_2027" in risk_flags
         if is_lof_warn:
@@ -2409,7 +3037,16 @@ def _evaluate_etfs_dual_track(
                 "dd_window_bars": tel.get("dd_window_bars"),
                 "dd_peak_pct": tel.get("dd_peak_pct"),
                 "rsi_14": tel.get("rsi_14"),
+                "action_authorized": False,
             }
+            _attach_research_and_action_envelopes(
+                out[code],
+                new_buy_allowed=False,
+                eligibility_scope="cash_parking_only",
+                right_exit_line=tel.get("right_exit_line"),
+                liquidity_gate=etf_liq_gate,
+                iopv_premium_gate=iopv_gate,
+            )
             continue
 
         # Special Asset Class: Gold ETFs — Physical Gold ETF vs Gold Miner ETF Split (Layer-0 hard_block FIRST!)
@@ -2457,7 +3094,16 @@ def _evaluate_etfs_dual_track(
                     "dd_window_bars": tel.get("dd_window_bars"),
                     "dd_peak_pct": tel.get("dd_peak_pct"),
                     "rsi_14": tel.get("rsi_14"),
+                    "action_authorized": False,
                 }
+                _attach_research_and_action_envelopes(
+                    out[code],
+                    new_buy_allowed=False,
+                    eligibility_scope="gold_miner_right_locked" if miner_locked else "observation_only",
+                    right_exit_line=tel.get("right_exit_line"),
+                    liquidity_gate=etf_liq_gate,
+                    iopv_premium_gate=iopv_gate,
+                )
             else:
                 # Physical Gold ETF: Track A left-base authorization is STRICTLY restricted
                 # to LOW_FEE_GOLD_CODES = ("518660", "518850") via compliance_firewall SSOT.
@@ -2534,7 +3180,25 @@ def _evaluate_etfs_dual_track(
                     "dd_window_bars": tel.get("dd_window_bars"),
                     "dd_peak_pct": tel.get("dd_peak_pct"),
                     "rsi_14": tel.get("rsi_14"),
+                    "action_authorized": False,
                 }
+                phys_gold_buy_allowed = bool(
+                    is_low_fee_gold
+                    and not hard_block
+                    and not g_hard_halted
+                    and not estate_warn
+                    and etf_badge.get("left_authorized")
+                    and not etf_liq_gate.get("liquidity_trap")
+                    and not iopv_gate.get("hard_blocked")
+                )
+                _attach_research_and_action_envelopes(
+                    out[code],
+                    new_buy_allowed=phys_gold_buy_allowed,
+                    eligibility_scope="low_fee_physical_gold_etf_only" if is_low_fee_gold else "observation_only",
+                    right_exit_line=tel.get("right_exit_line"),
+                    liquidity_gate=etf_liq_gate,
+                    iopv_premium_gate=iopv_gate,
+                )
             continue
 
         # General ETFs: Inherit underlying index / market / bond / commodity Left & Right score (region-gated!)
@@ -2695,7 +3359,16 @@ def _evaluate_etfs_dual_track(
             "dd_window_bars": tel.get("dd_window_bars"),
             "dd_peak_pct": tel.get("dd_peak_pct"),
             "rsi_14": tel.get("rsi_14"),
+            "action_authorized": False,
         }
+        _attach_research_and_action_envelopes(
+            out[code],
+            new_buy_allowed=False,
+            eligibility_scope="observation_only",
+            right_exit_line=tel.get("right_exit_line"),
+            liquidity_gate=etf_liq_gate,
+            iopv_premium_gate=iopv_gate,
+        )
     return out
 
 
@@ -3068,6 +3741,21 @@ def evaluate_all_assets_dual_track(
     for item in [*sectors, *stocks.values(), *etfs.values(), *commodities, *fi_items]:
         item["action_authorized"] = False
         item["rule_source"] = "valuation_trend_observation"
+        if "research_observation" not in item or "action_authorization" not in item:
+            _attach_research_and_action_envelopes(
+                item,
+                new_buy_allowed=False,
+                eligibility_scope="observation_only",
+            )
+    # Enrich core markets with sector-level right-track breadth when available
+    for mk_key, sec_mkt in (("a_share", "a-share"), ("hk_stock", "hk-stock"), ("us_stock", "us-stock")):
+        mk_row = (market_eval.get("core_markets") or {}).get(mk_key)
+        if isinstance(mk_row, dict):
+            sec_breadth = compute_market_breadth([s for s in sectors if s.get("market") == sec_mkt])
+            if sec_breadth.get("available"):
+                mk_row["right_breadth"] = sec_breadth
+                if isinstance(mk_row.get("research_observation"), dict):
+                    mk_row["research_observation"]["breadth"] = sec_breadth
 
     # Curate top clear left-side dip signals & top blocked traps across all asset classes
     top_left_stocks = sorted(

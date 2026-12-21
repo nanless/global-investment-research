@@ -10,6 +10,7 @@ import json
 import math
 from pathlib import Path
 import re
+import sys
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -19,18 +20,17 @@ if __package__:
         market_observations as observations,
         quote_sessions,
     )
+    from .gir_core import trial_clock
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import equity_stock_accuracy as stocks, equity_valuation_check as quotes, market_observations as observations, quote_sessions
+    from gir_core import trial_clock
     from state_transaction import state_read_lock, state_write_lock, install_locked
 
+ARCHIVE_FROZEN_V1 = True
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY = Path("equity/state/forward_trials")
-ZONES = {
-    "a-share": "Asia/Shanghai",
-    "hk-stock": "Asia/Hong_Kong",
-    "us-stock": "America/New_York",
-}
+ZONES = trial_clock.ZONES
 EXTRA = {
     "sse_200w": ("a-share", "上证指数"),
     "csi300_200w": ("a-share", "沪深300"),
@@ -42,12 +42,10 @@ METHOD = "raw-close-direction-v1"
 DRAFT = "内部事前登记"
 MAX_DELAY = 1
 
-
-def stamp(value):
-    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if result.utcoffset() is None:
-        raise ValueError("时间戳必须有时区")
-    return result
+stamp = trial_clock.stamp
+next_session = trial_clock.next_session
+issue_deadline = trial_clock.issue_deadline
+settled_at = trial_clock.settled_at
 
 
 def digest(raw):
@@ -68,24 +66,6 @@ def source_bytes(root, kind, checksum):
     if digest(raw) != checksum:
         raise ValueError("来源摘要与已登记版本不符")
     return raw
-
-
-def next_session(market, base, rules):
-    current = date.fromisoformat(base)
-    for _ in range(20):
-        current += timedelta(days=1)
-        day = current.isoformat()
-        if quote_sessions.closing_quote_available(day, market, day, rules):
-            return day
-    raise ValueError("未找到下一交易日")
-
-
-def issue_deadline(market, day):
-    # Asian exchanges begin price discovery in opening auctions before 09:30.
-    cutoff = {"a-share": time(9, 15), "hk-stock": time(9), "us-stock": time(9, 30)}[
-        market
-    ]
-    return datetime.combine(date.fromisoformat(day), cutoff, ZoneInfo(ZONES[market]))
 
 
 def model(series, calendar, anchor):
@@ -436,12 +416,6 @@ def verify_registration(root, path, *, require_receipt=True):
     return {**record, "calendar": calendar}, digest(raw)
 
 
-def settled_at(market, target_date, at, calendar):
-    return quote_sessions.closing_quote_available(
-        target_date, market, at.isoformat(), calendar["rules"]
-    )
-
-
 def close_evidence(reg, obj, entry, kind, now):
     """Return evidence only for the specified completed local session."""
     market, day, base = reg["market"], reg["target_date"], reg["base_date"]
@@ -689,14 +663,29 @@ def verify_saved(root, *, now=None):
     }
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("register", "settle", "verify"))
     parser.add_argument("--eligible-only", action="store_true", help="按市场跳过已开始的观察窗，继续登记其他市场")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--allow-legacy-v1-write",
+        action="store_true",
+        help="显式允许向已冻结的 v1 档案执行新登记（常规前瞻请改用 scripts/equity_challenger_trials.py）",
+    )
+    args = parser.parse_args(argv)
     if args.eligible_only and args.action != "register":
         parser.error("--eligible-only 只适用于 register")
+    if args.allow_legacy_v1_write and args.action != "register":
+        parser.error("--allow-legacy-v1-write 只适用于 register")
     if args.action == "register":
+        if ARCHIVE_FROZEN_V1 and not args.allow_legacy_v1_write:
+            print(
+                "v1 前瞻档案已冻结（ARCHIVE_FROZEN_V1=True），默认拒绝新登记；"
+                "请改用 scripts/equity_challenger_trials.py，"
+                "或仅在历史维护时显式传入 --allow-legacy-v1-write。",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
         register(ROOT, eligible_only=args.eligible_only)
     if args.action == "settle":
         print(f"新增结算或有凭据排除 {resolve_all(ROOT)} 条")

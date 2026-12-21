@@ -297,6 +297,89 @@ class MarketAccuracyTests(unittest.TestCase):
             cur = audit.prepare_inputs(root, now, prefer_current_edition=True)
             self.assertEqual(cur["observation_cutoff"], edition_as_of)
 
+    def test_murphy_brier_decomposition_exact_identity_and_hit_rate_payoff_matrix(self):
+        import random
+
+        rng = random.Random(1973)
+        probs = [rng.random() for _ in range(300)]
+        outcomes = [1 if rng.random() < (0.15 + 0.70 * p) else 0 for p in probs]
+
+        for n_bins in (5, 10):
+            with self.subTest(n_bins=n_bins):
+                res = audit.murphy_brier_decomposition(probs, outcomes, n_bins=n_bins)
+                self.assertEqual(res["n"], 300)
+                self.assertEqual(sum(b["count"] for b in res["bins"]), 300)
+                # Exact Murphy (1973) identity to < 1e-9
+                reconstructed = res["reliability"] - res["resolution"] + res["uncertainty"]
+                self.assertLess(abs(res["brier_score"] - reconstructed), 1e-9)
+                self.assertLess(res["identity_residual"], 1e-9)
+                # Exact Stephenson within-bin identity
+                self.assertLess(abs(res["raw_brier_score"] - (res["brier_score"] + res["within_bin_term"])), 1e-9)
+                self.assertGreater(res["resolution"], 0.0)
+
+        # Constant climatology forecast => reliability == 0, resolution == 0, brier == uncertainty
+        clim = audit.murphy_brier_decomposition([0.4] * 100, [1] * 40 + [0] * 60, n_bins=5)
+        self.assertAlmostEqual(clim["reliability"], 0.0, places=12)
+        self.assertAlmostEqual(clim["resolution"], 0.0, places=12)
+        self.assertAlmostEqual(clim["brier_score"], clim["uncertainty"], places=12)
+        self.assertAlmostEqual(clim["brier_skill_score"], 0.0, places=12)
+
+        # Real frozen repo audit replay samples satisfy exact Murphy identity to < 1e-9
+        saved = audit.verify_saved_audit(audit.ROOT)
+        inputs = audit.read_inputs(audit.ROOT, saved)
+        real_samples = audit.collect_calibration_samples(inputs, horizon=1, target="absolute")
+        self.assertGreater(len(real_samples), 100)
+        real_m = audit.murphy_brier_decomposition(
+            [s["probability"] for s in real_samples],
+            [s["positive"] for s in real_samples],
+            n_bins=5,
+        )
+        self.assertLess(
+            abs(real_m["brier_score"] - (real_m["reliability"] - real_m["resolution"] + real_m["uncertainty"])),
+            1e-9,
+        )
+
+        # Hit-rate x payoff matrix exact algebraic identities
+        pay = audit.hit_rate_payoff_matrix(
+            [1, 0, 1, 1, 0],
+            [3.0, -1.5, 4.5, 1.5, -0.5],
+        )
+        self.assertEqual((pay["n"], pay["wins"], pay["losses"]), (5, 3, 2))
+        self.assertAlmostEqual(pay["win_rate"], 0.6, places=12)
+        self.assertAlmostEqual(pay["avg_win_pct"], 3.0, places=12)
+        self.assertAlmostEqual(pay["avg_loss_pct"], -1.0, places=12)
+        self.assertAlmostEqual(pay["payoff_ratio"], 3.0, places=12)
+        self.assertAlmostEqual(pay["expectancy_pct"], 0.6 * 3.0 + 0.4 * (-1.0), places=12)
+        self.assertAlmostEqual(pay["expectancy_pct"], (3.0 - 1.5 + 4.5 + 1.5 - 0.5) / 5.0, places=12)
+        self.assertAlmostEqual(pay["kelly_fraction"], 0.6 - 0.4 / 3.0, places=12)
+
+        # Strict binary outcome parsing rejects string "0"/"1" and non-binary integers
+        for bad_outcomes in (["0", "1"], [2, 0], [0.5, 1.0], [None, 1]):
+            with self.assertRaises(ValueError):
+                audit.murphy_brier_decomposition([0.4, 0.6], bad_outcomes)
+            with self.assertRaises(ValueError):
+                audit.hit_rate_payoff_matrix(bad_outcomes, [1.0, -1.0])
+        # Valid binary representations (0, 1, 0.0, 1.0, True, False) all work
+        mixed = audit.murphy_brier_decomposition(
+            [0.2, 0.8, 0.3, 0.7, 0.4, 0.6],
+            [0, 1, 0.0, 1.0, False, True],
+            n_bins=3,
+        )
+        self.assertEqual(mixed["n"], 6)
+        self.assertAlmostEqual(mixed["base_rate"], 0.5, places=12)
+
+        # Empty calendar in collect_calibration_samples returns [] safely
+        empty_inputs = {
+            "markets": {
+                "a_share": {
+                    "calendar": [],
+                    "benchmark": {"series": []},
+                    "series": [{"group": "market_index", "series": []}],
+                }
+            }
+        }
+        self.assertEqual(audit.collect_calibration_samples(empty_inputs), [])
+
 
 if __name__ == "__main__":
     unittest.main()

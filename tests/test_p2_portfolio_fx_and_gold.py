@@ -763,5 +763,207 @@ class TestP2GoldDualTrackDynamicGate(unittest.TestCase):
                 self.assertGreater(p_mdd, -5.0, f"Perturbation {label} exceeded MDD guardrail: {p_mdd:.2f}%")
 
 
+class TestPR3BPortfolioErcHrpShreveSonerAndCsvCip(unittest.TestCase):
+    def test_erc_hrp_blend_weights_sum_to_one_and_stabilizes_correlated_clusters(self) -> None:
+        # 4 assets: EQ_A and EQ_B are nearly identical (corr=0.95), GOLD & BOND are distinct diversifiers
+        names = ["EQ_A", "EQ_B", "GOLD", "BOND"]
+        stds = [0.20, 0.20, 0.15, 0.06]
+        corr = [
+            [1.00, 0.95, 0.10, -0.20],
+            [0.95, 1.00, 0.10, -0.20],
+            [0.10, 0.10, 1.00, 0.05],
+            [-0.20, -0.20, 0.05, 1.00],
+        ]
+        cov = [[stds[i] * stds[j] * corr[i][j] for j in range(4)] for i in range(4)]
+
+        for linkage in ("average", "single"):
+            with self.subTest(linkage=linkage):
+                res = macro_alloc_v2.erc_hrp_blend_weights(cov, names, erc_weight=0.5, linkage=linkage)
+                self.assertAlmostEqual(sum(res["weights"].values()), 1.0, places=12)
+                self.assertAlmostEqual(sum(res["erc_weights"].values()), 1.0, places=12)
+                self.assertAlmostEqual(sum(res["hrp_weights"].values()), 1.0, places=12)
+                self.assertEqual(set(res["hrp_order"]), set(names))
+                # Exact 50/50 blend identity
+                for nm in names:
+                    expected = 0.5 * res["erc_weights"][nm] + 0.5 * res["hrp_weights"][nm]
+                    self.assertAlmostEqual(res["weights"][nm], expected, places=12)
+                # Correlated twins EQ_A & EQ_B stay adjacent in HRP seriation and receive lower individual weight than BOND
+                idx_a = res["hrp_order"].index("EQ_A")
+                idx_b = res["hrp_order"].index("EQ_B")
+                self.assertEqual(abs(idx_a - idx_b), 1)
+                self.assertGreater(res["weights"]["BOND"], res["weights"]["EQ_A"])
+
+        # Two-stage integration with stage1_method="erc_hrp" preserves gold lock & unit sum
+        rng = random.Random(909)
+        n = 120
+        mkt = [rng.gauss(0.0, 0.008) for _ in range(n)]
+        rets = {
+            "CN_A": [0.5 * m + rng.gauss(0.0, 0.010) for m in mkt],
+            "US_SPX": [0.8 * m + rng.gauss(0.0, 0.007) for m in mkt],
+            "GOLD": [0.1 * m + rng.gauss(0.0, 0.011) for m in mkt],
+            "511090": [-0.15 * m + rng.gauss(0.0, 0.003) for m in mkt],
+        }
+        ts_hrp = macro_alloc_v2.two_stage_rmb_all_weather(
+            rets, fsci_regime="green_normal_diversification", gold_locked=True, stage1_method="erc_hrp"
+        )
+        self.assertEqual(ts_hrp["weights"]["GOLD"], 0.0)
+        self.assertAlmostEqual(sum(ts_hrp["weights"].values()), 1.0, places=4)
+
+        # P0-3: Strict cap enforcement when cap_sum == 1.0 and cap_sum < 1.0
+        cov2 = [[0.04, 0.005], [0.005, 0.01]]
+        eq_caps = macro_alloc_v2.erc_hrp_blend_weights(cov2, ["A", "B"], erc_weight=0.5, caps={"A": 0.4, "B": 0.6})
+        self.assertAlmostEqual(eq_caps["weights"]["A"], 0.4, places=12)
+        self.assertAlmostEqual(eq_caps["weights"]["B"], 0.6, places=12)
+        self.assertAlmostEqual(eq_caps["hrp_weights"]["A"], 0.4, places=12)
+        self.assertAlmostEqual(eq_caps["hrp_weights"]["B"], 0.6, places=12)
+        self.assertAlmostEqual(sum(eq_caps["weights"].values()), 1.0, places=12)
+
+        sub_caps = macro_alloc_v2.erc_hrp_blend_weights(cov2, ["A", "B"], erc_weight=0.5, caps={"A": 0.3, "B": 0.3})
+        self.assertAlmostEqual(sub_caps["weights"]["A"], 0.3, places=12)
+        self.assertAlmostEqual(sub_caps["weights"]["B"], 0.3, places=12)
+        self.assertAlmostEqual(sub_caps["hrp_weights"]["A"], 0.3, places=12)
+        self.assertAlmostEqual(sub_caps["hrp_weights"]["B"], 0.3, places=12)
+        self.assertAlmostEqual(sum(sub_caps["weights"].values()), 0.6, places=12)
+
+        # P1-5: Symmetry and PSD validation in erc_hrp_blend_weights
+        with self.assertRaises(ValueError):
+            macro_alloc_v2.erc_hrp_blend_weights([[0.04, 0.01], [0.02, 0.04]], ["A", "B"])
+        with self.assertRaises(ValueError):
+            macro_alloc_v2.erc_hrp_blend_weights([[0.04, 0.08], [0.08, 0.04]], ["A", "B"])
+        # Non-PSD 3x3 correlation matrix (all |off-diag| <= 1 yet min eigenvalue < 0)
+        with self.assertRaises(ValueError):
+            macro_alloc_v2.erc_hrp_blend_weights(
+                [[1.0, 0.9, 0.9], [0.9, 1.0, -0.9], [0.9, -0.9, 1.0]], ["A", "B", "C"]
+            )
+
+        # P1-5: risk_budgets support in erc_hrp_blend_weights and two_stage_rmb_all_weather(stage1_method="erc_hrp")
+        diag_cov = [[0.04, 0.0], [0.0, 0.04]]
+        rb_blend = macro_alloc_v2.erc_hrp_blend_weights(
+            diag_cov, ["A", "B"], erc_weight=0.5, risk_budgets={"A": 0.8, "B": 0.2}
+        )
+        self.assertGreater(rb_blend["weights"]["A"], rb_blend["weights"]["B"])
+        self.assertGreater(rb_blend["erc_weights"]["A"], rb_blend["erc_weights"]["B"])
+        self.assertGreater(rb_blend["hrp_weights"]["A"], rb_blend["hrp_weights"]["B"])
+        self.assertAlmostEqual(sum(rb_blend["weights"].values()), 1.0, places=12)
+
+        ts_hrp_rb_a = macro_alloc_v2.two_stage_rmb_all_weather(
+            rets,
+            fsci_regime="green_normal_diversification",
+            gold_locked=True,
+            stage1_method="erc_hrp",
+            risk_budgets={"CN_A": 3.0, "US_SPX": 1.0, "511090": 1.0},
+        )
+        ts_hrp_rb_b = macro_alloc_v2.two_stage_rmb_all_weather(
+            rets,
+            fsci_regime="green_normal_diversification",
+            gold_locked=True,
+            stage1_method="erc_hrp",
+            risk_budgets={"CN_A": 1.0, "US_SPX": 3.0, "511090": 1.0},
+        )
+        self.assertGreater(ts_hrp_rb_a["weights"]["CN_A"], ts_hrp_rb_b["weights"]["CN_A"])
+
+        # P0-4: risk_parity_allocate wires stage1_method & erc_weight and validates stage1_method
+        rp_erc = macro_alloc_v2.risk_parity_allocate(rets, gold_locked=True, stage1_method="erc")
+        rp_hrp = macro_alloc_v2.risk_parity_allocate(rets, gold_locked=True, stage1_method="erc_hrp", erc_weight=0.0)
+        self.assertEqual(rp_hrp["weights"]["GOLD"], 0.0)
+        self.assertAlmostEqual(sum(rp_hrp["weights"].values()), 1.0, places=3)
+        self.assertNotEqual(rp_erc["weights"], rp_hrp["weights"])
+        with self.assertRaises(ValueError):
+            macro_alloc_v2.risk_parity_allocate(rets, stage1_method="invalid_method")
+
+    def test_shreve_soner_cube_root_band_scaling_and_cashflow_first_turnover_reduction(self) -> None:
+        targets = {"A": 0.40, "B": 0.35, "C": 0.25, "GOLD": 0.0}
+        vols = {"A": 0.18, "B": 0.15, "C": 0.12, "GOLD": 0.16}
+
+        b_base = macro_alloc_v2.shreve_soner_no_trade_bands(targets, vols, cost_bps=25.0, risk_aversion=3.0)
+        b_8x_cost = macro_alloc_v2.shreve_soner_no_trade_bands(targets, vols, cost_bps=200.0, risk_aversion=3.0)
+        b_8x_gamma = macro_alloc_v2.shreve_soner_no_trade_bands(targets, vols, cost_bps=25.0, risk_aversion=24.0)
+
+        # Zero target weight => exact 0.0 band (immediate exit when locked!)
+        self.assertEqual(b_base["GOLD"]["half_width"], 0.0)
+        # Exact cube-root scaling: (8x cost)^(1/3) == 2.0, (8x gamma)^(-1/3) == 0.5
+        for k in ("A", "B", "C"):
+            self.assertAlmostEqual(b_8x_cost[k]["half_width"] / b_base[k]["half_width"], 2.0, places=6)
+            self.assertAlmostEqual(b_8x_gamma[k]["half_width"] / b_base[k]["half_width"], 0.5, places=6)
+
+        # Higher volatility narrows band (~ sigma^(-2/3))
+        b_hi_vol = macro_alloc_v2.shreve_soner_no_trade_bands(
+            {"A": 0.50, "B": 0.50}, {"A": 0.10, "B": 0.40}, cost_bps=25.0, risk_aversion=3.0
+        )
+        self.assertGreater(b_hi_vol["A"]["half_width"], b_hi_vol["B"]["half_width"])
+        self.assertAlmostEqual(
+            b_hi_vol["A"]["half_width"] / b_hi_vol["B"]["half_width"],
+            (0.40 / 0.10) ** (2.0 / 3.0),
+            places=6,
+        )
+
+        # Cash-flow-first rebalancing:
+        # 1. Inside bands -> zero active rebalancing turnover!
+        cur_inside = {"A": 0.43, "B": 0.34, "C": 0.23, "GOLD": 0.0}
+        reb_inside = macro_alloc_v2.rebalance_with_cashflow_first(cur_inside, targets, b_base, net_cashflow_pct=0.0)
+        self.assertEqual(reb_inside["breached_assets"], [])
+        self.assertAlmostEqual(reb_inside["rebalance_turnover"], 0.0, places=12)
+        self.assertAlmostEqual(sum(reb_inside["new_weights"].values()), 1.0, places=12)
+
+        # 2. Breached band + positive cash inflow routes cash to most underweight asset first and slashes turnover!
+        cur_drifted = {"A": 0.58, "B": 0.22, "C": 0.20, "GOLD": 0.0}
+        reb_no_cf = macro_alloc_v2.rebalance_with_cashflow_first(cur_drifted, targets, b_base, net_cashflow_pct=0.0)
+        reb_with_cf = macro_alloc_v2.rebalance_with_cashflow_first(cur_drifted, targets, b_base, net_cashflow_pct=20.0)
+        self.assertAlmostEqual(sum(reb_no_cf["new_weights"].values()), 1.0, places=12)
+        self.assertAlmostEqual(sum(reb_with_cf["new_weights"].values()), 1.0, places=12)
+        # Boundary trading strictly saves turnover vs full rebalance
+        self.assertLess(reb_no_cf["rebalance_turnover"], reb_no_cf["full_rebalance_turnover"])
+        # New cash inflow goes primarily to underweight B/C (0 to overweight A) and slashes active rebalance turnover!
+        self.assertAlmostEqual(reb_with_cf["cashflow_allocated"]["A"], 0.0, places=12)
+        self.assertGreater(reb_with_cf["cashflow_allocated"]["B"], reb_with_cf["cashflow_allocated"]["C"])
+        self.assertLess(reb_with_cf["rebalance_turnover"], reb_no_cf["rebalance_turnover"])
+
+    def test_csv_min_variance_hedge_ratio_signs_and_cip_net_utility(self) -> None:
+        rng = random.Random(2027)
+        fx = [rng.gauss(0.0, 0.004) for _ in range(180)]
+        # Positively correlated (DAX/EUR-like) => beta > 0 => h*_MV > 1.0 (clamped <= 1.25)
+        loc_pos = [0.20 * f + rng.gauss(0.0, 0.006) for f in fx]
+        # Negatively correlated (SPX/USD or TOPIX/JPY-like) => beta < 0 => h*_MV < 1.0
+        loc_neg = [-0.65 * f + rng.gauss(0.0, 0.006) for f in fx]
+        # Uncorrelated (T-bill/SGOV-like) => beta ~ 0 => h*_MV ~ 1.0
+        loc_zero = [rng.gauss(0.00015, 0.0001) for _ in fx]
+        # Extreme correlations test clamping [0.0, 1.25]
+        loc_hi = [2.5 * f + rng.gauss(0.0, 0.001) for f in fx]
+        loc_lo = [-2.5 * f + rng.gauss(0.0, 0.001) for f in fx]
+
+        r_pos = fx_accounting.csv_min_variance_hedge_ratio(loc_pos, fx)
+        r_neg = fx_accounting.csv_min_variance_hedge_ratio(loc_neg, fx)
+        r_zero = fx_accounting.csv_min_variance_hedge_ratio(loc_zero, fx)
+        r_hi = fx_accounting.csv_min_variance_hedge_ratio(loc_hi, fx)
+        r_lo = fx_accounting.csv_min_variance_hedge_ratio(loc_lo, fx)
+
+        self.assertGreater(r_pos["beta_local_fx"], 0.0)
+        self.assertGreater(r_pos["h_star_mv"], 1.0)
+        self.assertLessEqual(r_pos["h_star_mv"], 1.25)
+
+        self.assertLess(r_neg["beta_local_fx"], 0.0)
+        self.assertLess(r_neg["h_star_mv"], 1.0)
+        self.assertGreaterEqual(r_neg["h_star_mv"], 0.0)
+
+        self.assertAlmostEqual(r_zero["h_star_mv"], 1.0, delta=0.05)
+        self.assertGreater(r_zero["variance_reduction_pct"], 95.0)
+        self.assertEqual(r_hi["h_star_mv"], 1.25)
+        self.assertEqual(r_lo["h_star_mv"], 0.0)
+
+        # CIP net utility: negative CNY-USD carry hurts hedging vs positive carry
+        neg_carry = fx_accounting.cip_hedge_net_utility(
+            r_domestic_pct=1.60, r_foreign_pct=4.50, h_star=1.0, fx_vol_pct=4.5, risk_aversion=3.0
+        )
+        pos_carry = fx_accounting.cip_hedge_net_utility(
+            r_domestic_pct=4.50, r_foreign_pct=1.60, h_star=1.0, fx_vol_pct=4.5, risk_aversion=3.0
+        )
+        self.assertLess(neg_carry["cip_carry_pct"], -2.5)
+        self.assertFalse(neg_carry["hedge_beneficial"])
+        self.assertLess(neg_carry["h_star_utility_optimal"], 1.0)
+        self.assertGreater(pos_carry["cip_carry_pct"], 2.5)
+        self.assertTrue(pos_carry["hedge_beneficial"])
+        self.assertGreater(pos_carry["net_utility_gain_pct"], neg_carry["net_utility_gain_pct"])
+
+
 if __name__ == "__main__":
     unittest.main()

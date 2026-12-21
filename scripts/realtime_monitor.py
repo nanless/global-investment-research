@@ -20,6 +20,7 @@ import fcntl
 import gzip
 import hashlib
 import html
+from html.parser import HTMLParser
 import ipaddress
 import json
 import math
@@ -67,8 +68,11 @@ if __package__:
     )
     from .gir_core.observations import prior_session_close
     from .providers.l1_official_pack import (
+        CFTC_TFF_API_URL,
+        HKEX_SOUTHBOUND_URL,
         classify_margin_turnover_regime,
         fetch_hkma_liquidity_pack,
+        parse_hkex_southbound_daily,
         parse_hkma_liquidity_pack,
         parse_prediction_market_odds,
     )
@@ -99,8 +103,11 @@ else:
     )
     from gir_core.observations import prior_session_close
     from providers.l1_official_pack import (
+        CFTC_TFF_API_URL,
+        HKEX_SOUTHBOUND_URL,
         classify_margin_turnover_regime,
         fetch_hkma_liquidity_pack,
+        parse_hkex_southbound_daily,
         parse_hkma_liquidity_pack,
         parse_prediction_market_odds,
     )
@@ -919,25 +926,334 @@ def parse_gov_cn_json(raw_bytes: bytes, source: str, now_ts: float) -> list[News
     return _check_news_rows(rows, out)
 
 
-def parse_csrc_json(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
-    rows = _feed_rows(raw_bytes, "data", "results")
+_GOV_DATE_RE = re.compile(
+    r"(?<!\d)(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?!\d)"
+)
+_GOV_POLICY_KEYWORDS: tuple[str, ...] = (
+    "央行", "货币", "逆回购", "利率", "财政", "国债", "关税", "税", "金融",
+    "政策", "债券", "公告", "通知", "会议", "证监会", "资本市场", "港股通",
+    "融券", "融资", "IPO", "退市", "分红", "期货", "基金",
+)
+_HHMM_CLI_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _extract_gov_dates(text: str) -> set[str]:
+    dates: set[str] = set()
+    for m in _GOV_DATE_RE.finditer(str(text or "")):
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            dates.add(f"{y:04d}-{mo:02d}-{d:02d}")
+    return dates
+
+
+def _normalize_gov_url(raw_href: str, base_url: str, *, allowed_suffixes: tuple[str, ...] = (".gov.cn",)) -> str:
+    href = html.unescape(str(raw_href or "").strip())
+    if not href or href.lower().startswith(("javascript:", "mailto:", "#")):
+        return ""
+    if href.startswith("//"):
+        href = f"https:{href}"
+    url = urljoin(base_url, href)
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host or parsed.username is not None or parsed.password is not None:
+        return ""
+    if not any(host == suf.lstrip(".") or host.endswith(suf) for suf in allowed_suffixes):
+        return ""
+    return url
+
+
+class _GovNoticeHTMLParser(HTMLParser):
+    """Stdlib HTMLParser extracting notice links paired with block-scoped dates."""
+
+    _BLOCK_TAGS = frozenset({"li", "tr", "div", "dd", "article", "p"})
+    _IGNORED_TAGS = frozenset({"script", "style"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._stack: list[dict[str, Any]] = []
+        self._in_anchor: dict[str, Any] | None = None
+        self._ignore_depth: int = 0
+        self.blocks: list[dict[str, Any]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in self._IGNORED_TAGS:
+            self._ignore_depth += 1
+            return
+        if self._ignore_depth > 0:
+            return
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        if t in self._BLOCK_TAGS:
+            self._stack.append({"tag": t, "anchors": [], "text": []})
+        elif t == "a" and self._stack:
+            href = attr_map.get("href", "").strip()
+            title_attr = attr_map.get("title", "").strip()
+            self._in_anchor = {"href": href, "title_attr": title_attr, "text": []}
+
+    def handle_data(self, data: str) -> None:
+        if not data or self._ignore_depth > 0:
+            return
+        if self._in_anchor is not None:
+            self._in_anchor["text"].append(data)
+        elif self._stack:
+            self._stack[-1]["text"].append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in self._IGNORED_TAGS:
+            if self._ignore_depth > 0:
+                self._ignore_depth -= 1
+            return
+        if self._ignore_depth > 0:
+            return
+        if t == "a" and self._in_anchor is not None:
+            anchor = self._in_anchor
+            self._in_anchor = None
+            label = re.sub(r"\s+", " ", "".join(anchor["text"])).strip()
+            title_attr = re.sub(r"\s+", " ", anchor["title_attr"]).strip()
+            best_title = title_attr if len(title_attr) > len(label) else label
+            if self._stack and anchor["href"] and best_title:
+                self._stack[-1]["anchors"].append((anchor["href"], best_title))
+        elif t in self._BLOCK_TAGS and self._stack:
+            for idx in range(len(self._stack) - 1, -1, -1):
+                if self._stack[idx]["tag"] == t:
+                    blk = self._stack.pop(idx)
+                    has_anchor = bool(blk["anchors"])
+                    has_date = bool(_extract_gov_dates(" ".join(blk["text"])))
+                    if has_anchor and has_date:
+                        self.blocks.append(blk)
+                    elif self._stack:
+                        self._stack[-1]["anchors"].extend(blk["anchors"])
+                        self._stack[-1]["text"].extend(blk["text"])
+                    break
+
+
+def _parse_gov_notices_html_fallback(
+    raw_bytes: bytes,
+    *,
+    source: str,
+    base_url: str,
+    allowed_suffixes: tuple[str, ...] = (".gov.cn",),
+    require_keywords: bool = True,
+    limit: int = 12,
+) -> list[NewsItem]:
+    """Resilient stdlib HTMLParser fallback for government CMS notice pages (CSRC/PBC)."""
+    text = raw_bytes.decode("utf-8", errors="replace")
+    parser = _GovNoticeHTMLParser()
+    parser.feed(text)
+    parser.close()
+
     out: list[NewsItem] = []
-    for r in rows[:12]:
-        if not isinstance(r, dict):
+    seen_urls: set[str] = set()
+    for blk in parser.blocks:
+        anchors = blk["anchors"]
+        if not anchors:
             continue
-        title = _strip_html(r.get("title") or "")
-        if not title:
+        non_anchor_text = " ".join(blk["text"])
+        dates = _extract_gov_dates(non_anchor_text)
+        if len(dates) != 1:
             continue
-        pub_raw = str(r.get("publishedTimeStr") or "").strip()
-        date_only = _is_date_only_str(pub_raw)
-        ts = _parse_pubdate_ts(pub_raw)
+        date_str = next(iter(dates))
+        ts = _parse_pubdate_ts(date_str)
         if ts is None:
             continue
-        url = str(r.get("url") or "").strip()
-        if url.startswith("//"):
-            url = f"https:{url}"
-        out.append(NewsItem("csrc_json", title, title, ts, url, 1, True, date_only=date_only))
-    return _check_news_rows(rows, out)
+        # Pick the longest substantive anchor in this block (ignoring icon/more links)
+        cand_anchors = [(href, _strip_html(lbl)) for href, lbl in anchors if len(_strip_html(lbl)) >= 8]
+        if not cand_anchors:
+            continue
+        href, title = max(cand_anchors, key=lambda pair: len(pair[1]))
+        if require_keywords and not any(k in title for k in _GOV_POLICY_KEYWORDS):
+            continue
+        url = _normalize_gov_url(href, base_url, allowed_suffixes=allowed_suffixes)
+        if not url or url in seen_urls:
+            continue
+        seen_urls.add(url)
+        out.append(NewsItem(source, title[:120], title[:500], ts, url, 1, True, date_only=True))
+        if len(out) >= limit:
+            break
+    if not out:
+        raise ValueError(f"{source} fallback HTML contains no identifiable dated notices")
+    return out
+
+
+def _extract_gov_json_list(parsed: Any) -> list[Any] | None:
+    """Return the raw list container from alternate CSRC/PBC CMS JSON envelopes, or None if absent."""
+    if isinstance(parsed, list):
+        return parsed
+    if not isinstance(parsed, dict):
+        return None
+    for key in ("results", "list", "items", "rows", "records", "data"):
+        val = parsed.get(key)
+        if isinstance(val, list):
+            return val
+        if isinstance(val, dict):
+            for sub in ("results", "list", "items", "rows", "records"):
+                sub_val = val.get(sub)
+                if isinstance(sub_val, list):
+                    return sub_val
+    return None
+
+
+def _extract_gov_json_rows(parsed: Any) -> list[dict[str, Any]]:
+    """Extract notice dict rows from alternate CSRC/PBC CMS JSON envelopes."""
+    raw_list = _extract_gov_json_list(parsed)
+    if raw_list is None:
+        return []
+    return [r for r in raw_list if isinstance(r, dict)]
+
+
+def parse_csrc_fallback(
+    raw_bytes: bytes,
+    now_ts: float,
+    *,
+    base_url: str = "https://www.csrc.gov.cn",
+) -> list[NewsItem]:
+    """Resilient stdlib JSON/HTML fallback parser for CSRC notice feeds."""
+    text = raw_bytes.decode("utf-8", errors="replace").strip()
+    if not text:
+        raise ValueError("CSRC fallback received empty payload")
+    if text.startswith(("{", "[")):
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError("CSRC fallback JSON could not be parsed") from exc
+        if isinstance(parsed, dict):
+            status = (str(parsed.get(f, "")) for f in ("status", "code", "status_code"))
+            if parsed.get("success") is False or any(re.fullmatch(r"[45]\d\d", v) for v in status):
+                raise ValueError("CSRC fallback JSON returned an application error")
+        raw_list = _extract_gov_json_list(parsed)
+        if raw_list is None:
+            raise ValueError("CSRC fallback JSON envelope missing expected list container")
+        if not raw_list:
+            return []
+        rows = [r for r in raw_list if isinstance(r, dict)]
+        if not rows:
+            raise ValueError("CSRC fallback JSON list contains no notice objects")
+        out: list[NewsItem] = []
+        seen: set[str] = set()
+        for r in rows[:15]:
+            title = _strip_html(r.get("title") or r.get("TITLE") or r.get("docTitle") or r.get("name") or "")
+            if len(title) < 4:
+                continue
+            pub_raw = str(
+                r.get("publishedTimeStr")
+                or r.get("publishTime")
+                or r.get("pubDate")
+                or r.get("DOCRELPUBTIME")
+                or r.get("date")
+                or ""
+            ).strip()
+            ts = _parse_pubdate_ts(pub_raw)
+            if ts is None:
+                dates = _extract_gov_dates(pub_raw)
+                ts = _parse_pubdate_ts(next(iter(dates))) if len(dates) == 1 else None
+            if ts is None:
+                continue
+            date_only = _is_date_only_str(pub_raw) or bool(re.fullmatch(r"20\d{2}年\d{1,2}月\d{1,2}日", pub_raw))
+            raw_url = str(r.get("url") or r.get("link") or r.get("docUrl") or r.get("href") or "").strip()
+            url = _normalize_gov_url(raw_url, base_url, allowed_suffixes=(".csrc.gov.cn", ".gov.cn")) if raw_url else ""
+            if raw_url and not url:
+                continue
+            dedupe = url or title
+            if dedupe in seen:
+                continue
+            seen.add(dedupe)
+            out.append(NewsItem("csrc_json", title[:120], title[:500], ts, url, 1, True, date_only=date_only))
+        return _check_news_rows(rows, out)
+
+    return _parse_gov_notices_html_fallback(
+        raw_bytes,
+        source="csrc_json",
+        base_url=base_url,
+        allowed_suffixes=(".csrc.gov.cn", ".gov.cn"),
+        require_keywords=False,
+    )
+
+
+def parse_csrc_json(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
+    try:
+        rows = _feed_rows(raw_bytes, "data", "results")
+        out: list[NewsItem] = []
+        for r in rows[:12]:
+            if not isinstance(r, dict):
+                continue
+            title = _strip_html(r.get("title") or "")
+            if not title:
+                continue
+            pub_raw = str(r.get("publishedTimeStr") or "").strip()
+            date_only = _is_date_only_str(pub_raw)
+            ts = _parse_pubdate_ts(pub_raw)
+            if ts is None:
+                continue
+            raw_url = str(r.get("url") or "").strip()
+            url = (
+                _normalize_gov_url(raw_url, "https://www.csrc.gov.cn", allowed_suffixes=(".csrc.gov.cn", ".gov.cn"))
+                if raw_url
+                else ""
+            )
+            if raw_url and not url:
+                continue
+            out.append(NewsItem("csrc_json", title, title, ts, url, 1, True, date_only=date_only))
+        return _check_news_rows(rows, out)
+    except (ValueError, json.JSONDecodeError):
+        return parse_csrc_fallback(raw_bytes, now_ts)
+
+
+def parse_pbc_notices(raw_bytes: bytes, source: str, base_url: str, now_ts: float) -> list[NewsItem]:
+    """Parse PBC notice pages using primary HTML anchor extractor + resilient JSON/HTMLParser fallback."""
+    try:
+        items = parse_html_anchors(raw_bytes, source, base_url, now_ts)
+        if items:
+            return items
+    except ValueError:
+        pass
+
+    text = raw_bytes.decode("utf-8", errors="replace").strip()
+    if not text:
+        raise ValueError("PBC response is empty")
+
+    if text.startswith(("{", "[")):
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError("PBC JSON fallback could not be parsed") from exc
+        rows = _extract_gov_json_rows(parsed)
+        out: list[NewsItem] = []
+        seen: set[str] = set()
+        for r in rows[:15]:
+            title = _strip_html(r.get("title") or r.get("TITLE") or r.get("docTitle") or "")
+            if len(title) < 8 or not any(k in title for k in _GOV_POLICY_KEYWORDS):
+                continue
+            pub_raw = str(
+                r.get("pubDate") or r.get("publishTime") or r.get("DOCRELPUBTIME") or r.get("date") or ""
+            ).strip()
+            ts = _parse_pubdate_ts(pub_raw)
+            if ts is None:
+                dates = _extract_gov_dates(pub_raw)
+                ts = _parse_pubdate_ts(next(iter(dates))) if len(dates) == 1 else None
+            if ts is None:
+                continue
+            raw_url = str(r.get("url") or r.get("link") or r.get("docUrl") or "").strip()
+            url = _normalize_gov_url(raw_url, base_url, allowed_suffixes=(".pbc.gov.cn", ".gov.cn"))
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            date_only = _is_date_only_str(pub_raw) or bool(re.fullmatch(r"20\d{2}年\d{1,2}月\d{1,2}日", pub_raw))
+            out.append(NewsItem(source, title[:120], title[:500], ts, url, 1, True, date_only=date_only))
+        if out:
+            return out
+        raise ValueError("PBC JSON fallback contains no identifiable dated notices")
+
+    return _parse_gov_notices_html_fallback(
+        raw_bytes,
+        source=source,
+        base_url=base_url,
+        allowed_suffixes=(".pbc.gov.cn", ".gov.cn"),
+        require_keywords=True,
+    )
 
 
 def parse_sina_batch_quotes(raw_bytes: bytes) -> dict[str, QuoteTick]:
@@ -1277,6 +1593,16 @@ def _independent_wire_pair(items: list[NewsItem]) -> bool:
     return False
 
 
+FRAGILE_CMS_PREFIXES: tuple[str, ...] = ("jin10", "csrc", "pbc")
+_FRAGILE_CMS_BACKOFF_BASE_SEC = 300.0
+_FRAGILE_CMS_BACKOFF_MAX_SEC = 3600.0
+
+
+def _is_fragile_cms_source(source_id: str) -> bool:
+    s = str(source_id or "").strip().lower()
+    return any(s == pref or s.startswith(f"{pref}_") or s.startswith(pref) for pref in FRAGILE_CMS_PREFIXES)
+
+
 def _fetch_one_feed(
     spec: tuple[str, str, str, bool, dict[str, str]], now_ts: float, timeout: int, *,
     rss_limit: int | None = 20,
@@ -1299,7 +1625,7 @@ def _fetch_one_feed(
         if kind == "csrc_json":
             return src, parse_csrc_json(raw, now_ts), None
         if kind == "html_pbc":
-            return src, parse_html_anchors(raw, src, url, now_ts), None
+            return src, parse_pbc_notices(raw, src, url, now_ts), None
         if kind == "html_mof":
             return src, parse_html_anchors(raw, src, url, now_ts), None
         if kind == "rss":
@@ -1315,11 +1641,15 @@ def poll_all_feeds(
     timeout: int = 8,
     now_ts: float | None = None,
     include_research: bool = False,
+    state_store: Any | None = None,
+    persist_health: bool = True,
 ) -> tuple[list[NewsItem], dict[str, str]]:
-    """Concurrently poll all selected live policy & financial news feeds."""
+    """Concurrently poll all selected live policy & financial news feeds (honoring feed_health backoff)."""
     ts = now_ts if now_ts is not None else time.time()
     available = FEED_SOURCES + RESEARCH_FEED_SOURCES if include_research else FEED_SOURCES
     specs = [s for s in available if sources_filter is None or s[0] in sources_filter]
+    if state_store is not None and hasattr(state_store, "is_feed_in_backoff"):
+        specs = [s for s in specs if not state_store.is_feed_in_backoff(s[0], ts)]
     items: list[NewsItem] = []
     errors: dict[str, str] = {}
     if not specs:
@@ -1329,6 +1659,10 @@ def poll_all_feeds(
         futs = [pool.submit(_fetch_one_feed, s, ts, timeout, **kwargs) for s in specs]
         for fut in concurrent.futures.as_completed(futs):
             src, got, err = fut.result()
+            if state_store is not None and hasattr(state_store, "record_feed_health"):
+                state_store.record_feed_health(
+                    src, ok=(err is None), now_ts=ts, error=err or "", persist=persist_health
+                )
             if err:
                 errors[src] = err
             else:
@@ -2000,16 +2334,16 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 
 
 def _intraday_sigma_scale(sym: str, now_cst: datetime | None) -> float:
-    """Scale 1-day sigma by sqrt(elapsed_session_fraction) during cash hours (floored at 0.50)."""
+    """Scale 1-day sigma by sqrt(elapsed_session_fraction) during CN/HK/US cash hours (floored at 0.50)."""
     if now_cst is None:
         return 1.0
     dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
-    if dt.weekday() >= 5:
-        return 1.0
     mins = dt.hour * 60 + dt.minute
     elapsed: float | None = None
     total: float = 240.0
-    if sym.startswith(("sh", "sz")):
+    if sym.startswith(("sh", "sz", "bj")):
+        if dt.weekday() >= 5:
+            return 1.0
         total = 240.0
         if 9 * 60 + 30 <= mins <= 11 * 60 + 30:
             elapsed = float(mins - (9 * 60 + 30))
@@ -2018,6 +2352,8 @@ def _intraday_sigma_scale(sym: str, now_cst: datetime | None) -> float:
         elif 13 * 60 <= mins < 15 * 60:
             elapsed = 120.0 + float(mins - 13 * 60)
     elif sym.startswith("rt_hk"):
+        if dt.weekday() >= 5:
+            return 1.0
         total = 330.0
         if 9 * 60 + 30 <= mins <= 12 * 60:
             elapsed = float(mins - (9 * 60 + 30))
@@ -2025,6 +2361,14 @@ def _intraday_sigma_scale(sym: str, now_cst: datetime | None) -> float:
             elapsed = 150.0
         elif 13 * 60 <= mins < 16 * 60:
             elapsed = 150.0 + float(mins - 13 * 60)
+    elif sym.startswith("gb_") or sym == "b_VIX":
+        et = dt.astimezone(NEW_YORK)
+        if et.weekday() >= 5:
+            return 1.0
+        et_mins = et.hour * 60 + et.minute
+        total = 390.0
+        if 9 * 60 + 30 <= et_mins < 16 * 60:
+            elapsed = float(et_mins - (9 * 60 + 30))
     if elapsed is None:
         return 1.0
     frac = max(0.25, min(1.0, elapsed / total))
@@ -2873,9 +3217,104 @@ class MonitorStateStore:
                 title TEXT NOT NULL,
                 payload_json TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS feed_health (
+                source_id TEXT PRIMARY KEY,
+                consecutive_failures INTEGER NOT NULL DEFAULT 0,
+                last_ok_at REAL,
+                last_error_at REAL,
+                last_error TEXT NOT NULL DEFAULT '',
+                backoff_until REAL NOT NULL DEFAULT 0.0
+            );
             """
         )
         self._conn.commit()
+
+    def get_feed_health(self, source_id: str | None = None) -> dict[str, Any] | None:
+        if source_id is not None:
+            row = self._conn.execute(
+                "SELECT source_id, consecutive_failures, last_ok_at, last_error_at, last_error, backoff_until FROM feed_health WHERE source_id = ?",
+                (str(source_id),),
+            ).fetchone()
+            return dict(row) if row is not None else None
+        rows = self._conn.execute(
+            "SELECT source_id, consecutive_failures, last_ok_at, last_error_at, last_error, backoff_until FROM feed_health ORDER BY source_id ASC"
+        ).fetchall()
+        return {str(r["source_id"]): dict(r) for r in rows}
+
+    def is_feed_in_backoff(self, source_id: str, now_ts: float) -> bool:
+        row = self._conn.execute(
+            "SELECT backoff_until FROM feed_health WHERE source_id = ?",
+            (str(source_id),),
+        ).fetchone()
+        if row is None:
+            return False
+        return float(row["backoff_until"] or 0.0) > float(now_ts)
+
+    def record_feed_health(
+        self,
+        source_id: str,
+        *,
+        ok: bool,
+        now_ts: float,
+        error: str = "",
+        base_backoff_sec: float = _FRAGILE_CMS_BACKOFF_BASE_SEC,
+        max_backoff_sec: float = _FRAGILE_CMS_BACKOFF_MAX_SEC,
+        persist: bool = True,
+    ) -> dict[str, Any]:
+        sid = str(source_id)
+        prev = self.get_feed_health(sid)
+        prev_fail = int(prev["consecutive_failures"]) if isinstance(prev, dict) else 0
+        prev_ok = prev.get("last_ok_at") if isinstance(prev, dict) else None
+        prev_err_at = prev.get("last_error_at") if isinstance(prev, dict) else None
+
+        if ok:
+            state = {
+                "source_id": sid,
+                "consecutive_failures": 0,
+                "last_ok_at": float(now_ts),
+                "last_error_at": prev_err_at,
+                "last_error": "",
+                "backoff_until": 0.0,
+            }
+        else:
+            fails = prev_fail + 1
+            if _is_fragile_cms_source(sid):
+                delay = min(float(max_backoff_sec), float(base_backoff_sec) * (2 ** min(max(0, fails - 1), 10)))
+                backoff_until = float(now_ts) + delay
+            else:
+                backoff_until = 0.0
+            state = {
+                "source_id": sid,
+                "consecutive_failures": fails,
+                "last_ok_at": prev_ok,
+                "last_error_at": float(now_ts),
+                "last_error": http_transport.redact_secrets(str(error or ""))[:240],
+                "backoff_until": backoff_until,
+            }
+
+        if persist:
+            with self._conn:
+                self._conn.execute(
+                    """
+                    INSERT INTO feed_health(source_id, consecutive_failures, last_ok_at, last_error_at, last_error, backoff_until)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(source_id) DO UPDATE SET
+                        consecutive_failures = excluded.consecutive_failures,
+                        last_ok_at = excluded.last_ok_at,
+                        last_error_at = excluded.last_error_at,
+                        last_error = excluded.last_error,
+                        backoff_until = excluded.backoff_until
+                    """,
+                    (
+                        state["source_id"],
+                        state["consecutive_failures"],
+                        state["last_ok_at"],
+                        state["last_error_at"],
+                        state["last_error"],
+                        state["backoff_until"],
+                    ),
+                )
+        return state
 
     def get_l2_state(self, state_key: str) -> Any | None:
         row = self._conn.execute(
@@ -3327,6 +3766,29 @@ def _recent_signal_rows(connection: sqlite3.Connection, *, hours: int = 24, now_
     return (dict(row) for row in rows)
 
 
+def _recent_l2_signal_rows(connection: sqlite3.Connection, *, hours: int = 24, now_ts: float | None = None) -> list[dict[str, Any]]:
+    cutoff = (now_ts if now_ts is not None else time.time()) - hours * 3600
+    rows = connection.execute(
+        """
+        SELECT created_cst, signal_id, source, data_tier, title, payload_json
+        FROM l2_signal_audit
+        WHERE created_ts >= ?
+        ORDER BY created_ts DESC, id ASC
+        LIMIT 100
+        """,
+        (cutoff,),
+    )
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        rec = dict(row)
+        try:
+            rec["payload"] = json.loads(rec.pop("payload_json"))
+        except Exception:
+            rec["payload"] = {}
+        out.append(rec)
+    return out
+
+
 def _export_signal_digest(db_path: Path, destination: Path) -> int:
     _reject_repo_worktree_write(db_path, "state_db")
     _reject_repo_worktree_write(destination, "export_digest")
@@ -3337,6 +3799,7 @@ def _export_signal_digest(db_path: Path, destination: Path) -> int:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temp_path = None
     count = 0
+    l2_rows: list[dict[str, Any]] = []
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=destination.parent, delete=False) as stream:
             temp_path = Path(stream.name)
@@ -3346,13 +3809,34 @@ def _export_signal_digest(db_path: Path, destination: Path) -> int:
                 uri = db_path.resolve().as_uri() + "?mode=ro"
                 with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=10)) as connection:
                     connection.row_factory = sqlite3.Row
-                    if connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'signal_audit'").fetchone():
+                    if connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'signal_audit'").fetchone():
                         for record in _recent_signal_rows(connection):
                             stream.write((",\n" if count else "\n") + "    " + json.dumps(record, ensure_ascii=False))
                             count += 1
+                    if connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'l2_signal_audit'").fetchone():
+                        l2_rows = _recent_l2_signal_rows(connection)
             if count:
                 stream.write("\n  ")
-            stream.write(f'],\n  "count": {count}\n}}\n')
+            if l2_rows:
+                counts_by_source: dict[str, int] = {}
+                for row in l2_rows:
+                    src = str(row.get("source") or "l2_advisory")
+                    counts_by_source[src] = counts_by_source.get(src, 0) + 1
+                l2_summary = {
+                    "data_tier": L2_DATA_TIER,
+                    "is_price_authoritative": False,
+                    "count": len(l2_rows),
+                    "counts_by_source": counts_by_source,
+                    "signals": l2_rows,
+                }
+                l2_blob = json.dumps(l2_summary, ensure_ascii=False, indent=2).replace("\n", "\n  ")
+                stream.write(f'],\n  "count": {count},\n  "l2_signal_audit": {l2_blob}\n}}\n')
+            else:
+                stream.write(f'],\n  "count": {count}\n}}\n')
+        try:
+            os.chmod(temp_path, 0o600)
+        except OSError:
+            pass
         os.replace(temp_path, destination)
         return count
     finally:
@@ -4564,6 +5048,218 @@ def evaluate_microflow_and_tff_alerts(
     return alerts
 
 
+def _finite_number(val: Any) -> float | None:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    f = float(val)
+    return f if math.isfinite(f) else None
+
+
+def _pit_date_usable(raw_date: Any, today: date, *, max_age_days: int = 10) -> bool:
+    if raw_date is None or str(raw_date).strip() == "":
+        return False
+    try:
+        obs = date.fromisoformat(str(raw_date).strip()[:10])
+    except ValueError:
+        return False
+    delta = (today - obs).days
+    return 0 <= delta <= max_age_days
+
+
+def _cftc_tff_release_dt(obs_date: date) -> datetime:
+    """Return official CFTC TFF Friday 15:30 US Eastern release timestamp for an observation date."""
+    lag_days = 4 if obs_date.weekday() == 0 else 3
+    release_day = obs_date + timedelta(days=lag_days)
+    return datetime.combine(release_day, wall_time(15, 30), tzinfo=NEW_YORK)
+
+
+def _cftc_tff_pit_usable(raw_date: Any, now_dt: datetime, *, max_age_days: int = 14) -> bool:
+    """Fail-closed PIT + staleness check enforcing CFTC TFF Friday 15:30 America/New_York release lag."""
+    if raw_date is None or str(raw_date).strip() == "":
+        return False
+    try:
+        obs = date.fromisoformat(str(raw_date).strip()[:10])
+    except ValueError:
+        return False
+    now_aware = now_dt if now_dt.tzinfo is not None else now_dt.replace(tzinfo=CST)
+    if now_aware < _cftc_tff_release_dt(obs):
+        return False
+    delta = (now_aware.astimezone(CST).date() - obs).days
+    return 0 <= delta <= max_age_days
+
+
+def fetch_l2_microflow_inputs(
+    repo_root: Path | str | None = None,
+    *,
+    now_cst: datetime | None = None,
+    timeout: int = 15,
+    allow_live_fetch: bool = True,
+    rate_limiter: HostRateLimiter | None = None,
+    opener: Callable[..., Any] | None = None,
+    reader: Callable[..., bytes] | None = None,
+) -> dict[str, Any]:
+    """Fail-soft loader/fetcher for HKEX Southbound, CFTC TFF z-score & A-share margin telemetry.
+
+    Prefers verified local state/receipts (strictly PIT-checked against `now_cst`) and optionally
+    performs keyless official L1 fetches via `gir_core.http_transport` with strict URL/DNS pinning.
+    Never fabricates missing values; returns `{}` on total fallback.
+    """
+    root = Path(repo_root).expanduser() if repo_root is not None else REPO_ROOT
+    now_dt = now_cst if now_cst is not None else datetime.now(CST)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=CST)
+    else:
+        now_dt = now_dt.astimezone(CST)
+    today = now_dt.date()
+
+    out: dict[str, Any] = {}
+
+    # 1. Local verified microflow receipt (optional explicit file under equity/state/l2_microflow.json)
+    local_receipt = _read_json_readonly(root / "equity" / "state" / "l2_microflow.json")
+    if local_receipt:
+        receipt_date = local_receipt.get("as_of_date") or local_receipt.get("observation_date")
+        if _pit_date_usable(receipt_date, today):
+            sb = _finite_number(local_receipt.get("southbound_hkd_b"))
+            if sb is not None:
+                out["southbound_hkd_b"] = round(sb, 4)
+            mb = _finite_number(local_receipt.get("margin_buy_pct"))
+            if mb is not None and mb >= 0:
+                out["margin_buy_pct"] = round(mb, 3)
+        cftc_receipt_date = local_receipt.get("cftc_tff_observation_date") or receipt_date
+        if _cftc_tff_pit_usable(cftc_receipt_date, now_dt, max_age_days=14):
+            z = _finite_number(local_receipt.get("cftc_tff_zscore"))
+            if z is not None:
+                out["cftc_tff_zscore"] = round(z, 3)
+                if isinstance(local_receipt.get("cftc_contract"), str) and local_receipt["cftc_contract"].strip():
+                    out["cftc_contract"] = local_receipt["cftc_contract"].strip()
+
+    # 2. Local verified SSOT equity/state/market_state.json (strictly read-only + PIT-checked)
+    mstate = _read_json_readonly(root / "equity" / "state" / "market_state.json")
+    markets = mstate.get("markets") if isinstance(mstate.get("markets"), dict) else {}
+    hk_m = markets.get("hk_stock") if isinstance(markets.get("hk_stock"), dict) else {}
+    a_m = markets.get("a_share") if isinstance(markets.get("a_share"), dict) else {}
+    us_m = markets.get("us_stock") if isinstance(markets.get("us_stock"), dict) else {}
+
+    if "southbound_hkd_b" not in out and _pit_date_usable(hk_m.get("southbound_observation_date"), today):
+        sb = _finite_number(hk_m.get("southbound_daily_hkd_b"))
+        if sb is not None:
+            out["southbound_hkd_b"] = round(sb, 4)
+
+    if "margin_buy_pct" not in out and _pit_date_usable(a_m.get("margin_balance_date"), today):
+        mb = _finite_number(a_m.get("margin_buy_pct"))
+        if mb is None:
+            mb = _finite_number(a_m.get("margin_buy_turnover_pct"))
+        if mb is None:
+            mb_amt = _finite_number(a_m.get("margin_buy_100m"))
+            turn_amt = _finite_number(a_m.get("total_turnover_100m"))
+            if mb_amt is not None and turn_amt is not None and mb_amt >= 0 and turn_amt > 0:
+                mb = 100.0 * mb_amt / turn_amt
+        if mb is not None and mb >= 0:
+            out["margin_buy_pct"] = round(mb, 3)
+
+    if "cftc_tff_zscore" not in out and _cftc_tff_pit_usable(us_m.get("cftc_tff_observation_date"), now_dt, max_age_days=14):
+        z = _finite_number(us_m.get("cftc_tff_zscore"))
+        if z is not None:
+            out["cftc_tff_zscore"] = round(z, 3)
+            if isinstance(us_m.get("cftc_contract"), str) and us_m["cftc_contract"].strip():
+                out["cftc_contract"] = us_m["cftc_contract"].strip()
+
+    if not allow_live_fetch:
+        return out
+
+    limiter = rate_limiter if rate_limiter is not None else _L2_RATE_LIMITER
+    eff_opener = opener if opener is not None else (_l2_no_redirect_opener if reader is None else None)
+    is_live = opener is None and reader is None
+
+    # 3. Optional keyless HKEX Southbound daily fetch via http_transport (fail-soft)
+    if "southbound_hkd_b" not in out:
+        probe = today
+        for _ in range(5):
+            if probe.weekday() < 5:
+                url = HKEX_SOUTHBOUND_URL.format(yyyymmdd=probe.strftime("%Y%m%d"))
+                try:
+                    safe_url = _validate_l2_public_url(url, resolve_dns=is_live)
+                    raw = http_transport.fetch_bytes(
+                        safe_url,
+                        timeout=timeout,
+                        max_bytes=2_000_000,
+                        retries=1,
+                        follow_redirects=False,
+                        rate_limiter=limiter,
+                        opener=eff_opener,
+                        reader=reader,
+                        pin_public_ip=is_live,
+                    )
+                    parsed_sb = parse_hkex_southbound_daily(raw)
+                    net_m = _finite_number(parsed_sb.get("combined_net_flow_hkd_m"))
+                    if net_m is not None:
+                        out["southbound_hkd_b"] = round(net_m / 1000.0, 4)
+                        break
+                except Exception:
+                    pass
+            probe -= timedelta(days=1)
+
+    # 4. Optional keyless CFTC TFF positioning fetch via http_transport (strict T+3 PIT lag, fail-soft)
+    if "cftc_tff_zscore" not in out:
+        qs = urlencode({
+            "$where": "cftc_contract_market_code='13874A'",
+            "$order": "report_date_as_yyyy_mm_dd DESC",
+            "$limit": "52",
+        })
+        cftc_url = f"{CFTC_TFF_API_URL}?{qs}"
+        try:
+            safe_url = _validate_l2_public_url(cftc_url, resolve_dns=is_live)
+            payload, _ = http_transport.fetch_json(
+                safe_url,
+                headers={"Accept": "application/json"},
+                timeout=timeout,
+                max_bytes=2_000_000,
+                retries=1,
+                follow_redirects=False,
+                rate_limiter=limiter,
+                opener=eff_opener,
+                reader=reader,
+                pin_public_ip=is_live,
+            )
+            rows = payload.get("data") if isinstance(payload, dict) else payload
+            if isinstance(rows, list):
+                dated_nets: list[tuple[date, float]] = []
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    raw_d = str(row.get("report_date_as_yyyy_mm_dd") or row.get("as_of_date_in_form_yyyy_mm_dd") or "").strip()[:10]
+                    try:
+                        rdate = date.fromisoformat(raw_d)
+                    except ValueError:
+                        continue
+                    # Enforce mandatory CFTC TFF Friday 15:30 US Eastern release lag (Tue snapshot -> Fri 15:30 ET)
+                    if now_dt < _cftc_tff_release_dt(rdate):
+                        continue
+                    try:
+                        lev_l = float(str(row.get("lev_money_positions_long")).replace(",", ""))
+                        lev_s = float(str(row.get("lev_money_positions_short")).replace(",", ""))
+                    except (TypeError, ValueError):
+                        continue
+                    if math.isfinite(lev_l) and math.isfinite(lev_s):
+                        dated_nets.append((rdate, lev_l - lev_s))
+                dated_nets.sort(key=lambda pair: pair[0])
+                if len(dated_nets) >= 8 and _cftc_tff_pit_usable(dated_nets[-1][0].isoformat(), now_dt, max_age_days=14):
+                    vals = [v for _, v in dated_nets]
+                    mu = sum(vals) / len(vals)
+                    var = sum((x - mu) ** 2 for x in vals) / (len(vals) - 1)
+                    sd = math.sqrt(max(0.0, var))
+                    if sd > 0:
+                        out["cftc_tff_zscore"] = round((vals[-1] - mu) / sd, 3)
+                        out["cftc_contract"] = "SPX_E_MINI"
+        except Exception:
+            pass
+
+    return out
+
+
+_DEFAULT_FETCH_L2_MICROFLOW_INPUTS = fetch_l2_microflow_inputs
+
+
 def poll_l2_advisory_signals(
     *,
     ssot: dict[str, Any],
@@ -4969,13 +5665,32 @@ def interpret_and_render_memo(
     return alert_title, body_md
 
 
+_PROXY_ENV_KEYS = frozenset({"http_proxy", "https_proxy", "all_proxy"})
+_PROXY_SCHEMELESS_USERINFO_RE = re.compile(r"^[^/?#\s:@]+:[^/?#\s@]*@")
+
+
+def _redact_proxy_credentials(val: str) -> str:
+    """Redact embedded user:pass@ credentials from proxy URLs before writing plist output."""
+    redacted = http_transport.redact_secrets(val)
+    if "://" not in redacted:
+        redacted = _PROXY_SCHEMELESS_USERINFO_RE.sub("REDACTED@", redacted)
+    return redacted
+
+
 def render_launchd_plist(
     *,
     python_bin: str | None = None,
     enable_llm: bool = False,
+    include_l2: bool = False,
+    active_interval: int | None = None,
+    quiet_interval: int | None = None,
+    quiet_start: str | None = None,
+    quiet_end: str | None = None,
+    sources: str | None = None,
     label: str = "com.global-investment-research.realtime-monitor",
     env_vars: dict[str, str] | None = None,
     data_root: Path | None = None,
+    state_dir: Path | None = None,
     state_db: Path | None = None,
     notify_config_path: Path | None = None,
 ) -> str:
@@ -4986,7 +5701,24 @@ def render_launchd_plist(
     program_args = [py, script, "--daemon"]
     if enable_llm:
         program_args.append("--enable-llm")
-    for flag, path in (("--data-root", data_root), ("--state-db", state_db), ("--notify-config", notify_config_path)):
+    if include_l2:
+        program_args.append("--include-l2")
+    if active_interval is not None:
+        program_args.extend(("--active-interval", str(int(active_interval))))
+    if quiet_interval is not None:
+        program_args.extend(("--quiet-interval", str(int(quiet_interval))))
+    if quiet_start:
+        program_args.extend(("--quiet-start", str(quiet_start).strip()))
+    if quiet_end:
+        program_args.extend(("--quiet-end", str(quiet_end).strip()))
+    if sources:
+        program_args.extend(("--sources", str(sources).strip()))
+    for flag, path in (
+        ("--data-root", data_root),
+        ("--state-dir", state_dir),
+        ("--state-db", state_db),
+        ("--notify-config", notify_config_path),
+    ):
         if path is not None:
             program_args.extend((flag, str(path.expanduser().absolute())))
     args_block = "\n".join(f"    <string>{html.escape(arg)}</string>" for arg in program_args)
@@ -4997,9 +5729,13 @@ def render_launchd_plist(
         for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"):
             v = os.environ.get(k, "").strip()
             if v:
-                effective_env[k] = v
+                effective_env[k] = _redact_proxy_credentials(v) if k.lower() in _PROXY_ENV_KEYS else v
     else:
-        effective_env = {str(k): str(v) for k, v in env_vars.items() if str(k).strip()}
+        effective_env = {
+            str(k): (_redact_proxy_credentials(str(v)) if str(k).strip().lower() in _PROXY_ENV_KEYS else str(v))
+            for k, v in env_vars.items()
+            if str(k).strip()
+        }
 
     env_lines: list[str] = []
     if effective_env:
@@ -5111,6 +5847,8 @@ def run_once(
     l2_substack_feeds: dict[str, str] | Sequence[tuple[str, str]] | Sequence[str] | None = None,
     l2_microflow_inputs: dict[str, Any] | None = None,
     hkma_liquidity: dict[str, Any] | None = None,
+    quiet_start: str | None = None,
+    quiet_end: str | None = None,
 ) -> dict[str, Any]:
     """Execute one full poll -> score -> cooldown -> interpret -> notify cycle (dry_run never mutates production dedupe)."""
     now_dt = now_cst if now_cst is not None else datetime.now(CST)
@@ -5126,6 +5864,12 @@ def run_once(
 
     data_base, ssot, vol_baselines = _load_monitor_inputs(data_root, now_cst=now_dt)
     cfg = wechat_notify.load_notify_config(config_path=notify_config_path)
+    if quiet_start and _HHMM_CLI_RE.match(quiet_start.strip()):
+        cfg.quiet_start = quiet_start.strip()
+        cfg.quiet_enabled = True
+    if quiet_end and _HHMM_CLI_RE.match(quiet_end.strip()):
+        cfg.quiet_end = quiet_end.strip()
+        cfg.quiet_enabled = True
     notifier = wechat_notify.Notifier(cfg, dry_run=dry_run, now_fn=lambda: now_dt)
     use_llm = enable_llm and not dry_run and notifier.has_ready_provider()
 
@@ -5140,7 +5884,12 @@ def run_once(
     )
 
     now_ts = now_dt.timestamp()
-    raw_items, feed_errors = poll_all_feeds(sources_filter=sources_filter, now_ts=now_ts)
+    raw_items, feed_errors = poll_all_feeds(
+        sources_filter=sources_filter,
+        now_ts=now_ts,
+        state_store=store,
+        persist_health=not dry_run,
+    )
     cold_start_bootstrap = (store.seen_items_count() == 0)
     unseen_items = store.mark_and_filter_unseen(raw_items, now_ts, persist=not dry_run)
     pending = [item for item in store.pending_news(now_ts, persist=not dry_run)
@@ -5214,6 +5963,7 @@ def run_once(
     p1_already_today = store._p1_sent_today(now_dt)
     p1_sent_in_cycle = 0
     sent_or_previewed = 0
+    digest_enqueued_count = 0
     for sig in all_signals:
         should_send, reason = store.evaluate_dispatch(
             sig,
@@ -5290,7 +6040,43 @@ def run_once(
         elif sig.severity in ("P0", "P1", "P2"):
             if not dry_run:
                 store.record_signal(sig, reason, now_dt)
+                if cfg.digest_queue_enabled and (
+                    (sig.severity == "P1" and reason == "suppressed_quiet")
+                    or (sig.severity == "P2" and reason == "recorded_p2")
+                ):
+                    safe_title = enforce_safety_gates(sig.title, ssot, append_footer=False)
+                    safe_body = enforce_safety_gates(sig.body[:400], ssot, append_footer=False)
+                    digest_msg = wechat_notify.AlertMessage(
+                        title=safe_title,
+                        body_md=safe_body,
+                        severity=sig.severity,
+                        category=sig.domain_id,
+                        url=(sig.source_urls[0] if sig.source_urls else f"{DEFAULT_PORTAL_URL}#sec-policy-calendar"),
+                        dedupe_key=f"{sig.cluster_key}:{sig.delivery_version}" if sig.delivery_version else sig.cluster_key,
+                    )
+                    try:
+                        wechat_notify.enqueue_digest_item(
+                            digest_msg,
+                            config=cfg,
+                            now_cst=now_dt,
+                            dry_run=False,
+                        )
+                        digest_enqueued_count += 1
+                    except (OSError, ValueError):
+                        pass
             suppressed.append({"severity": sig.severity, "score": sig.score, "domain_id": sig.domain_id, "title": sig.title, "reason": reason})
+
+    digest_flush_result: dict[str, Any] | None = None
+    if not dry_run and cfg.digest_queue_enabled and wechat_notify.is_digest_flush_window(now_dt, cfg.digest_flush_times):
+        try:
+            digest_flush_result = wechat_notify.flush_digest_queue(
+                cfg,
+                dry_run=False,
+                now_cst=now_dt,
+                notifier=notifier,
+            )
+        except (OSError, ValueError) as exc:
+            digest_flush_result = {"status": "error", "error": str(exc)}
 
     summary: dict[str, Any] = {
         "timestamp_cst": now_dt.isoformat(timespec="seconds"),
@@ -5314,8 +6100,25 @@ def run_once(
         "dispatched": dispatched,
         "suppressed_count": len(suppressed),
         "suppressed_preview": suppressed[:8],
+        "digest_enqueued_count": digest_enqueued_count,
+        "digest_flush": digest_flush_result,
     }
     if include_l2:
+        eff_microflow = l2_microflow_inputs
+        if eff_microflow is None:
+            if fetch_l2_microflow_inputs is _DEFAULT_FETCH_L2_MICROFLOW_INPUTS:
+                live_mf_allowed = (
+                    not dry_run
+                    and poll_live_quotes is _DEFAULT_POLL_LIVE_QUOTES
+                    and _http_get_bytes is _DEFAULT_HTTP_GET_BYTES
+                )
+                eff_microflow = fetch_l2_microflow_inputs(
+                    data_base,
+                    now_cst=now_dt,
+                    allow_live_fetch=live_mf_allowed,
+                )
+            else:
+                eff_microflow = fetch_l2_microflow_inputs(data_base, now_cst=now_dt)
         summary["l2_advisory"] = poll_l2_advisory_signals(
             ssot=ssot,
             store=store,
@@ -5323,7 +6126,7 @@ def run_once(
             now_cst=now_dt,
             bluesky_handles=l2_bluesky_handles,
             substack_feeds=l2_substack_feeds,
-            microflow_inputs=l2_microflow_inputs,
+            microflow_inputs=eff_microflow or None,
         )
     return summary
 
@@ -5335,22 +6138,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     mode.add_argument("--daemon", action="store_true", help="Run continuously with adaptive polling cadence.")
     mode.add_argument("--doctor", action="store_true", help="Inspect SSOT, Gold red-light lock, vol baselines & WeChat notifier health.")
     mode.add_argument("--print-launchd", action="store_true", help="Print a valid macOS LaunchAgent XML plist and exit.")
+    mode.add_argument("--export-digest", type=Path, default=None, help="Export last 24h P0/P1/P2 audit digest JSON to path (outside repo worktree).")
     p.add_argument("--dry-run", action="store_true", help="Poll live sources without external AI, notifications, or production state writes.")
     p.add_argument("--enable-llm", action="store_true", help="Enable optional Tier-2 LLM interpreter for P0/P1 signals.")
     p.add_argument("--include-l2", action="store_true", help="Opt-in poll of compliant zero-cost L2 social/practitioner & prediction-market advisory monitors.")
-    p.add_argument("--export-digest", type=Path, default=None, help="Export last 24h P0/P1/P2 audit digest JSON to path (outside repo worktree).")
     p.add_argument("--state-db", type=Path, default=None, help="Custom SQLite path (default .git/realtime-monitor.sqlite3; outside repo worktree).")
+    p.add_argument("--state-dir", type=Path, default=None, help="Directory for monitor SQLite state (outside repo worktree; used when --state-db is unset).")
     p.add_argument("--data-root", type=Path, default=None, help="Read a separate validated snapshot tree instead of the source checkout.")
     p.add_argument("--sources", default=None, help="Comma-separated feed source subset (e.g. sina_724,wscn_global,gov_yaowen).")
-    p.add_argument("--notify-config", type=Path, default=None, help="External notify.json path.")
-    p.add_argument("--active-interval", type=int, default=180, help="Daemon poll interval in seconds during active/P0 windows (default 180).")
-    p.add_argument("--quiet-interval", type=int, default=600, help="Daemon poll interval in seconds during quiet hours (default 600).")
+    p.add_argument("--notify-config", "--config", dest="notify_config", type=Path, default=None, help="External notify.json path.")
+    p.add_argument("--active-interval", "--interval", dest="active_interval", type=int, default=None, help="Daemon poll interval in seconds during active/P0 windows (default 180).")
+    p.add_argument("--quiet-interval", type=int, default=None, help="Daemon poll interval in seconds during quiet hours (default 600).")
+    p.add_argument("--quiet-start", default=None, help="Optional quiet-hours start override (HH:MM CST, e.g. 23:30).")
+    p.add_argument("--quiet-end", default=None, help="Optional quiet-hours end override (HH:MM CST, e.g. 07:15).")
     return p.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     enable_llm = bool(args.enable_llm or os.environ.get("GIR_MONITOR_LLM", "").strip() == "1")
+
+    for label_q, val_q in (("--quiet-start", args.quiet_start), ("--quiet-end", args.quiet_end)):
+        if val_q is not None and not _HHMM_CLI_RE.match(str(val_q).strip()):
+            print(f"[FAIL] {label_q} must be HH:MM (00:00-23:59), got {val_q!r}", file=sys.stderr)
+            return 2
+
+    effective_state_db = args.state_db
+    if effective_state_db is None and args.state_dir is not None:
+        effective_state_db = args.state_dir.expanduser() / "realtime-monitor.sqlite3"
 
     if args.data_root is not None and not args.print_launchd:
         try:
@@ -5362,7 +6177,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.doctor:
         try:
             result = run_doctor(
-                notify_config_path=args.notify_config, state_db=args.state_db, data_root=args.data_root,
+                notify_config_path=args.notify_config, state_db=effective_state_db, data_root=args.data_root,
             )
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"[FAIL] {exc}", file=sys.stderr)
@@ -5372,7 +6187,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.print_launchd:
         print(render_launchd_plist(
-            enable_llm=enable_llm, data_root=args.data_root, state_db=args.state_db,
+            enable_llm=enable_llm,
+            include_l2=bool(args.include_l2),
+            active_interval=args.active_interval,
+            quiet_interval=args.quiet_interval,
+            quiet_start=args.quiet_start,
+            quiet_end=args.quiet_end,
+            sources=args.sources,
+            data_root=args.data_root,
+            state_dir=args.state_dir,
+            state_db=args.state_db,
             notify_config_path=args.notify_config,
         ), end="")
         return 0
@@ -5380,7 +6204,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.export_digest is not None:
         _reject_repo_worktree_write(args.export_digest, "export_digest")
         try:
-            db_path = args.state_db if args.state_db is not None else _resolve_git_dir() / "realtime-monitor.sqlite3"
+            db_path = effective_state_db if effective_state_db is not None else _resolve_git_dir() / "realtime-monitor.sqlite3"
             count = _export_signal_digest(db_path, args.export_digest)
         except (OSError, ValueError, sqlite3.Error) as exc:
             print(f"[FAIL] {exc}", file=sys.stderr)
@@ -5388,13 +6212,15 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"exported": str(args.export_digest), "count": count}, ensure_ascii=False))
         return 0
 
-    store = MonitorStateStore(db_path=args.state_db, read_only=args.dry_run)
+    store = MonitorStateStore(db_path=effective_state_db, read_only=args.dry_run)
     if not args.dry_run and not store.acquire_lock():
         print("[SKIP] Another realtime_monitor instance already holds the lock.", file=sys.stderr)
         store.close()
         return 0
 
     src_filter = {s.strip() for s in args.sources.split(",") if s.strip()} if args.sources else None
+    eff_active_interval = args.active_interval if args.active_interval is not None else 180
+    eff_quiet_interval = args.quiet_interval if args.quiet_interval is not None else 600
     try:
         if args.daemon:
             while True:
@@ -5409,10 +6235,12 @@ def main(argv: list[str] | None = None) -> int:
                         data_root=args.data_root,
                         now_cst=now_dt,
                         include_l2=args.include_l2,
+                        quiet_start=args.quiet_start,
+                        quiet_end=args.quiet_end,
                     )
                     print(json.dumps(summary, ensure_ascii=False), flush=True)
                     in_active = summary["in_calendar_p0_window"] or summary["in_market_session"]
-                    sleep_s = max(30, args.active_interval if in_active else args.quiet_interval)
+                    sleep_s = max(30, eff_active_interval if in_active else eff_quiet_interval)
                 except Exception:
                     print(
                         f"[ERROR] realtime_monitor daemon cycle failed at {now_dt.isoformat(timespec='seconds')}:",
@@ -5420,7 +6248,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     traceback.print_exc(file=sys.stderr)
                     sys.stderr.flush()
-                    sleep_s = max(30, min(60, args.active_interval))
+                    sleep_s = max(30, min(60, eff_active_interval))
                 time.sleep(sleep_s)
         else:
             summary = run_once(
@@ -5431,6 +6259,8 @@ def main(argv: list[str] | None = None) -> int:
                 notify_config_path=args.notify_config,
                 data_root=args.data_root,
                 include_l2=args.include_l2,
+                quiet_start=args.quiet_start,
+                quiet_end=args.quiet_end,
             )
             print(json.dumps(summary, ensure_ascii=False, indent=2))
             return 0

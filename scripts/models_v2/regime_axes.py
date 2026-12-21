@@ -1,29 +1,13 @@
 """5 Global Orthogonal Macro Regime Axes Engine (100% Real-Data Backed, <800 LOC).
 
-Compresses sprawling ad-hoc macro factor graphs into 5 orthogonal, auditable regime
-axes built strictly from real observed market/macro streams:
+1. `global_usd_liquidity`: Fed Net Liquidity, SOFR-EFFR/QRA, DXY 20d, BTC 0% readonly (银发〔2026〕42号).
+2. `china_credit_policy`: PBOC OMO/DR007, CN 2Y/10Y/30Y, concave margin, Big-12 ETF flow, CFFEX basis.
+3. `inflation_real_rates`: US DFII10 PIT pctile, T10YIE, CN-US 10Y spread, US 2s10s, Brent/TTF shock.
+4. `cross_asset_vol_stress`: VIX term structure, 11-SPDR 20d corr, 120d SPX<->TLT corr, US HY OAS, 3d USD/JPY.
+5. `global_growth_capex_supply`: SOX/TWII/KS11 AI pulse, Copper/Gold, US RSP/SPX breadth, HK Southbound.
 
-  1. `global_usd_liquidity`: Fed Net Liquidity (`WALCL - WTREGEN - RRPONTSYD`),
-     SOFR-EFFR / QRA bills, DXY 20d shock, BTC read-only liquidity thermometer
-     (0% allocation per 银发〔2026〕42号).
-  2. `china_credit_policy`: PBOC OMO / DR007, CN 2Y/10Y/30Y yield curve, margin
-     buy % of turnover (concave overheat-capped), National Team Big-12 ETF net
-     share flow, CFFEX futures basis.
-  3. `inflation_real_rates`: US 10Y TIPS (`DFII10` PIT percentile), 10Y breakeven
-     (`T10YIE`), CN-US 10Y spread, US 2s10s slope, Brent / TTF energy shock.
-  4. `cross_asset_vol_stress`: VIX / `VIX9D/VIX` / `VIX/VIX3M` (or UX1/UX2) term
-     structure, 11-SPDR 20d realized correlation, 120d `SPX<->TLT` Fire-regime
-     correlation, US HY OAS, 3d USD/JPY carry-unwind stress.
-  5. `global_growth_capex_supply`: SOX / TWII / KS11 AI CapEx semiconductor pulse,
-     Copper/Gold ratio, US `RSP/SPX` breadth, Southbound HK Stock Connect flow.
-
-Strict Invariants:
-  - ZERO hardcoded fake constants (`CU_TCRC`, `CU_AI`, `HOG`, `IN_DOMESTIC_SIP` banned).
-  - Every missing indicator stays `value=None, z_score=None, available=False`,
-    excluded from the axis average and lowering `data_coverage_pct`.
-  - Default `direction_mode = "vol_only"` until promoted by `promotion_gate.py`.
-
-Zero third-party dependencies; strictly read-only on repository SSOT files.
+Strict invariants: zero fake constants (`CU_TCRC`, `CU_AI`, `HOG`, `IN_DOMESTIC_SIP`), missing -> None,
+default `direction_mode = "vol_only"` until promoted by `promotion_gate.py`. Pure stdlib; read-only.
 """
 
 from __future__ import annotations
@@ -48,7 +32,8 @@ if __package__ and "." in __package__:
     from ..providers.l1_official_pack import (
         NATIONAL_TEAM_BIG12_ETFS, classify_margin_turnover_regime,
         compute_all_a_broken_net_ratio, compute_month_end_rebalance_60_40,
-        compute_vol_control_flow_signal, compute_vrp, estimate_pboc_counter_cyclical_factor,
+        compute_national_team_big12_flow, compute_vol_control_flow_signal,
+        compute_vrp, estimate_pboc_counter_cyclical_factor,
     )
 else:  # pragma: no cover - script-dir top-level import
     from gir_core.gold_authorization import gold_snapshot_time
@@ -61,7 +46,8 @@ else:  # pragma: no cover - script-dir top-level import
     from providers.l1_official_pack import (
         NATIONAL_TEAM_BIG12_ETFS, classify_margin_turnover_regime,
         compute_all_a_broken_net_ratio, compute_month_end_rebalance_60_40,
-        compute_vol_control_flow_signal, compute_vrp, estimate_pboc_counter_cyclical_factor,
+        compute_national_team_big12_flow, compute_vol_control_flow_signal,
+        compute_vrp, estimate_pboc_counter_cyclical_factor,
     )
 
 BANNED_FAKE_CONSTANTS: frozenset[str] = frozenset({"CU_TCRC", "CU_AI", "HOG", "IN_DOMESTIC_SIP"})
@@ -86,10 +72,8 @@ def _safe_float(val: Any) -> float | None:
         return f if math.isfinite(f) else None
     if isinstance(val, str):
         s = val.strip().rstrip("%").replace(",", "")
-        if not s:
-            return None
         try:
-            f = float(s)
+            f = float(s) if s else math.nan
             return f if math.isfinite(f) else None
         except ValueError:
             return None
@@ -155,14 +139,11 @@ def compute_spdr_11_realized_corr(etf_series: dict[str, Any], *, window: int = 2
 
 
 def compute_spx_tlt_corr(
-    spx_bars: Sequence[Sequence[Any]] | None,
-    tlt_bars: Sequence[Sequence[Any]] | None,
-    *,
-    window: int = 120,
+    spx_bars: Sequence[Sequence[Any]] | None, tlt_bars: Sequence[Sequence[Any]] | None, *, window: int = 120,
 ) -> float | None:
     """Compute trailing 120d SPX<->TLT daily log-return correlation (Fire-regime detector)."""
     rm_spx, rm_tlt = _daily_log_return_map(spx_bars), _daily_log_return_map(tlt_bars)
-    common = sorted(set(rm_spx.keys()) & set(rm_tlt.keys()))
+    common = sorted(set(rm_spx) & set(rm_tlt))
     if len(common) < min(40, window):
         return None
     recent = common[-window:]
@@ -171,26 +152,19 @@ def compute_spx_tlt_corr(
 
 
 def compute_ratio_return_pct(
-    num_bars: Sequence[Sequence[Any]] | None,
-    den_bars: Sequence[Sequence[Any]] | None,
-    *,
-    lookback: int = 20,
+    num_bars: Sequence[Sequence[Any]] | None, den_bars: Sequence[Sequence[Any]] | None, *, lookback: int = 20,
 ) -> float | None:
     """Compute aligned lookback % return of ratio `num / den` (e.g. Copper/Gold or RSP/SPX)."""
     n_map, d_map = dict(_dated_closes(num_bars)), dict(_dated_closes(den_bars))
-    common = sorted(set(n_map.keys()) & set(d_map.keys()))
+    common = sorted(set(n_map) & set(d_map))
     if len(common) <= lookback:
         return None
-    r0 = n_map[common[-1 - lookback]] / d_map[common[-1 - lookback]]
-    r1 = n_map[common[-1]] / d_map[common[-1]]
+    r0, r1 = n_map[common[-1 - lookback]] / d_map[common[-1 - lookback]], n_map[common[-1]] / d_map[common[-1]]
     return round(((r1 / r0) - 1.0) * 100.0, 3) if r0 > 0.0 else None
 
 
 def compute_pit_percentile(
-    bars: Sequence[Sequence[Any]] | None,
-    current_val: float | None = None,
-    *,
-    max_lookback: int = 2520,
+    bars: Sequence[Sequence[Any]] | None, current_val: float | None = None, *, max_lookback: int = 2520,
 ) -> float | None:
     """Compute strictly PIT empirical percentile (0..100) over trailing observations."""
     vals = [v for _, v in _dated_closes(bars, positive_only=False)[-max_lookback:]]
@@ -333,13 +307,8 @@ def compute_global_regime_axes(
     cffex_basis = _f("cffex_futures_basis_ann_pct")
     margin_extra: dict[str, Any] = {"concave_overheat_capped": True}
     if margin_cls is not None:
-        margin_extra.update(
-            {
-                "margin_regime": margin_cls["regime"],
-                "margin_threshold_band": margin_cls["threshold_band"],
-                "margin_risk_flag": margin_cls["risk_flag"],
-            }
-        )
+        margin_extra.update(margin_regime=margin_cls["regime"],
+                            margin_threshold_band=margin_cls["threshold_band"], margin_risk_flag=margin_cls["risk_flag"])
     ax2 = [
         _ind("pboc_omo_dr007", "央行公开市场操作与DR007/DR001利差", omo_val, omo_z, "100m_RMB_or_bp", "pboc_cfets",
              extra={"dr007_pct": dr007, "dr001_pct": dr001, "pboc_policy_rate_pct": omo_pol}),
@@ -448,20 +417,16 @@ def compute_global_regime_axes(
     vol_mult_hint = round(max(0.85, min(1.65, 1.0 + 0.18 * max(0.0, vol_stress))), 3) if vol_stress is not None else 1.0
 
     return {
-        "schema_version": 1,
-        "axis_count": len(axis_list),
-        "indicator_count": total_inds,
+        "schema_version": 1, "axis_count": len(axis_list), "indicator_count": total_inds,
         "available_indicator_count": avail_inds,
         "data_coverage_pct": round(100.0 * avail_inds / total_inds, 1) if total_inds > 0 else 0.0,
         "direction_mode": "promoted_directional" if promoted else "vol_only",
         "promotion_tier": ("reader_promoted" if promoted else "lab_exploratory"
                            if isinstance(promotion_result, dict) and promotion_result.get("tier") == "lab_exploratory"
                            else "shadow_suppressed"),
-        "promoted": promoted,
-        "vol_multiplier_hint": vol_mult_hint,
+        "promoted": promoted, "vol_multiplier_hint": vol_mult_hint,
         "banned_fake_constants_verified_absent": sorted(BANNED_FAKE_CONSTANTS),
-        "btc_compliance_notice": PBOC_42_BTC_NOTICE,
-        "axes": axes_by_id,
+        "btc_compliance_notice": PBOC_42_BTC_NOTICE, "axes": axes_by_id,
     }
 
 
@@ -533,11 +498,92 @@ def _build_institutional_signals(
            if (fix is not None and fix > 0 and prev1630 is not None and prev1630 > 0 and basket is not None)
            else {"status": "missing"})
     return {
-        "vol_control_flow": vol_ctrl,
-        "variance_risk_premium": vrp,
-        "month_end_rebalance_60_40": rebal,
-        "all_a_broken_net": broken,
-        "pboc_counter_cyclical_factor": ccf,
+        "vol_control_flow": vol_ctrl, "variance_risk_premium": vrp, "month_end_rebalance_60_40": rebal,
+        "all_a_broken_net": broken, "pboc_counter_cyclical_factor": ccf,
+    }
+
+
+def _within_cutoff(obs_ts: Any, cutoff: Any) -> bool:
+    """Return True if optional observation date/timestamp is <= cutoff (fail-closed on future)."""
+    if not obs_ts or not cutoff:
+        return True
+    s_obs, s_cut = str(obs_ts).strip(), str(cutoff).strip()
+    if len(s_obs) > 10 and len(s_cut) > 10:
+        try:
+            d_obs = datetime.fromisoformat(s_obs.replace("Z", "+00:00"))
+            d_cut = datetime.fromisoformat(s_cut.replace("Z", "+00:00"))
+            if d_cut.tzinfo is not None and d_obs.tzinfo is None and ("T" in s_obs or "t" in s_obs or " " in s_obs):
+                return False
+            if d_obs.tzinfo is not None and d_cut.tzinfo is not None:
+                return d_obs <= d_cut
+        except ValueError:
+            return False
+    return s_obs[:10] <= s_cut[:10]
+
+
+def _extract_china_credit_signals(
+    ms: dict[str, Any], a_sh: dict[str, Any], tape: dict[str, Any] | None,
+    cap_flow: dict[str, Any] | None, cutoff: Any,
+) -> dict[str, float | None]:
+    """Extract Big-12 ETF net flow & CFFEX futures basis from already-loaded dicts (zero disk reads)."""
+    _fnum = lambda srcs, ks: next(
+        (v for src in srcs if isinstance(src, dict) for k in ks if (v := _safe_float(src.get(k))) is not None), None)
+    cf = cap_flow if isinstance(cap_flow, dict) else (
+        ms.get("ashare_capital_flow") if isinstance(ms.get("ashare_capital_flow"), dict)
+        else (a_sh.get("ashare_capital_flow") if isinstance(a_sh.get("ashare_capital_flow"), dict) else {}))
+    if cf and not _within_cutoff(cf.get("as_of_cst") or cf.get("observation_date"), cutoff):
+        cf = {}
+    tp = tape if isinstance(tape, dict) else (
+        ms.get("market_observation_tape") if isinstance(ms.get("market_observation_tape"), dict) else {})
+    if tp and not _within_cutoff(tp.get("observed_through") or tp.get("as_of_cst"), cutoff):
+        tp = {}
+    tp_mkts = tp.get("markets") if isinstance(tp.get("markets"), dict) else {}
+    tp_a = tp_mkts.get("a-share") or tp_mkts.get("a_share") or {}
+    tp_sum = tp_a.get("summary") if isinstance(tp_a, dict) and isinstance(tp_a.get("summary"), dict) else {}
+    tp_quotes = [q for q in (*(tp_a.get("quotes") or () if isinstance(tp_a, dict) else ()), *(tp.get("quotes") or ()))
+                 if isinstance(q, dict) and _within_cutoff(q.get("observed_at") or q.get("as_of_cst"), cutoff)]
+
+    big12 = _fnum((a_sh, cf, tp_sum, tp), ("national_team_big12_net_flow_100m", "big12_net_flow_100m", "total_net_flow_cny_100m"))
+    if big12 is None:
+        nested = cf.get("national_team_big12") or a_sh.get("national_team_big12")
+        if isinstance(nested, dict):
+            big12 = _fnum((nested,), ("total_net_flow_cny_100m", "net_flow_100m"))
+    if big12 is None:
+        shares = cf.get("etf_shares_by_code") or cf.get("big12_etf_shares") or a_sh.get("etf_shares_by_code")
+        if isinstance(shares, dict) and shares:
+            calc = compute_national_team_big12_flow(shares)
+            if calc.get("covered_count", 0) >= 4:
+                big12 = _safe_float(calc.get("total_net_flow_cny_100m"))
+    if big12 is None and tp_quotes:
+        agg = next((v for q in tp_quotes
+                    if str(q.get("id") or "") in ("national_team_big12_net_flow_100m", "national_team_big12_flow", "big12_net_flow_100m")
+                    and (v := _safe_float(q.get("value"))) is not None), None)
+        if agg is not None:
+            big12 = agg
+        else:
+            q_flows = [nf for q in tp_quotes if str(q.get("code") or q.get("id") or "").removeprefix("etf_") in NATIONAL_TEAM_BIG12_ETFS
+                       and (nf := _safe_float(q.get("net_flow_100m"))) is not None]
+            if len(q_flows) >= 4:
+                big12 = round(sum(q_flows), 3)
+
+    basis_ok = _within_cutoff(a_sh.get("cffex_futures_basis_observation_date"), cutoff)
+    basis = _fnum((a_sh,), ("cffex_futures_basis_ann_pct", "cffex_basis_ann_pct")) if basis_ok else None
+    if basis is None:
+        basis = _fnum((cf, tp_sum, tp), ("cffex_futures_basis_ann_pct", "cffex_basis_ann_pct", "futures_basis_ann_pct", "if_basis_ann_pct"))
+    if basis is None and tp_quotes:
+        basis = next((v for q in tp_quotes if str(q.get("id") or "") in ("cffex_futures_basis_ann_pct", "cffex_futures_basis", "cffex_if_basis_ann_pct", "if_basis_ann_pct")
+                      and (v := _safe_float(q.get("value"))) is not None), None)
+    if basis is None and basis_ok:
+        fut = _fnum((cf, a_sh), ("if_futures_close",))
+        spot = _fnum((cf, a_sh), ("csi300_spot_close", "spot_close"))
+        dte = _fnum((cf, a_sh), ("days_to_expiry", "cffex_days_to_expiry"))
+        if fut is not None and spot is not None and spot > 0.0 and dte is not None and dte > 0.0:
+            basis = round(((fut / spot) - 1.0) * (365.0 / dte) * 100.0, 4)
+    return {
+        "national_team_big12_net_flow_100m": big12,
+        "cffex_futures_basis_ann_pct": basis,
+        "margin_buy_pct_turnover": _safe_float(cf.get("margin_buy_pct_turnover")),
+        "margin_balance_100m": _safe_float(cf.get("margin_balance_100m")),
     }
 
 
@@ -545,6 +591,7 @@ def build_regime_axes_from_repo(
     repo_root: Path, *, market_state: dict[str, Any] | None = None,
     gold_snapshot: dict[str, Any] | None = None, core_klines: dict[str, Any] | None = None,
     etfs_offshore_klines: dict[str, Any] | None = None, stock_fundamentals: dict[str, Any] | None = None,
+    market_observation_tape: dict[str, Any] | None = None, ashare_capital_flow: dict[str, Any] | None = None,
     promotion_result: dict[str, Any] | None = None, allow_disk_reads: bool = True,
 ) -> dict[str, Any]:
     """Read repository SSOT files (strictly read-only) and compute the 5 global regime axes.
@@ -613,69 +660,49 @@ def build_regime_axes_from_repo(
     ux1, ux2 = _safe_float(gold.get("vix_ux1_settle")), _safe_float(gold.get("vix_ux2_settle"))
     edition_id = str(ms.get("edition_id") or gold.get("edition_id") or "")
 
+    cn_sig = _extract_china_credit_signals(ms, a_sh, market_observation_tape, ashare_capital_flow, cutoff)
+    big12_flow = cn_sig["national_team_big12_net_flow_100m"]
+    if big12_flow is None and allow_disk_reads and edition_id:
+        big12_flow = _extract_big12_net_flow(repo, edition_id, cutoff)
+
     inputs: dict[str, Any] = {
-        "fed_total_assets_usd_b": gold.get("fed_total_assets_usd_b"),
-        "tga_usd_b": gold.get("tga_usd_b"),
-        "on_rrp_usd_m": gold.get("on_rrp_usd_m"),
-        "sofr_pct": _pick(gold.get("sofr_pct"), us_rates.get("sofr_pct")),
-        "effr_pct": _pick(gold.get("effr_pct"), us_rates.get("effr_pct")),
-        "srf_usd_b": _pick(gold.get("srf_usd_b"), us_rates.get("srf_usd_b")),
-        "dxy_20d_shock_pct": _trailing_return_pct(_bars("fx_DXY"), 20),
-        "btc_20d_return_pct": _trailing_return_pct(_bars("crypto_BTC"), 20),
-        "pboc_omo_net_100m": a_sh.get("pboc_total_net_100m"),
-        "dr007_pct": cn_rates.get("dr007_pct"),
-        "dr001_pct": cn_rates.get("dr001_pct"),
-        "pboc_policy_rate_pct": cn_rates.get("policy_rate_overnight_omo_pct"),
-        "cn2y_pct": _pick(cn_rates.get("cgb2y_pct"), _last("rate_CN2Y")),
-        "cn10y_pct": _pick(cn_rates.get("cgb10y_pct"), _last("rate_CN10Y")),
+        "fed_total_assets_usd_b": gold.get("fed_total_assets_usd_b"), "tga_usd_b": gold.get("tga_usd_b"),
+        "on_rrp_usd_m": gold.get("on_rrp_usd_m"), "sofr_pct": _pick(gold.get("sofr_pct"), us_rates.get("sofr_pct")),
+        "effr_pct": _pick(gold.get("effr_pct"), us_rates.get("effr_pct")), "srf_usd_b": _pick(gold.get("srf_usd_b"), us_rates.get("srf_usd_b")),
+        "dxy_20d_shock_pct": _trailing_return_pct(_bars("fx_DXY"), 20), "btc_20d_return_pct": _trailing_return_pct(_bars("crypto_BTC"), 20),
+        "pboc_omo_net_100m": a_sh.get("pboc_total_net_100m"), "dr007_pct": cn_rates.get("dr007_pct"),
+        "dr001_pct": cn_rates.get("dr001_pct"), "pboc_policy_rate_pct": cn_rates.get("policy_rate_overnight_omo_pct"),
+        "cn2y_pct": _pick(cn_rates.get("cgb2y_pct"), _last("rate_CN2Y")), "cn10y_pct": _pick(cn_rates.get("cgb10y_pct"), _last("rate_CN10Y")),
         "cn30y_pct": _pick(cn_rates.get("cgb30y_pct"), _last("rate_CN30Y")),
-        "margin_buy_pct_turnover": a_sh.get("margin_buy_pct_turnover"),
-        "margin_balance_100m": a_sh.get("margin_balance_100m"),
-        "national_team_big12_net_flow_100m": (
-            _extract_big12_net_flow(repo, edition_id, cutoff) if (allow_disk_reads and edition_id) else None
-        ),
-        "cffex_futures_basis_ann_pct": a_sh.get("cffex_futures_basis_ann_pct"),
-        "dfii10_pit_pctile": dfii10_pit,
-        "t10yie_pct": _pick(gold.get("t10yie_fred_pct"), us_rates.get("t10yie_fred_pct")),
-        "cn_us_10y_spread_bp": rates_core.get("cn_us_10y_spread_bp"),
-        "us_2s10s_slope_bp": slopes["spread_2s10s_bp"],
-        "us10y_pct": _pick(gold.get("us10y_pct"), us_rates.get("us10y_pct")),
-        "brent_usd": _pick(gold.get("brent_settle_usd"), _last("cmd_OIL")),
-        "ttf_gas_eur": gold.get("ttf_gas_eur"),
-        "vix_close": _pick(gold.get("vix_close"), _last("idx_VIX")),
-        "vix9d_vix_ratio": gold.get("vix9d_vix_ratio"),
-        "vix_vix3m_ratio": gold.get("vix_vix3m_ratio"),
+        "margin_buy_pct_turnover": _pick(a_sh.get("margin_buy_pct_turnover"), cn_sig["margin_buy_pct_turnover"]),
+        "margin_balance_100m": _pick(a_sh.get("margin_balance_100m"), cn_sig["margin_balance_100m"]),
+        "national_team_big12_net_flow_100m": big12_flow, "cffex_futures_basis_ann_pct": cn_sig["cffex_futures_basis_ann_pct"],
+        "dfii10_pit_pctile": dfii10_pit, "t10yie_pct": _pick(gold.get("t10yie_fred_pct"), us_rates.get("t10yie_fred_pct")),
+        "cn_us_10y_spread_bp": rates_core.get("cn_us_10y_spread_bp"), "us_2s10s_slope_bp": slopes["spread_2s10s_bp"],
+        "us10y_pct": _pick(gold.get("us10y_pct"), us_rates.get("us10y_pct")), "brent_usd": _pick(gold.get("brent_settle_usd"), _last("cmd_OIL")),
+        "ttf_gas_eur": gold.get("ttf_gas_eur"), "vix_close": _pick(gold.get("vix_close"), _last("idx_VIX")),
+        "vix9d_vix_ratio": gold.get("vix9d_vix_ratio"), "vix_vix3m_ratio": gold.get("vix_vix3m_ratio"),
         "vix_ux1_ux2_ratio": (ux1 / ux2) if (ux1 is not None and ux2 is not None and ux2 > 0.0) else None,
         "spdr_11_realized_corr_20d": compute_spdr_11_realized_corr(off_series, window=20),
         "spx_tlt_corr_120d": compute_spx_tlt_corr(_bars("idx_SPX"), (off_series.get("etf_TLT") or {}).get("bars"), window=120),
-        "us_hy_oas_bp": gold.get("hy_oas_bp"),
-        "usdjpy_3d_pct": jpy_move,
-        "sox_20d_pct": _trailing_return_pct(_bars("idx_SOX"), 20),
-        "twii_20d_pct": _trailing_return_pct(_bars("idx_TWII"), 20),
+        "us_hy_oas_bp": gold.get("hy_oas_bp"), "usdjpy_3d_pct": jpy_move,
+        "sox_20d_pct": _trailing_return_pct(_bars("idx_SOX"), 20), "twii_20d_pct": _trailing_return_pct(_bars("idx_TWII"), 20),
         "ks11_20d_pct": _trailing_return_pct(_bars("idx_KS11"), 20),
         "copper_gold_ratio_20d_pct": compute_ratio_return_pct(_bars("cmd_HG"), _bars("cmd_XAU") or _bars("cmd_GC"), lookback=20),
         "us_rsp_spx_breadth_20d_pct": compute_ratio_return_pct(_bars("idx_SPXEW"), _bars("idx_SPX"), lookback=20),
         "hk_southbound_daily_hkd_b": hk.get("southbound_daily_hkd_b"),
     }
     res = compute_global_regime_axes(inputs, promotion_result=promotion_result)
-    pb_vals: list[Any] = []
     sf_doc = (stock_fundamentals if isinstance(stock_fundamentals, dict)
-              else (_read_json(state_dir / "stock_fundamentals.json")
-                    if (allow_disk_reads and market_state is None) else {}))
+              else (_read_json(state_dir / "stock_fundamentals.json") if (allow_disk_reads and market_state is None) else {}))
     sf_stocks = sf_doc.get("stocks") if isinstance(sf_doc, dict) else None
-    if isinstance(sf_stocks, dict):
-        pb_vals = [v.get("pb") for v in sf_stocks.values()
-                   if isinstance(v, dict) and str(v.get("market") or "").startswith("a")]
-    elif isinstance(sf_stocks, list):
-        pb_vals = [v.get("pb") for v in sf_stocks
-                   if isinstance(v, dict) and str(v.get("market") or "").startswith("a")]
+    sf_iter = sf_stocks.values() if isinstance(sf_stocks, dict) else (sf_stocks if isinstance(sf_stocks, list) else ())
+    pb_vals = [v.get("pb") for v in sf_iter if isinstance(v, dict) and str(v.get("market") or "").startswith("a")]
     res["institutional_signals"] = _build_institutional_signals(
         _bars("idx_SPX"), (off_series.get("etf_TLT") or {}).get("bars") or [],
         _safe_float(inputs.get("vix_close")), ms, gold, pb_values=pb_vals,
     )
-    res["us_2s10s_observation_date"] = slopes["spread_2s10s_date"]
-    res["edition_id"] = edition_id or None
-    res["as_of_cst"] = ms.get("as_of_cst")
+    res.update(us_2s10s_observation_date=slopes["spread_2s10s_date"], edition_id=edition_id or None, as_of_cst=ms.get("as_of_cst"))
     return res
 
 
@@ -697,22 +724,12 @@ def summarize_regime_axes(axes_result: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_track_governance_block(
-    backtest_metrics: dict[str, Any] | None = None,
-    regime_axes: dict[str, Any] | None = None,
-    *,
-    market_type: str = "a_etf",
-    horizon: int = 20,
-    m_family: int | None = None,
-    is_economic_signal: bool = False,
-    track_id: str | None = None,
-    edition_id: str | None = None,
-    target_id: str | None = None,
-    model_version: str | None = None,
-    repo_root: Path | None = None,
-    market_state: dict[str, Any] | None = None,
-    gold_snapshot: dict[str, Any] | None = None,
-    core_klines: dict[str, Any] | None = None,
-    etfs_offshore_klines: dict[str, Any] | None = None,
+    backtest_metrics: dict[str, Any] | None = None, regime_axes: dict[str, Any] | None = None, *,
+    market_type: str = "a_etf", horizon: int = 20, m_family: int | None = None,
+    is_economic_signal: bool = False, track_id: str | None = None, edition_id: str | None = None,
+    target_id: str | None = None, model_version: str | None = None, repo_root: Path | None = None,
+    market_state: dict[str, Any] | None = None, gold_snapshot: dict[str, Any] | None = None,
+    core_klines: dict[str, Any] | None = None, etfs_offshore_klines: dict[str, Any] | None = None,
     allow_disk_reads: bool = True,
 ) -> dict[str, Any]:
     """Shared governance helper building `promotion_gate_status` + `regime_axes_summary` for any track."""
@@ -732,52 +749,36 @@ def build_track_governance_block(
         skill_pct = _first("crps_skill_vs_price_pct", "crps_skill_pct", "crps_skill_vs_rw_pct", "skill_pct")
         dm_p = _first("dm_p_value_hln", "p_value_hln", "dm_p_value")
         promo_candidate = {
-            **(bt or {}),
-            "horizon": bt.get("horizon", horizon) if bt else horizon,
-            "n_eval": n_eval,
-            "coverage_pct": cov_pct,
-            "crps_skill_pct": skill_pct,
-            "dm_p_value": dm_p,
+            **(bt or {}), "horizon": bt.get("horizon", horizon) if bt else horizon,
+            "n_eval": n_eval, "coverage_pct": cov_pct, "crps_skill_pct": skill_pct, "dm_p_value": dm_p,
             "skill_positive": bool(isinstance(skill_pct, (int, float)) and float(skill_pct) > 0.0),
             "m_family": inferred_family if inferred_family is not None else (bt.get("m_family") if bt else None),
             "market_type": bt.get("market_type", market_type) if bt else market_type,
             "is_economic_signal": bool(bt.get("is_economic_signal", is_economic_signal) if bt else is_economic_signal),
         }
 
-    # Bind track/edition/target/version BEFORE evaluating promotion_gate (zero post-eval mutation!)
-    resolved_ed = (edition_id or promo_candidate.get("edition_id")
-                   or (market_state or {}).get("edition_id")
+    resolved_ed = (edition_id or promo_candidate.get("edition_id") or (market_state or {}).get("edition_id")
                    or (gold_snapshot or {}).get("edition_id")
                    or (regime_axes.get("edition_id") if isinstance(regime_axes, dict) else None))
     resolved_tgt = target_id or promo_candidate.get("target_id") or promo_candidate.get("code") or promo_candidate.get("id")
-    if track_id is not None:
-        promo_candidate["track_id"] = track_id
-    if resolved_ed is not None:
-        promo_candidate["edition_id"] = resolved_ed
-    if resolved_tgt is not None:
-        promo_candidate["target_id"] = resolved_tgt
-    if model_version is not None:
-        promo_candidate["model_version"] = model_version
+    for k, v in (("track_id", track_id), ("edition_id", resolved_ed), ("target_id", resolved_tgt), ("model_version", model_version)):
+        if v is not None:
+            promo_candidate[k] = v
 
     promotion_gate_status = promotion_gate.evaluate_promotion_gate(promo_candidate)
-
     if isinstance(regime_axes, dict):
         base_ax = {**regime_axes, "direction_mode": promotion_gate_status["direction_mode"],
                    "promotion_tier": promotion_gate_status["tier"]}
         regime_axes_summary = (summarize_regime_axes({**base_ax, "promoted": bool(promotion_gate_status["promoted"])})
                                if "axes" in regime_axes else base_ax)
     elif repo_root is not None:
-        axes_full = build_regime_axes_from_repo(
-            repo_root, market_state=market_state, gold_snapshot=gold_snapshot,
-            core_klines=core_klines, etfs_offshore_klines=etfs_offshore_klines,
-            promotion_result=promotion_gate_status, allow_disk_reads=allow_disk_reads,
-        )
-        regime_axes_summary = summarize_regime_axes(axes_full)
+        regime_axes_summary = summarize_regime_axes(build_regime_axes_from_repo(
+            repo_root, market_state=market_state, gold_snapshot=gold_snapshot, core_klines=core_klines,
+            etfs_offshore_klines=etfs_offshore_klines, promotion_result=promotion_gate_status,
+            allow_disk_reads=allow_disk_reads,
+        ))
     else:
-        regime_axes_summary = summarize_regime_axes(
-            compute_global_regime_axes({}, promotion_result=promotion_gate_status)
-        )
-
+        regime_axes_summary = summarize_regime_axes(compute_global_regime_axes({}, promotion_result=promotion_gate_status))
     return {"promotion_gate_status": promotion_gate_status, "regime_axes_summary": regime_axes_summary}
 
 

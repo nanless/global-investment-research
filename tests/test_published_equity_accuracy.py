@@ -142,6 +142,22 @@ class PublishedAccuracyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit.save(root, dict(self.inputs, edition="different"))
 
+    def test_equity_accuracy_page_renders_murphy_calibration_svg_and_payoff_summary(self):
+        from scripts import equity_accuracy_page, market_accuracy_audit
+
+        saved = market_accuracy_audit.verify_saved_audit(audit.ROOT)
+        html = equity_accuracy_page.murphy_calibration_section(audit.ROOT, saved)
+        self.assertIn('id="murphy-calibration"', html)
+        self.assertIn("<svg", html)
+        self.assertIn('viewBox="0 0 540 310"', html)
+        self.assertIn("可靠性误差 (Reliability)", html)
+        self.assertIn("分辨率 (Resolution)", html)
+        self.assertIn("基础不确定性 (Uncertainty)", html)
+        self.assertIn("胜率与盈亏比矩阵", html)
+        self.assertIn("盈亏比", html)
+        self.assertIn("单次期望收益", html)
+        self.assertNotIn("NaN", html)
+
 
 if __name__ == "__main__":
     unittest.main()

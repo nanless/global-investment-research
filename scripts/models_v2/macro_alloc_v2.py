@@ -762,6 +762,500 @@ def _solve_capped_erc(
     return w
 
 
+def _hrp_agglomerative_order(
+    corr_matrix: Sequence[Sequence[float]],
+    *,
+    linkage: str = "average",
+) -> list[int]:
+    """Pure-stdlib correlation-distance agglomerative clustering & quasi-diagonal seriation."""
+    k = len(corr_matrix)
+    if k <= 1:
+        return list(range(k))
+    if linkage not in ("single", "average"):
+        raise ValueError(f"Unsupported HRP linkage {linkage!r}; expected 'single' or 'average'")
+
+    # Correlation distance d_ij = sqrt(0.5 * (1 - rho_ij))
+    dist = [
+        [
+            0.0 if i == j else math.sqrt(max(0.0, 0.5 * (1.0 - max(-1.0, min(1.0, float(corr_matrix[i][j]))))))
+            for j in range(k)
+        ]
+        for i in range(k)
+    ]
+
+    # Active clusters: list of (leaf_indices, tree_node)
+    clusters: list[tuple[list[int], Any]] = [([i], i) for i in range(k)]
+
+    def _cluster_dist(c1: list[int], c2: list[int]) -> float:
+        if linkage == "single":
+            return min(dist[a][b] for a in c1 for b in c2)
+        return sum(dist[a][b] for a in c1 for b in c2) / float(len(c1) * len(c2))
+
+    while len(clusters) > 1:
+        best_i, best_j, best_d = 0, 1, float("inf")
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                d_ij = _cluster_dist(clusters[i][0], clusters[j][0])
+                if d_ij < best_d - 1e-15:
+                    best_d = d_ij
+                    best_i, best_j = i, j
+        left_leaves, left_tree = clusters[best_i]
+        right_leaves, right_tree = clusters[best_j]
+        merged = (left_leaves + right_leaves, (left_tree, right_tree))
+        # Replace best_i with merged and pop best_j (best_j > best_i)
+        clusters[best_i] = merged
+        clusters.pop(best_j)
+
+    def _flatten(node: Any) -> list[int]:
+        if isinstance(node, int):
+            return [node]
+        return _flatten(node[0]) + _flatten(node[1])
+
+    return _flatten(clusters[0][1])
+
+
+def _hrp_inverse_variance_bisection(
+    cov_matrix: Sequence[Sequence[float]],
+    ordered_idx: Sequence[int],
+    risk_budgets: Sequence[float] | None = None,
+) -> list[float]:
+    """Pure-stdlib Lopez de Prado (2016) recursive bisection with inverse-variance cluster weights.
+
+    When `risk_budgets` is provided, weights intra-cluster inverse-variance and cluster splits
+    cleanly by `b_i` while reducing identically to standard HRP under uniform budgets.
+    """
+    k = len(cov_matrix)
+    if k == 0:
+        return []
+    if k == 1:
+        return [1.0]
+
+    budgets = [max(1e-6, float(b)) for b in risk_budgets] if risk_budgets is not None else None
+    weights = [1.0] * k
+
+    def _cluster_var(indices: Sequence[int]) -> float:
+        if budgets is None:
+            inv_vars = [1.0 / max(float(cov_matrix[i][i]), 1e-12) for i in indices]
+        else:
+            inv_vars = [budgets[i] / max(float(cov_matrix[i][i]), 1e-12) for i in indices]
+        s_iv = sum(inv_vars)
+        w_iv = [v / s_iv for v in inv_vars]
+        var = 0.0
+        for a_pos, ia in enumerate(indices):
+            for b_pos, ib in enumerate(indices):
+                var += w_iv[a_pos] * float(cov_matrix[ia][ib]) * w_iv[b_pos]
+        return max(var, 1e-16)
+
+    queue: list[list[int]] = [list(ordered_idx)]
+    while queue:
+        cluster = queue.pop(0)
+        if len(cluster) <= 1:
+            continue
+        mid = len(cluster) // 2
+        left = cluster[:mid]
+        right = cluster[mid:]
+        v_left = _cluster_var(left)
+        v_right = _cluster_var(right)
+        if budgets is None:
+            alpha = v_right / max(1e-18, v_left + v_right)
+        else:
+            b_left = sum(budgets[i] for i in left) / len(left)
+            b_right = sum(budgets[j] for j in right) / len(right)
+            inv_left = b_left / v_left
+            inv_right = b_right / v_right
+            alpha = inv_left / max(1e-18, inv_left + inv_right)
+        for i in left:
+            weights[i] *= alpha
+        for j in right:
+            weights[j] *= (1.0 - alpha)
+        if len(left) > 1:
+            queue.append(left)
+        if len(right) > 1:
+            queue.append(right)
+
+    total = sum(weights)
+    return [w / total for w in weights] if total > 0.0 else [1.0 / k] * k
+
+
+def erc_hrp_blend_weights(
+    cov_matrix: Sequence[Sequence[float]],
+    asset_names: Sequence[str],
+    *,
+    erc_weight: float = 0.5,
+    caps: Mapping[str, float] | None = None,
+    risk_budgets: Mapping[str, float] | None = None,
+    linkage: str = "average",
+) -> dict[str, Any]:
+    """Blend Equal Risk Contribution (ERC) + stabilized Hierarchical Risk Parity (HRP).
+
+    Default `erc_weight=0.5` computes 50% Spinu (2013) ERC + 50% Lopez de Prado (2016)
+    average-linkage HRP on `cov_matrix`, guaranteeing `sum(weights) == 1.0` when caps permit.
+    Validates symmetry and positive semi-definiteness of `cov_matrix`, enforces upper caps
+    under all `cap_sum` regimes, and optionally forwards `risk_budgets` to both ERC and HRP.
+    """
+    names = [str(n) for n in asset_names]
+    k = len(names)
+    if k == 0 or len(cov_matrix) != k or any(len(row) != k for row in cov_matrix):
+        raise ValueError("cov_matrix must be a non-empty square matrix matching asset_names")
+    lam_erc = float(erc_weight)
+    if not (math.isfinite(lam_erc) and 0.0 <= lam_erc <= 1.0):
+        raise ValueError(f"erc_weight must be finite in [0.0, 1.0], got {erc_weight!r}")
+
+    cov = [[float(cov_matrix[i][j]) for j in range(k)] for i in range(k)]
+    if any(not math.isfinite(cov[i][j]) for i in range(k) for j in range(k)):
+        raise ValueError("cov_matrix entries must be finite")
+    for i in range(k):
+        for j in range(i + 1, k):
+            if abs(cov[i][j] - cov[j][i]) > 1e-8 * max(1.0, abs(cov[i][j]), abs(cov[j][i])):
+                raise ValueError(
+                    f"cov_matrix must be symmetric (cov[{i}][{j}]={cov[i][j]} != cov[{j}][{i}]={cov[j][i]})"
+                )
+    if any(cov[i][i] <= 0.0 for i in range(k)):
+        raise ValueError("cov_matrix diagonal variances must be strictly positive")
+    eigvals, _ = _jacobi_eigen_symmetric(cov)
+    max_diag = max(cov[i][i] for i in range(k))
+    if eigvals and min(eigvals) < -1e-10 * max(1.0, max_diag):
+        raise ValueError(
+            f"cov_matrix must be positive semi-definite (min eigenvalue={min(eigvals):.6g})"
+        )
+    if risk_budgets is not None:
+        for nm, val in risk_budgets.items():
+            fv = float(val)
+            if not math.isfinite(fv) or fv < 0.0:
+                raise ValueError(f"risk_budgets[{nm!r}] must be finite and non-negative, got {val!r}")
+
+    # Correlation matrix for HRP distance
+    stds = [math.sqrt(cov[i][i]) for i in range(k)]
+    corr = [
+        [
+            1.0 if i == j else max(-1.0, min(1.0, cov[i][j] / (stds[i] * stds[j])))
+            for j in range(k)
+        ]
+        for i in range(k)
+    ]
+
+    cap_map = {str(nm): max(0.0, float(v)) for nm, v in (caps or {}).items()}
+    active_idx = [i for i in range(k) if cap_map.get(names[i], 1.0) > 0.0]
+    if not active_idx:
+        zero_map = {n: 0.0 for n in names}
+        return {
+            "weights": zero_map,
+            "erc_weights": dict(zero_map),
+            "hrp_weights": dict(zero_map),
+            "hrp_order": list(names),
+            "erc_weight": lam_erc,
+            "hrp_weight": 1.0 - lam_erc,
+            "linkage": linkage,
+            "portfolio_var": 0.0,
+            "risk_contributions_pct": dict(zero_map),
+        }
+
+    # 1. ERC component on active assets
+    w_erc = _solve_capped_erc(names, cov, active_idx, cap_map, risk_budgets=risk_budgets)
+
+    # 2. Stabilized HRP component on active submatrix
+    sub_corr = [[corr[i][j] for j in active_idx] for i in active_idx]
+    sub_cov = [[cov[i][j] for j in active_idx] for i in active_idx]
+    sub_budgets = (
+        [max(1e-6, float(risk_budgets.get(names[i], 1.0))) for i in active_idx]
+        if risk_budgets is not None
+        else None
+    )
+    order_sub = _hrp_agglomerative_order(sub_corr, linkage=linkage)
+    w_hrp_sub = _hrp_inverse_variance_bisection(sub_cov, order_sub, risk_budgets=sub_budgets)
+    w_hrp = [0.0] * k
+    for pos, orig_i in enumerate(active_idx):
+        w_hrp[orig_i] = w_hrp_sub[pos]
+
+    # Enforce optional caps on HRP component across ALL cap_sum regimes (matching _solve_capped_erc)
+    if cap_map:
+        cap_sum = sum(cap_map.get(names[i], 1.0) for i in active_idx)
+        if cap_sum <= 1.0 + 1e-12:
+            for i in active_idx:
+                w_hrp[i] = cap_map.get(names[i], 1.0)
+        else:
+            for _ in range(30):
+                excess = 0.0
+                uncapped: list[int] = []
+                for i in active_idx:
+                    c_i = cap_map.get(names[i], 1.0)
+                    if w_hrp[i] > c_i + 1e-12:
+                        excess += w_hrp[i] - c_i
+                        w_hrp[i] = c_i
+                    elif w_hrp[i] < c_i - 1e-12:
+                        uncapped.append(i)
+                if excess <= 1e-12 or not uncapped:
+                    break
+                s_u = sum(w_hrp[i] for i in uncapped)
+                for i in uncapped:
+                    w_hrp[i] += excess * (w_hrp[i] / s_u if s_u > 0.0 else 1.0 / len(uncapped))
+
+    # 3. Blend ERC + HRP and normalize cleanly to exact sum == 1.0 (when feasible)
+    w_blend = [lam_erc * w_erc[i] + (1.0 - lam_erc) * w_hrp[i] for i in range(k)]
+    s_blend = sum(w_blend)
+    cap_sum_active = sum(cap_map.get(names[i], 1.0) for i in active_idx)
+    if s_blend > 0.0 and cap_sum_active >= 1.0 - 1e-12:
+        w_blend = [w / s_blend for w in w_blend]
+
+    sigma_w = [sum(cov[i][j] * w_blend[j] for j in range(k)) for i in range(k)]
+    port_var = max(0.0, sum(w_blend[i] * sigma_w[i] for i in range(k)))
+    rc = {
+        names[i]: round((w_blend[i] * sigma_w[i] / port_var) * 100.0, 2) if port_var > 1e-16 else 0.0
+        for i in range(k)
+    }
+
+    return {
+        "weights": {names[i]: w_blend[i] for i in range(k)},
+        "erc_weights": {names[i]: w_erc[i] for i in range(k)},
+        "hrp_weights": {names[i]: w_hrp[i] for i in range(k)},
+        "hrp_order": [names[active_idx[idx]] for idx in order_sub],
+        "erc_weight": lam_erc,
+        "hrp_weight": 1.0 - lam_erc,
+        "linkage": linkage,
+        "portfolio_var": port_var,
+        "risk_contributions_pct": rc,
+    }
+
+
+def shreve_soner_no_trade_bands(
+    target_weights: Mapping[str, float],
+    vol_vec: Mapping[str, float] | Sequence[float],
+    *,
+    cost_bps: float = 25.0,
+    risk_aversion: float = 3.0,
+    min_band: float = 0.001,
+    max_band: float = 0.25,
+) -> dict[str, dict[str, float]]:
+    """Shreve-Soner (1994) cube-root asymptotic no-trade rebalancing bands.
+
+    Half-width formula:
+        delta_i = (3 * c * w_i^2 * (1 - w_i)^2 / (4 * gamma * sigma_i^2))^(1/3)
+    where `c = cost_bps / 10000`, `gamma = risk_aversion`, and `sigma_i` is annualized
+    volatility in decimal units (e.g. 0.15 for 15%). Clamped cleanly to `[min_band, max_band]`
+    when `0 < w_i < 1` and `cost_bps > 0`; strictly `0.0` when `w_i <= 0`, `w_i >= 1`, or `cost_bps == 0`.
+    """
+    c = float(cost_bps) / 10000.0
+    gamma = float(risk_aversion)
+    if not (math.isfinite(c) and c >= 0.0):
+        raise ValueError(f"cost_bps must be finite and non-negative, got {cost_bps!r}")
+    if not (math.isfinite(gamma) and gamma > 0.0):
+        raise ValueError(f"risk_aversion must be finite and strictly positive, got {risk_aversion!r}")
+
+    names = list(target_weights.keys())
+    if isinstance(vol_vec, Mapping):
+        vols = {k: float(vol_vec[k]) for k in names}
+    else:
+        if len(vol_vec) != len(names):
+            raise ValueError("Sequence vol_vec length must match target_weights")
+        vols = {k: float(v) for k, v in zip(names, vol_vec)}
+
+    bands: dict[str, dict[str, float]] = {}
+    for name in names:
+        w = float(target_weights[name])
+        sig = vols[name]
+        if not (math.isfinite(w) and 0.0 <= w <= 1.0):
+            raise ValueError(f"target weight for {name!r} must be finite in [0, 1], got {w!r}")
+        if not (math.isfinite(sig) and sig > 0.0):
+            raise ValueError(f"volatility for {name!r} must be finite and positive, got {sig!r}")
+
+        if c <= 0.0 or w <= 0.0 or w >= 1.0:
+            raw_delta = 0.0
+            delta = 0.0
+        else:
+            ratio = (3.0 * c * (w * w) * ((1.0 - w) ** 2)) / (4.0 * gamma * (sig * sig))
+            raw_delta = ratio ** (1.0 / 3.0)
+            delta = max(float(min_band), min(float(max_band), raw_delta))
+
+        bands[name] = {
+            "target": w,
+            "raw_half_width": raw_delta,
+            "half_width": delta,
+            "lower": max(0.0, w - delta),
+            "upper": min(1.0, w + delta),
+            "sigma": sig,
+        }
+    return bands
+
+
+def rebalance_with_cashflow_first(
+    current_weights: Mapping[str, float],
+    target_weights: Mapping[str, float],
+    bands: Mapping[str, float | Mapping[str, float]],
+    *,
+    net_cashflow_pct: float = 0.0,
+) -> dict[str, Any]:
+    """Cash-flow-first band rebalancing: deploy new inflows to most underweight assets first,
+    then trade ONLY breached assets back to their Shreve-Soner band boundary.
+
+    `net_cashflow_pct` is expressed in percent of current portfolio value (e.g. `10.0` = +10% new cash
+    inflow, `-5.0` = -5% withdrawal). Guarantees `sum(new_weights.values()) == 1.0`.
+    """
+    assets = list(dict.fromkeys([*target_weights.keys(), *current_weights.keys()]))
+    if not assets:
+        raise ValueError("Portfolio must contain at least one asset")
+    cf = float(net_cashflow_pct) / 100.0
+    if not math.isfinite(cf) or cf <= -0.99:
+        raise ValueError(f"net_cashflow_pct must be finite and > -99%, got {net_cashflow_pct!r}")
+
+    w_cur = {a: max(0.0, float(current_weights.get(a, 0.0))) for a in assets}
+    s_cur = sum(w_cur.values())
+    if s_cur <= 1e-12:
+        raise ValueError("current_weights must sum to a positive value")
+    w_cur = {a: w / s_cur for a, w in w_cur.items()}
+
+    w_tgt = {a: max(0.0, float(target_weights.get(a, 0.0))) for a in assets}
+    s_tgt = sum(w_tgt.values())
+    if s_tgt <= 1e-12:
+        raise ValueError("target_weights must sum to a positive value")
+    w_tgt = {a: w / s_tgt for a, w in w_tgt.items()}
+
+    # Parse bands: accept either {asset: half_width} or {asset: {"lower": ..., "upper": ..., "half_width": ...}}
+    lower: dict[str, float] = {}
+    upper: dict[str, float] = {}
+    for a in assets:
+        spec = bands.get(a, 0.0)
+        if isinstance(spec, Mapping):
+            hw = float(spec.get("half_width", 0.0))
+            lower[a] = max(0.0, float(spec.get("lower", w_tgt[a] - hw)))
+            upper[a] = min(1.0, float(spec.get("upper", w_tgt[a] + hw)))
+        else:
+            hw = max(0.0, float(spec))
+            lower[a] = max(0.0, w_tgt[a] - hw)
+            upper[a] = min(1.0, w_tgt[a] + hw)
+
+    # Step 1: Dilute/scale pre-trade weights by cashflow and route cashflow to most underweight/overweight first
+    scale = 1.0 + cf
+    w_diluted = {a: w_cur[a] / scale for a in assets}
+    cashflow_allocated = {a: 0.0 for a in assets}
+    w_after_cf = dict(w_diluted)
+
+    if cf > 1e-12:
+        cash_avail = cf / scale  # fraction of post-inflow NAV
+        # Priority order: largest underweight deficit (target - current_diluted) first
+        underweight = sorted(
+            [a for a in assets if w_tgt[a] > w_after_cf[a] + 1e-12],
+            key=lambda a: (w_tgt[a] - w_after_cf[a]),
+            reverse=True,
+        )
+        for a in underweight:
+            if cash_avail <= 1e-12:
+                break
+            need = w_tgt[a] - w_after_cf[a]
+            add = min(cash_avail, need)
+            w_after_cf[a] += add
+            cashflow_allocated[a] += add
+            cash_avail -= add
+        if cash_avail > 1e-12:
+            # All deficits filled: distribute residual cash proportionally to targets
+            for a in assets:
+                add = cash_avail * w_tgt[a]
+                w_after_cf[a] += add
+                cashflow_allocated[a] += add
+    elif cf < -1e-12:
+        cash_needed = (-cf) / scale
+        # Fund withdrawal from most overweight assets first (cannot withdraw more than held)
+        overweight = sorted(
+            [a for a in assets if w_after_cf[a] > w_tgt[a] + 1e-12],
+            key=lambda a: (w_after_cf[a] - w_tgt[a]),
+            reverse=True,
+        )
+        for a in overweight:
+            if cash_needed <= 1e-12:
+                break
+            excess = min(w_after_cf[a], w_after_cf[a] - w_tgt[a])
+            take = min(cash_needed, excess)
+            w_after_cf[a] -= take
+            cashflow_allocated[a] -= take
+            cash_needed -= take
+        if cash_needed > 1e-12:
+            rem_total = sum(w_after_cf.values())
+            for a in assets:
+                take = min(w_after_cf[a], cash_needed * (w_after_cf[a] / max(1e-12, rem_total)))
+                w_after_cf[a] -= take
+                cashflow_allocated[a] -= take
+
+    # Step 2: Check Shreve-Soner no-trade bands and trade ONLY breached assets back to boundary
+    w_new = dict(w_after_cf)
+    breached: list[str] = []
+    for a in assets:
+        if w_new[a] > upper[a] + 1e-12:
+            breached.append(a)
+            w_new[a] = upper[a]
+        elif w_new[a] < lower[a] - 1e-12:
+            breached.append(a)
+            w_new[a] = lower[a]
+
+    # Step 3: Self-financing budget balance (sum(w_new) == 1.0) by moving residual into most underweight/overweight
+    # while staying within bands (or relaxing toward target if needed)
+    for _ in range(10):
+        residual = 1.0 - sum(w_new.values())
+        if abs(residual) <= 1e-12:
+            break
+        if residual > 0.0:
+            # Excess proceeds from trimming overweight breaches -> buy most underweight assets up to their upper band/target
+            cands = sorted(
+                [a for a in assets if w_tgt[a] > 0.0 and w_new[a] < upper[a] - 1e-12],
+                key=lambda a: (w_tgt[a] - w_new[a]),
+                reverse=True,
+            )
+            if not cands:
+                cands = [a for a in assets if w_tgt[a] > 0.0]
+            for a in cands:
+                if residual <= 1e-12:
+                    break
+                room = max(0.0, (w_tgt[a] if w_new[a] < w_tgt[a] else upper[a]) - w_new[a])
+                if room <= 1e-12:
+                    room = max(0.0, upper[a] - w_new[a])
+                add = min(residual, room) if room > 1e-12 else residual
+                w_new[a] += add
+                residual -= add
+        else:
+            need_sell = -residual
+            # Cash needed for buying underweight breaches -> trim most overweight assets down to their lower band/target
+            cands = sorted(
+                [a for a in assets if w_new[a] > lower[a] + 1e-12],
+                key=lambda a: (w_new[a] - w_tgt[a]),
+                reverse=True,
+            )
+            if not cands:
+                cands = [a for a in assets if w_new[a] > 1e-12]
+            for a in cands:
+                if need_sell <= 1e-12:
+                    break
+                room = max(0.0, w_new[a] - (w_tgt[a] if w_new[a] > w_tgt[a] else lower[a]))
+                if room <= 1e-12:
+                    room = max(0.0, w_new[a] - lower[a])
+                take = min(need_sell, room) if room > 1e-12 else min(need_sell, w_new[a])
+                w_new[a] -= take
+                need_sell -= take
+
+    # Exact final normalization guard
+    s_new = sum(w_new.values())
+    if s_new > 0.0 and abs(s_new - 1.0) > 1e-12:
+        w_new = {a: w / s_new for a, w in w_new.items()}
+
+    rebalance_trades = {a: w_new[a] - w_after_cf[a] for a in assets}
+    total_trades = {a: w_new[a] - w_diluted[a] for a in assets}
+    rebalance_turnover = 0.5 * sum(abs(v) for v in rebalance_trades.values())
+    full_rebalance_turnover = 0.5 * sum(abs(w_tgt[a] - w_after_cf[a]) for a in assets)
+    naive_pre_cf_turnover = 0.5 * sum(abs(w_tgt[a] - w_cur[a]) for a in assets)
+
+    return {
+        "new_weights": w_new,
+        "post_cashflow_pre_rebalance_weights": w_after_cf,
+        "cashflow_allocated": cashflow_allocated,
+        "rebalance_trades": rebalance_trades,
+        "total_trades": total_trades,
+        "breached_assets": breached,
+        "rebalance_turnover": rebalance_turnover,
+        "full_rebalance_turnover": full_rebalance_turnover,
+        "naive_pre_cf_turnover": naive_pre_cf_turnover,
+        "turnover_saved": max(0.0, full_rebalance_turnover - rebalance_turnover),
+        "turnover_saved_vs_naive": max(0.0, naive_pre_cf_turnover - rebalance_turnover),
+        "net_cashflow_pct": float(net_cashflow_pct),
+    }
+
+
 def risk_parity_allocate(
     returns_by_asset: Mapping[str, Sequence[float]],
     *,
@@ -772,8 +1266,12 @@ def risk_parity_allocate(
     shrinkage: float | None = None,
     ewma_lambda: float = 0.94,
     sync_horizon: int = 5,
+    stage1_method: str = "erc",
+    erc_weight: float = 0.5,
 ) -> dict[str, Any]:
-    """Equal-Risk-Contribution (ERC) allocator on Hybrid LW-5dSync covariance with strict Gold red-light mutex."""
+    """Equal-Risk-Contribution (ERC) or ERC/HRP blend allocator on Hybrid LW-5dSync covariance with strict Gold red-light mutex."""
+    if stage1_method not in ("erc", "erc_hrp"):
+        raise ValueError(f"Unsupported stage1_method {stage1_method!r}; expected 'erc' or 'erc_hrp'")
     cov_info = hybrid_lw_5dsync_cov(
         returns_by_asset,
         ewma_lambda=ewma_lambda,
@@ -807,7 +1305,21 @@ def risk_parity_allocate(
             },
         }
 
-    w = _solve_capped_erc(names, cov, active_idx, caps, risk_budgets=risk_budgets)
+    if stage1_method == "erc_hrp":
+        active_caps = {
+            name: (0.0 if (gold_locked and name.lower() in gold_set) else caps.get(name, 1.0))
+            for name in names
+        }
+        blend = erc_hrp_blend_weights(
+            cov,
+            names,
+            erc_weight=erc_weight,
+            caps=active_caps,
+            risk_budgets=risk_budgets,
+        )
+        w = [blend["weights"][name] for name in names]
+    else:
+        w = _solve_capped_erc(names, cov, active_idx, caps, risk_budgets=risk_budgets)
     sigma_w = [sum(cov[i][j] * w[j] for j in range(k)) for i in range(k)]
     port_var = max(0.0, sum(w[i] * sigma_w[i] for i in range(k)))
     rc = {
@@ -851,6 +1363,8 @@ def two_stage_rmb_all_weather(
     shrinkage: float | None = None,
     ewma_lambda: float = 0.94,
     sync_horizon: int = 5,
+    stage1_method: str = "erc",
+    erc_weight: float = 0.5,
 ) -> dict[str, Any]:
     """Two-Stage Core-Reserve RMB All-Weather Allocator (W2-05).
 
@@ -910,7 +1424,19 @@ def two_stage_rmb_all_weather(
     if not s1_active:
         raise ValueError("Stage 1 risky sleeve has no active assets after applying gold lock and caps")
 
-    w_s1 = _solve_capped_erc(s1_names, s1_cov, s1_active, stage1_caps, risk_budgets=risk_budgets)
+    if stage1_method == "erc_hrp":
+        active_caps = {
+            name: (0.0 if (gold_locked and name.lower() in gold_set) else stage1_caps.get(name, 1.0))
+            for name in s1_names
+        }
+        blend = erc_hrp_blend_weights(
+            s1_cov, s1_names, erc_weight=erc_weight, caps=active_caps, risk_budgets=risk_budgets
+        )
+        w_s1 = [blend["weights"][name] for name in s1_names]
+    elif stage1_method == "erc":
+        w_s1 = _solve_capped_erc(s1_names, s1_cov, s1_active, stage1_caps, risk_budgets=risk_budgets)
+    else:
+        raise ValueError(f"Unsupported stage1_method {stage1_method!r}; expected 'erc' or 'erc_hrp'")
     k1 = len(s1_names)
     s1_sigma_w = [sum(s1_cov[i][j] * w_s1[j] for j in range(k1)) for i in range(k1)]
     s1_var_daily = max(0.0, sum(w_s1[i] * s1_sigma_w[i] for i in range(k1)))

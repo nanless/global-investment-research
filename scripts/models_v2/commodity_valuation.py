@@ -76,6 +76,274 @@ from .etf_inventory_helper import fund_execution_evidence, fund_execution_status
 DRIFT_SHRINK: float = 0.35
 VOL_SHRINK: float = 0.60
 
+# 财政部 税务总局公告2025年第11号: non-investment (jewelry/retail) gold input-VAT deduction cut 13% -> 6%
+NON_INVESTMENT_GOLD_VAT_WEDGE_PP: float = 7.0
+NON_INVESTMENT_GOLD_VAT_NOTICE: str = "财政部 税务总局公告2025年第11号"
+NON_INVESTMENT_GOLD_VAT_EFFECTIVE_DATE: str = "2025-11-01"
+
+
+def non_investment_gold_vat_wedge_metadata() -> dict[str, Any]:
+    """Structured metadata for 公告2025年第11号 7pp non-investment gold input-VAT wedge."""
+    return {
+        "notice": NON_INVESTMENT_GOLD_VAT_NOTICE,
+        "effective_date": NON_INVESTMENT_GOLD_VAT_EFFECTIVE_DATE,
+        "old_input_vat_deduction_pct": 13.0,
+        "new_input_vat_deduction_pct": 6.0,
+        "non_investment_vat_wedge_pp": NON_INVESTMENT_GOLD_VAT_WEDGE_PP,
+        "investment_exchange_gold_exempt": True,
+        "preferred_investment_channels": ("518660", "518850"),
+        "note_zh": (
+            "依据财政部、税务总局公告2025年第11号（2025-11-01生效），非投资用途黄金（金饰/零售加工）"
+            "进项税抵扣率由13%下调至6%（税负楔子扩大7个百分点）；交易所标准投资黄金及低费黄金ETF延续免税/即征即退。"
+        ),
+    }
+
+
+def central_bank_structural_gold_floor_pct(
+    safe_reserves_points: Sequence[Sequence[Any]] | None,
+    as_of_date: str | date,
+    *,
+    lag_days: int = 10,
+    max_floor_pct: float = DUAL_TRACK_A_MAX_PCT,
+) -> dict[str, Any]:
+    """PIT-lagged central-bank structural gold purchase floor helper (zero look-ahead).
+
+    Filters monthly SAFE/central-bank gold reserve observations strictly by
+    `release_date = obs_date + lag_days <= as_of_date` and converts sustained net reserve
+    accumulation (trailing 12m growth + consecutive monthly buying streak) into a bounded
+    structural strategic floor weight in `[0.0, max_floor_pct]`.
+    """
+    as_of_iso = as_of_date.isoformat() if isinstance(as_of_date, date) else str(as_of_date).strip()[:10]
+    lag = max(0, int(lag_days))
+    cap = max(0.0, float(max_floor_pct))
+
+    pit_by_date: dict[str, tuple[str, str, float]] = {}
+    for row in safe_reserves_points or ():
+        if not isinstance(row, (list, tuple)) or len(row) < 2:
+            continue
+        obs_str = str(row[0]).strip()[:10]
+        val = _safe_float(row[1])
+        if val is None or val <= 0.0:
+            continue
+        try:
+            obs_dt = date.fromisoformat(obs_str)
+        except ValueError:
+            continue
+        rel_iso = (obs_dt + timedelta(days=lag)).isoformat()
+        if rel_iso <= as_of_iso:
+            pit_by_date[obs_str] = (obs_str, rel_iso, float(val))
+
+    pit_rows = [pit_by_date[d] for d in sorted(pit_by_date)]
+    if len(pit_rows) < 2:
+        return {
+            "as_of_date": as_of_iso,
+            "pit_lag_days": lag,
+            "observations_known": len(pit_rows),
+            "latest_known_obs_date": pit_rows[-1][0] if pit_rows else None,
+            "latest_release_date": pit_rows[-1][1] if pit_rows else None,
+            "latest_reserves": pit_rows[-1][2] if pit_rows else None,
+            "yoy_reserve_growth_pct": None,
+            "period_reserve_growth_pct": None,
+            "consecutive_buy_months": 0,
+            "structural_floor_pct": 0.0,
+            "data_status": "missing_pit_data",
+        }
+
+    # Count trailing consecutive positive monthly additions
+    streak = 0
+    for i in range(len(pit_rows) - 1, 0, -1):
+        if pit_rows[i][2] > pit_rows[i - 1][2] + 1e-9:
+            streak += 1
+        else:
+            break
+
+    lookback_idx = max(0, len(pit_rows) - 13)
+    base_obs_dt = date.fromisoformat(pit_rows[lookback_idx][0])
+    cur_obs_dt = date.fromisoformat(pit_rows[-1][0])
+    span_days = (cur_obs_dt - base_obs_dt).days
+    is_yoy_span = span_days >= 300  # >= 10 calendar months (min 303d across Feb vs <= 276d for 9m)
+    base_val = pit_rows[lookback_idx][2]
+    cur_val = pit_rows[-1][2]
+    period_growth_pct = ((cur_val / base_val) - 1.0) * 100.0 if base_val > 0.0 else 0.0
+
+    # Smooth monotonic mapping: active buying streak (0..6m -> 0..0.55) + growth pace (0..10% -> 0..0.45)
+    streak_score = min(1.0, streak / 6.0)
+    growth_score = max(0.0, min(1.0, period_growth_pct / 10.0))
+    intensity = 0.55 * streak_score + 0.45 * growth_score
+    # Zero floor if central bank is actively net selling over trailing window
+    if period_growth_pct < -0.5 and streak == 0:
+        intensity = 0.0
+    floor_pct = round(max(0.0, min(cap, cap * intensity)), 3)
+
+    return {
+        "as_of_date": as_of_iso,
+        "pit_lag_days": lag,
+        "observations_known": len(pit_rows),
+        "latest_known_obs_date": pit_rows[-1][0],
+        "latest_release_date": pit_rows[-1][1],
+        "latest_reserves": round(cur_val, 3),
+        "yoy_reserve_growth_pct": round(period_growth_pct, 3) if is_yoy_span else None,
+        "period_reserve_growth_pct": round(period_growth_pct, 3),
+        "consecutive_buy_months": streak,
+        "structural_floor_pct": floor_pct,
+        "data_status": "pit_verified",
+    }
+
+
+def crack_spread_321_seasonal_z(
+    wti_bbl: float,
+    rbob_gal: float,
+    ho_gal: float,
+    *,
+    history_321_same_week: Sequence[float] | None = None,
+) -> dict[str, Any]:
+    """Compute exact 3-2-1 refining crack spread ($/bbl) and 5-year same-week seasonal Z-score.
+
+    Formula:
+        Crack_321 ($/bbl) = (2 * 42 * RBOB_gal + 1 * 42 * HO_gal - 3 * WTI_bbl) / 3
+    """
+    wti = _safe_float(wti_bbl)
+    rbob = _safe_float(rbob_gal)
+    ho = _safe_float(ho_gal)
+    if wti is None or rbob is None or ho is None or wti <= 0.0 or rbob < 0.0 or ho < 0.0:
+        raise ValueError("WTI must be positive finite and RBOB/HO must be non-negative finite")
+
+    crack_321 = (2.0 * 42.0 * rbob + 1.0 * 42.0 * ho - 3.0 * wti) / 3.0
+    seasonal_mean: float | None = None
+    seasonal_sd: float | None = None
+    seasonal_z: float | None = None
+    hist_n = 0
+    if history_321_same_week is not None:
+        clean_hist = [float(v) for v in history_321_same_week if _safe_float(v) is not None]
+        hist_n = len(clean_hist)
+        if hist_n >= 3:
+            mu = sum(clean_hist) / hist_n
+            sd = math.sqrt(sum((x - mu) ** 2 for x in clean_hist) / max(1, hist_n - 1))
+            seasonal_mean = round(mu, 4)
+            seasonal_sd = round(sd, 4)
+            seasonal_z = round((crack_321 - mu) / sd, 4) if sd > 1e-9 else 0.0
+
+    return {
+        "wti_usd_bbl": round(wti, 4),
+        "rbob_usd_gal": round(rbob, 4),
+        "ho_usd_gal": round(ho, 4),
+        "crack_321_usd_bbl": round(crack_321, 4),
+        "seasonal_history_n": hist_n,
+        "seasonal_5y_mean_usd_bbl": seasonal_mean,
+        "seasonal_5y_sd_usd_bbl": seasonal_sd,
+        "seasonal_z": seasonal_z,
+        "status": "seasonal_z_available" if seasonal_z is not None else "spot_crack_only",
+    }
+
+
+def piecewise_linear_cot_crowding(
+    cot_net_current: float,
+    cot_history: Sequence[float],
+    *,
+    lower_knot: float = 15.0,
+    upper_knot: float = 85.0,
+    max_magnitude: float = 1.0,
+) -> dict[str, Any]:
+    """Smooth continuous piecewise-linear COT crowding score (zero binary step cliffs).
+
+    Maps empirical COT net-position percentile `pct in [0, 100]` continuously and monotonically
+    to `[-max_magnitude, +max_magnitude]`:
+      - `pct == 50` -> `0.0` (neutral)
+      - `[lower_knot, upper_knot]` -> gentle linear slope (`+0.25*M` at `lower_knot` to `-0.25*M` at `upper_knot`)
+      - `[0, lower_knot)` -> steeper contrarian bullish ramp up to `+M` at `pct == 0`
+      - `(upper_knot, 100]` -> steeper contrarian bearish ramp down to `-M` at `pct == 100`
+    """
+    cur = _safe_float(cot_net_current)
+    if cur is None:
+        raise ValueError("cot_net_current must be finite")
+    clean = [float(x) for x in cot_history if _safe_float(x) is not None]
+    if not clean:
+        raise ValueError("cot_history must contain at least one finite observation")
+    lo_k = float(lower_knot)
+    hi_k = float(upper_knot)
+    mag = float(max_magnitude)
+    if not (0.0 < lo_k < 50.0 < hi_k < 100.0) or mag <= 0.0:
+        raise ValueError("Require 0 < lower_knot < 50 < upper_knot < 100 and max_magnitude > 0")
+
+    # Mid-rank empirical percentile avoids tie bias on flat/repeated COT observations
+    below = sum(1 for x in clean if x < cur)
+    equal = sum(1 for x in clean if x == cur)
+    pct = 100.0 * (below + 0.5 * equal) / len(clean)
+    pct = max(0.0, min(100.0, pct))
+
+    mid_mag = 0.25 * mag
+    if pct <= lo_k:
+        frac = (lo_k - pct) / lo_k
+        score = mid_mag + (mag - mid_mag) * frac
+        zone = "oversold_contrarian_bullish"
+    elif pct < 50.0:
+        score = mid_mag * ((50.0 - pct) / (50.0 - lo_k))
+        zone = "neutral_mild_bullish"
+    elif pct <= hi_k:
+        score = -mid_mag * ((pct - 50.0) / (hi_k - 50.0))
+        zone = "neutral_mild_bearish"
+    else:
+        frac = (pct - hi_k) / (100.0 - hi_k)
+        score = -(mid_mag + (mag - mid_mag) * frac)
+        zone = "crowded_contrarian_bearish"
+
+    return {
+        "cot_net_current": round(cur, 2),
+        "history_len": len(clean),
+        "cot_percentile": round(pct, 3),
+        "crowding_score": round(score, 6),
+        "zone": zone,
+        "lower_knot": lo_k,
+        "upper_knot": hi_k,
+    }
+
+
+def dual_contract_soymeal_roll_pct(
+    front_price: float | None,
+    deferred_price: float | None,
+    months_apart: float | None,
+) -> dict[str, Any]:
+    """Verified dual-contract DCE soybean meal (`159985`/`dce_meal`) annualized roll yield.
+
+    Strictly returns `roll_yield_ann_pct=None` and `roll_verified=False` whenever either
+    contract leg or spacing is unavailable (never fabricates static 4.20% assumptions).
+    """
+    fp = _safe_float(front_price)
+    dp = _safe_float(deferred_price)
+    ma = _safe_float(months_apart)
+    if fp is None or dp is None or ma is None or fp <= 0.0 or dp <= 0.0 or ma < 0.1:
+        return {
+            "front_price": fp,
+            "deferred_price": dp,
+            "months_apart": ma,
+            "roll_yield_ann_pct": None,
+            "roll_verified": False,
+            "curve_structure": "unverified",
+            "note_zh": "大商所豆粕缺少有效双合约(近月/远月间隔须≥0.1月)验证展期曲线，展期收益率留空待核（已禁用静态4.20%假设）",
+        }
+    log_ann = (12.0 / ma) * math.log(fp / dp)
+    if not math.isfinite(log_ann) or log_ann > 700.0:
+        return {
+            "front_price": round(fp, 4),
+            "deferred_price": round(dp, 4),
+            "months_apart": round(ma, 4),
+            "roll_yield_ann_pct": None,
+            "roll_verified": False,
+            "curve_structure": "unverified",
+            "note_zh": "大商所豆粕近远月合约年化展期指数溢出，展期收益率留空待核",
+        }
+    roll = math.expm1(log_ann) * 100.0
+    structure = "backwardation" if roll > 1e-9 else ("contango" if roll < -1e-9 else "flat")
+    return {
+        "front_price": round(fp, 4),
+        "deferred_price": round(dp, 4),
+        "months_apart": round(ma, 4),
+        "roll_yield_ann_pct": round(roll, 2),
+        "roll_verified": True,
+        "curve_structure": structure,
+        "note_zh": None,
+    }
+
 # Strict causal publication lags (calendar days)
 LAG_COT_DAYS: int = 5
 LAG_EIA_INV_DAYS: int = 5
@@ -1083,11 +1351,13 @@ def _evaluate_17_etfs(
         elif code == "159985":
             # Require verified dual-contract DCE soymeal roll curve; NEVER fabricate hardcoded 4.20%!
             dce_m = dce_curves_latest.get("m") or dce_curves_latest.get("soymeal") or {}
-            front_px = _safe_float(dce_m.get("front_price"))
-            def_px = _safe_float(dce_m.get("deferred_price"))
-            m_apart = _safe_float(dce_m.get("months_apart"))
-            if front_px is not None and def_px is not None and m_apart is not None and front_px > 0 and def_px > 0 and m_apart > 0:
-                roll_y = round(((front_px / def_px) ** (12.0 / m_apart) - 1.0) * 100.0, 2)
+            soy_roll = dual_contract_soymeal_roll_pct(
+                dce_m.get("front_price"),
+                dce_m.get("deferred_price"),
+                dce_m.get("months_apart"),
+            )
+            if soy_roll["roll_verified"]:
+                roll_y = soy_roll["roll_yield_ann_pct"]
                 roll_verified = True
             elif _safe_float(dce_m.get("roll_yield_ann_pct")) is not None and dce_m.get("dual_contract_verified"):
                 roll_y = round(float(dce_m["roll_yield_ann_pct"]), 2)
@@ -1095,7 +1365,7 @@ def _evaluate_17_etfs(
             else:
                 roll_y = None
                 roll_verified = False
-                roll_note = "大商所豆粕缺少双合约(近月/远月)验证展期曲线，展期收益率留空待核（已禁用静态4.20%假设）"
+                roll_note = soy_roll["note_zh"]
             tbill_c = float(spec["margin_tbill_carry_pct"])
             fx_c = 0.0
         elif code == "159981":

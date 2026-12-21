@@ -546,3 +546,135 @@ def verify_pure_usd_shock_invariance(
         "max_abs_invariance_error": max_abs_err,
         "pure_usd_shock_invariant": max_abs_err < 1e-12,
     }
+
+
+def csv_min_variance_hedge_ratio(
+    local_returns: Sequence[float],
+    fx_returns: Sequence[float],
+    *,
+    min_ratio: float = 0.0,
+    max_ratio: float = 1.25,
+) -> dict[str, Any]:
+    """Campbell, Serfaty-de Medeiros & Viceira (CSV 2010) minimum-variance FX hedge ratio.
+
+    For a domestic-currency investor holding a foreign asset with local return `r_local`
+    and FX return `r_FX` (domestic currency per 1 unit foreign currency), the hedged return
+    is `r_p(h) = r_local + (1 - h) * r_FX`. Minimizing `Var(r_p(h))` yields:
+
+        h*_MV = 1 + beta_{local, FX} = 1 + Cov(r_local, r_FX) / Var(r_FX)
+
+    Clamped to `[min_ratio, max_ratio]` (default `[0.0, 1.25]`):
+      - Positively correlated FX/equity (e.g. EUR/CNY & DAX): beta > 0 => h*_MV > 1 (heavy hedge).
+      - Negatively correlated FX/equity (e.g. USD/CNY & SPX, JPY/CNY & TOPIX): beta < 0 => h*_MV < 1.
+      - Uncorrelated FX/bills (e.g. SGOV): beta ~ 0 => h*_MV ~ 1.0 (full hedge).
+    """
+    n = min(len(local_returns), len(fx_returns))
+    if n < 5:
+        raise ValueError("Need at least 5 aligned observations for CSV minimum-variance hedge ratio")
+    lo_b = _require_finite_float(min_ratio, "min_ratio")
+    hi_b = _require_finite_float(max_ratio, "max_ratio")
+    if lo_b > hi_b:
+        raise ValueError(f"min_ratio ({lo_b}) must be <= max_ratio ({hi_b})")
+
+    loc = [_require_finite_float(x, "local_returns") for x in local_returns[-n:]]
+    fx = [_require_finite_float(x, "fx_returns") for x in fx_returns[-n:]]
+    m_loc = sum(loc) / n
+    m_fx = sum(fx) / n
+    denom = float(n - 1)
+    var_loc = sum((x - m_loc) ** 2 for x in loc) / denom
+    var_fx = sum((x - m_fx) ** 2 for x in fx) / denom
+    cov_lf = sum((a - m_loc) * (b - m_fx) for a, b in zip(loc, fx)) / denom
+
+    if var_fx <= 1e-16:
+        beta_lf = 0.0
+        corr_lf = 0.0
+    else:
+        beta_lf = cov_lf / var_fx
+        corr_lf = cov_lf / math.sqrt(max(1e-18, var_loc * var_fx)) if var_loc > 1e-16 else 0.0
+        corr_lf = max(-1.0, min(1.0, corr_lf))
+
+    h_raw = 1.0 + beta_lf
+    h_clamped = max(lo_b, min(hi_b, h_raw))
+
+    unhedged_var = var_loc + var_fx + 2.0 * cov_lf
+    hedged_var = var_loc + ((1.0 - h_clamped) ** 2) * var_fx + 2.0 * (1.0 - h_clamped) * cov_lf
+    var_red_pct = ((1.0 - hedged_var / unhedged_var) * 100.0) if unhedged_var > 1e-16 else 0.0
+
+    return {
+        "samples": n,
+        "beta_local_fx": round(beta_lf, 6),
+        "corr_local_fx": round(corr_lf, 6),
+        "h_star_raw": round(h_raw, 6),
+        "h_star_mv": round(h_clamped, 6),
+        "clamped": abs(h_clamped - h_raw) > 1e-12,
+        "bounds": [lo_b, hi_b],
+        "unhedged_var": unhedged_var,
+        "hedged_var": hedged_var,
+        "variance_reduction_pct": round(var_red_pct, 3),
+    }
+
+
+def cip_hedge_net_utility(
+    r_domestic_pct: float,
+    r_foreign_pct: float,
+    h_star: float,
+    *,
+    fx_vol_pct: float,
+    risk_aversion: float = 3.0,
+    local_fx_corr: float = 0.0,
+    local_vol_pct: float = 0.0,
+) -> dict[str, Any]:
+    """Covered Interest Parity (CIP) carry & mean-variance net utility of FX hedging at ratio `h_star`.
+
+    Computes:
+      - Exact CIP 1Y forward carry: `c_CIP = ((1 + r_dom) / (1 + r_for) - 1) * 100`
+      - Carry return impact at `h_star`: `h_star * c_CIP`
+      - Mean-variance risk reduction gain: `0.5 * gamma * (Var(h=0) - Var(h=h_star))`
+      - Net utility gain (% pa): `carry_impact_pct + risk_utility_gain_pct`
+      - Closed-form CIP-adjusted utility-optimal hedge ratio `h_star_utility_optimal` clamped to `[0.0, 1.25]`.
+    """
+    r_dom = _require_finite_float(r_domestic_pct, "r_domestic_pct") / 100.0
+    r_for = _require_finite_float(r_foreign_pct, "r_foreign_pct") / 100.0
+    h = _require_finite_float(h_star, "h_star")
+    sig_fx = _require_finite_float(fx_vol_pct, "fx_vol_pct") / 100.0
+    gamma = _require_finite_float(risk_aversion, "risk_aversion")
+    rho = _require_finite_float(local_fx_corr, "local_fx_corr")
+    sig_loc = _require_finite_float(local_vol_pct, "local_vol_pct") / 100.0
+
+    if 1.0 + r_for <= 0.0:
+        raise ValueError("1 + r_foreign must be strictly positive")
+    if sig_fx < 0.0 or sig_loc < 0.0 or gamma <= 0.0:
+        raise ValueError("Volatilities must be non-negative and risk_aversion must be positive")
+    if not (-1.0 <= rho <= 1.0):
+        raise ValueError("local_fx_corr must be in [-1.0, 1.0]")
+
+    cip_carry_dec = (1.0 + r_dom) / (1.0 + r_for) - 1.0
+    cip_carry_pct = cip_carry_dec * 100.0
+    carry_impact_pct = h * cip_carry_pct
+
+    # Variance reduction from h=0 to h=h_star:
+    # Var(0) - Var(h) = h * (2 - h) * sig_fx^2 + 2 * h * rho * sig_loc * sig_fx
+    delta_var = h * (2.0 - h) * (sig_fx * sig_fx) + 2.0 * h * rho * sig_loc * sig_fx
+    risk_utility_gain_pct = 0.5 * gamma * delta_var * 100.0
+    net_utility_gain_pct = carry_impact_pct + risk_utility_gain_pct
+
+    if sig_fx > 1e-12:
+        h_mv_implied = 1.0 + (rho * sig_loc / sig_fx)
+        h_util_raw = h_mv_implied + cip_carry_dec / (gamma * sig_fx * sig_fx)
+        h_util_opt = max(0.0, min(1.25, h_util_raw))
+    else:
+        h_util_opt = 0.0
+
+    return {
+        "r_domestic_pct": round(r_dom * 100.0, 4),
+        "r_foreign_pct": round(r_for * 100.0, 4),
+        "h_star_evaluated": round(h, 6),
+        "fx_vol_pct": round(sig_fx * 100.0, 4),
+        "risk_aversion": round(gamma, 4),
+        "cip_carry_pct": round(cip_carry_pct, 4),
+        "carry_impact_pct": round(carry_impact_pct, 4),
+        "risk_utility_gain_pct": round(risk_utility_gain_pct, 4),
+        "net_utility_gain_pct": round(net_utility_gain_pct, 4),
+        "hedge_beneficial": net_utility_gain_pct > 0.0,
+        "h_star_utility_optimal": round(h_util_opt, 6),
+    }

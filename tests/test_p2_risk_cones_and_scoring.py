@@ -989,5 +989,237 @@ class Wave2TrackCRiskConesAndScoringTests(unittest.TestCase):
         self.assertEqual(len(t20["cmd_XAU"]["pit_u_values"]), t20["cmd_XAU"]["n_obs"])
 
 
+class HighOrderRiskConeConditioningTests(unittest.TestCase):
+    """PR-3A: PIT VRP, Scheduled Event Variance, 5-Axis Ridge Vol Conditioning & Long-History Stitching."""
+
+    def test_pit_vrp_vol_adjustment_causality_benchmarks_and_no_fabrication(self) -> None:
+        base = date(2026, 1, 2)
+        iv_hist = [[(base + timedelta(days=i)).isoformat(), 18.0 + 0.1 * (i % 5)] for i in range(40)]
+        rv_hist = [[(base + timedelta(days=i)).isoformat(), 15.0 + 0.1 * (i % 4)] for i in range(40)]
+        cutoff = (base + timedelta(days=39)).isoformat()
+
+        # Missing IV or RV returns exact neutral 1.0 (NEVER fabricates IV!)
+        self.assertEqual(risk_cones.compute_pit_vrp_vol_adjustment(None, rv_hist, as_of_date=cutoff), 1.0)
+        self.assertEqual(risk_cones.compute_pit_vrp_vol_adjustment([], rv_hist, as_of_date=cutoff), 1.0)
+        self.assertEqual(risk_cones.compute_pit_vrp_vol_adjustment(iv_hist, None, as_of_date=cutoff), 1.0)
+        # All observations strictly in the future -> neutral 1.0
+        self.assertEqual(
+            risk_cones.compute_pit_vrp_vol_adjustment(iv_hist, rv_hist, as_of_date="2025-12-31"),
+            1.0,
+        )
+
+        # Bit-exact truncation invariance: adding wild future spike after as_of_date changes NOTHING
+        m_clean = risk_cones.compute_pit_vrp_vol_adjustment(iv_hist, rv_hist, as_of_date=cutoff, instrument="VIX")
+        iv_future = iv_hist + [[(base + timedelta(days=40)).isoformat(), 95.0]]
+        rv_future = rv_hist + [[(base + timedelta(days=40)).isoformat(), 5.0]]
+        m_future = risk_cones.compute_pit_vrp_vol_adjustment(iv_future, rv_future, as_of_date=cutoff, instrument="VIX")
+        self.assertEqual(m_clean, m_future)
+
+        # Elevated IV vs RV (stress) > 1.0; depressed IV vs RV < 1.0; supports GVZ, OVX, VHSI
+        for sym in ("VIX", "GVZ", "OVX", "VHSI"):
+            iv_hi = iv_hist[:-1] + [[cutoff, 38.0]]
+            iv_lo = iv_hist[:-1] + [[cutoff, 10.0]]
+            rv_mid = rv_hist[:-1] + [[cutoff, 16.0]]
+            m_hi = risk_cones.compute_pit_vrp_vol_adjustment(iv_hi, rv_mid, as_of_date=cutoff, instrument=sym)
+            m_lo = risk_cones.compute_pit_vrp_vol_adjustment(iv_lo, rv_mid, as_of_date=cutoff, instrument=sym)
+            self.assertGreater(m_hi, 1.15, sym)
+            self.assertLess(m_lo, 0.95, sym)
+            self.assertLessEqual(m_hi, 1.55)
+            self.assertGreaterEqual(m_lo, 0.75)
+
+        # VIX/VIX3M backwardation increases multiplier vs contango
+        vix_now = [[cutoff, 24.0]]
+        rv_now = [[cutoff, 18.0]]
+        m_back = risk_cones.compute_pit_vrp_vol_adjustment(
+            vix_now, rv_now, as_of_date=cutoff, term_iv_series=[[cutoff, 20.0]], instrument="VIX"
+        )
+        m_cont = risk_cones.compute_pit_vrp_vol_adjustment(
+            vix_now, rv_now, as_of_date=cutoff, term_iv_series=[[cutoff, 29.0]], instrument="VIX"
+        )
+        self.assertGreater(m_back, m_cont)
+
+        # Stale IV vs RV date mismatch (>10 days) returns neutral 1.0
+        stale_iv = [[(base + timedelta(days=10)).isoformat(), 42.0]]
+        fresh_rv = [[cutoff, 15.0]]
+        self.assertEqual(
+            risk_cones.compute_pit_vrp_vol_adjustment(stale_iv, fresh_rv, as_of_date=cutoff, instrument="VIX"),
+            1.0,
+        )
+        # Decimal RV (e.g. 0.16) produces identical result to percentage-point RV (16.0)
+        rv_dec_hist = [[d, v / 100.0] for d, v in rv_hist[:-1]] + [[cutoff, 0.16]]
+        rv_pct_hist = rv_hist[:-1] + [[cutoff, 16.0]]
+        iv_stress = iv_hist[:-1] + [[cutoff, 38.0]]
+        self.assertEqual(
+            risk_cones.compute_pit_vrp_vol_adjustment(iv_stress, rv_dec_hist, as_of_date=cutoff, instrument="VIX"),
+            risk_cones.compute_pit_vrp_vol_adjustment(iv_stress, rv_pct_hist, as_of_date=cutoff, instrument="VIX"),
+        )
+
+    def test_scheduled_event_variance_multiplier_pit_window_and_cap(self) -> None:
+        as_of = "2026-12-10"
+        events = [
+            # Inside (2026-12-10, 2026-12-15] with valid known_at <= as_of -> counted
+            {"event_id": "fomc_dec", "date_cst": "2026-12-12", "title": "FOMC Rate Decision", "known_at": "2026-11-01"},
+            # Same-day event (== as_of) -> excluded from (as_of, as_of + h]
+            {"event_id": "same_day", "date_cst": "2026-12-10", "title": "CPI Release", "known_at": "2026-11-01"},
+            # Future known_at > as_of -> strict PIT exclusion!
+            {"event_id": "future_leak", "date_cst": "2026-12-13", "title": "PBOC LPR", "known_at": "2026-12-11"},
+            # Missing known_at -> fail-closed exclusion!
+            {"event_id": "no_known", "date_cst": "2026-12-14", "title": "NFP Payrolls"},
+            # Beyond 5 trading-session window from Thu 2026-12-10 (ends Thu 2026-12-17) -> excluded for h=5, included for h=20
+            {"event_id": "later_cpi", "date_cst": "2026-12-18", "title": "US CPI", "known_at": "2026-11-01"},
+        ]
+        m5 = risk_cones.scheduled_event_variance_multiplier(as_of, 5, events)
+        self.assertAlmostEqual(m5, 1.0 + 0.65 / 5.0, places=4)
+        # Longer horizon dilutes single-event jump variance smoothly
+        m20 = risk_cones.scheduled_event_variance_multiplier(as_of, 20, {"events": events})
+        self.assertAlmostEqual(m20, 1.0 + (0.65 + 0.65) / 20.0, places=4)
+        self.assertLess(m20, m5)
+        # Empty calendar -> exact 1.0
+        self.assertEqual(risk_cones.scheduled_event_variance_multiplier(as_of, 5, []), 1.0)
+        # Stacked events are capped defensively at 1.45
+        stacked = [
+            {"event_id": f"e{i}", "date_cst": f"2026-12-{11 + (i % 4):02d}", "title": kw, "known_at": "2026-10-01"}
+            for i, kw in enumerate(("FOMC", "CPI", "NFP", "PBOC LPR", "NVDA Earnings"))
+        ]
+        m_cap = risk_cones.scheduled_event_variance_multiplier(as_of, 5, stacked)
+        self.assertEqual(m_cap, 1.45)
+
+        # Friday -> next Thursday FOMC (5 trading sessions) & Friday -> Monday (1 trading session)
+        fri = "2026-12-11"
+        fri_events = [
+            {"event_id": "mon_cpi", "date_cst": "2026-12-14", "title": "US CPI", "known_at": "2026-11-01"},
+            {"event_id": "thu_fomc", "date_cst": "2026-12-17", "title": "FOMC Rate Decision", "known_at": "2026-11-01"},
+        ]
+        self.assertAlmostEqual(
+            risk_cones.scheduled_event_variance_multiplier(fri, 5, fri_events),
+            1.0 + (0.65 + 0.65) / 5.0,
+            places=4,
+        )
+        self.assertEqual(
+            risk_cones.scheduled_event_variance_multiplier(fri, 1, [fri_events[0]]),
+            1.45,
+        )
+        self.assertEqual(
+            risk_cones.scheduled_event_variance_multiplier(fri, 1, [fri_events[1]]),
+            1.0,
+        )
+
+        # Fail closed when as_of_date is tz-aware and known_at is a naive ISO datetime
+        aware_as_of = "2026-12-11T18:00:00+08:00"
+        naive_known = [{"event_id": "naive_ev", "date_cst": "2026-12-17", "title": "FOMC", "known_at": "2026-12-10T09:00:00"}]
+        aware_known = [{"event_id": "aware_ev", "date_cst": "2026-12-17", "title": "FOMC", "known_at": "2026-12-10T09:00:00+08:00"}]
+        self.assertEqual(risk_cones.scheduled_event_variance_multiplier(aware_as_of, 5, naive_known), 1.0)
+        self.assertAlmostEqual(
+            risk_cones.scheduled_event_variance_multiplier(aware_as_of, 5, aware_known),
+            1.0 + 0.65 / 5.0,
+            places=4,
+        )
+
+    def test_ridge_vol_conditioning_causal_clamping_and_min_samples(self) -> None:
+        rng = random.Random(2026)
+        hist_dicts: list[dict[str, float]] = []
+        rv_targets: list[float] = []
+        for _ in range(80):
+            ax = {
+                "global_usd_liquidity": rng.gauss(0.0, 1.0),
+                "china_credit_policy": rng.gauss(0.0, 1.0),
+                "inflation_real_rates": rng.gauss(0.0, 1.0),
+                "cross_asset_vol_stress": rng.gauss(0.0, 1.0),
+                "global_growth_capex_supply": rng.gauss(0.0, 1.0),
+            }
+            # True vol rises strongly with cross_asset_vol_stress
+            rv = 16.0 * math.exp(0.28 * ax["cross_asset_vol_stress"] + rng.gauss(0.0, 0.04))
+            hist_dicts.append(ax)
+            rv_targets.append(rv)
+
+        # Insufficient samples (< 30) -> exact neutral 1.0
+        self.assertEqual(
+            risk_cones.ridge_vol_conditioning(hist_dicts[:29], rv_targets[:29], hist_dicts[-1]),
+            1.0,
+        )
+        # High vol stress -> multiplier > 1.0; low vol stress -> multiplier < 1.0; bounded in [0.75, 1.50]
+        high_ax = {k: 0.0 for k in hist_dicts[0]}
+        high_ax["cross_asset_vol_stress"] = 2.5
+        low_ax = {k: 0.0 for k in hist_dicts[0]}
+        low_ax["cross_asset_vol_stress"] = -2.5
+        m_high = risk_cones.ridge_vol_conditioning(hist_dicts, rv_targets, high_ax, ridge_lambda=5.0)
+        m_low = risk_cones.ridge_vol_conditioning(hist_dicts, rv_targets, low_ax, ridge_lambda=5.0)
+        self.assertGreater(m_high, 1.15)
+        self.assertLess(m_low, 0.88)
+        self.assertLessEqual(m_high, 1.50)
+        self.assertGreaterEqual(m_low, 0.75)
+
+        # Sequence (5-tuple) input form works identically
+        seq_hist = [[d[k] for k in sorted(d)] for d in hist_dicts]
+        seq_hi = [high_ax[k] for k in sorted(high_ax)]
+        self.assertEqual(
+            risk_cones.ridge_vol_conditioning(seq_hist, rv_targets, seq_hi, ridge_lambda=5.0),
+            m_high,
+        )
+
+    def test_stitch_long_history_bars_split_adjustment_and_tier1_20d_upgrade(self) -> None:
+        full_bars, _ = _make_ohlc_series(650, seed=404)
+        primary = full_bars[-150:]  # Short 150d shard alone -> Tier 2 (N_eff < 20 on 20d)
+        # Supplemental 550 bars with 50d overlap, scaled 0.5x (simulating a 2:1 split basis difference)
+        # plus a strictly future bar that MUST NEVER be appended!
+        supp_split = [
+            [b[0], b[1] * 0.5, b[2] * 0.5, b[3] * 0.5, b[4] * 0.5, b[5]]
+            for b in full_bars[:550]
+        ] + [["2099-01-01", 999.0, 999.0, 999.0, 999.0, 0]]
+
+        stitched = risk_cones.stitch_long_history_bars(primary, supp_split, min_target_bars=600)
+        self.assertEqual(len(stitched), 650)
+        self.assertEqual(stitched[-1][0], primary[-1][0])  # Future bar excluded
+        # Zero price cliff across stitch boundary (index 499 -> 500 matches original full_bars!)
+        self.assertAlmostEqual(stitched[499][4], full_bars[499][4], places=4)
+        self.assertEqual(stitched[500][4], full_bars[500][4])
+
+        # Stitched 650-bar series unlocks Tier 1 on 20d cone (`N_eff >= 20`)!
+        cone_20d = risk_cones.build_risk_cone(stitched, horizon=20)
+        self.assertEqual(cone_20d["tier_level"], 1)
+        self.assertEqual(cone_20d["cone_tier"], "log_har_ewma_dtaci")
+
+        # Mismatched instrument on overlap (inconsistent ratios) fails closed -> returns primary only
+        supp_bad = [[b[0], b[4] * (1.0 + 0.15 * (i % 3))] for i, b in enumerate(full_bars[:550])]
+        failed_stitch = risk_cones.stitch_long_history_bars(primary, supp_bad, min_target_bars=600)
+        self.assertEqual(len(failed_stitch), len(primary))
+
+        # Subtle 3% back-adjustment ratio (inside [0.95, 1.05]) scales cleanly with zero boundary jump!
+        supp_3pct = [
+            [b[0], b[1] / 1.03, b[2] / 1.03, b[3] / 1.03, b[4] / 1.03, b[5]]
+            for b in full_bars[:550]
+        ]
+        stitched_3pct = risk_cones.stitch_long_history_bars(primary, supp_3pct, min_target_bars=600)
+        self.assertEqual(len(stitched_3pct), 650)
+        self.assertAlmostEqual(stitched_3pct[499][4], full_bars[499][4], places=4)
+        self.assertEqual(stitched_3pct[500][4], full_bars[500][4])
+
+        # Extreme scale mismatch outside [0.05, 20.0] fails closed -> returns primary only
+        supp_extreme = [[b[0], b[1] * 0.01, b[2] * 0.01, b[3] * 0.01, b[4] * 0.01, b[5]] for b in full_bars[:550]]
+        self.assertEqual(
+            len(risk_cones.stitch_long_history_bars(primary, supp_extreme, min_target_bars=600)),
+            len(primary),
+        )
+
+    def test_build_risk_cone_conditioning_multipliers_default_exact_and_scaling(self) -> None:
+        bars_200, _ = _make_ohlc_series(200, seed=505)
+        base = risk_cones.build_risk_cone(bars_200, horizon=5)
+        explicit_default = risk_cones.build_risk_cone(
+            bars_200, horizon=5, vrp_mult=1.0, event_var_mult=1.0, axis_vol_mult=1.0
+        )
+        self.assertEqual(base, explicit_default)
+        self.assertEqual(base["conditioning_multipliers"]["combined_vol_mult"], 1.0)
+
+        widened = risk_cones.build_risk_cone(
+            bars_200, horizon=5, vrp_mult=1.10, event_var_mult=1.21, axis_vol_mult=1.05
+        )
+        # combined = 1.10 * sqrt(1.21) * 1.05 = 1.10 * 1.10 * 1.05 = 1.2705
+        self.assertAlmostEqual(widened["conditioning_multipliers"]["combined_vol_mult"], 1.2705, places=4)
+        self.assertGreater(widened["forecast_ann_vol_pct"], base["forecast_ann_vol_pct"])
+        self.assertGreater(widened["cone_return_pct"]["p90"], base["cone_return_pct"]["p90"])
+        self.assertLess(widened["cone_return_pct"]["p10"], base["cone_return_pct"]["p10"])
+        self.assertEqual(widened["cone_return_pct"]["p50"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

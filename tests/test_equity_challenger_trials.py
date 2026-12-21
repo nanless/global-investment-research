@@ -283,3 +283,32 @@ class TrialsTests(unittest.TestCase):
         self.assertLess(new.index("market-study"), new.index("sector-challenger"))
         self.assertLess(new.index("stock-study"), new.index("stock-challenger"))
         self.assertLess(new.index("stock-challenger"), new.index("challenger-trials"))
+
+    def test_shared_trial_clock_extraction_cst_sessions_and_settlement_date(self):
+        from scripts.gir_core import trial_clock
+
+        # Challenger trials delegates clock/session/settlement helpers to gir_core.trial_clock
+        self.assertIs(trials.planned_sessions, trial_clock.planned_sessions)
+        self.assertIs(trials.planned_close, trial_clock.planned_close)
+        self.assertIs(trials.deadline, trial_clock.deadline)
+        self.assertIs(trials.registration_clock, trial_clock.registration_clock)
+
+        # CST conversion and naive timestamp rejection
+        cst_dt = trial_clock.to_cst("2026-12-01T01:30:00Z")
+        self.assertEqual(cst_dt.isoformat(), "2026-12-01T09:30:00+08:00")
+        with self.assertRaisesRegex(ValueError, "时区"):
+            trial_clock.stamp("2026-12-01T09:30:00")
+
+        # Multi-day horizon trading sessions & settlement date honor calendar holidays
+        rules = [{"type": "full_holiday", "markets_affected": ["a_share"], "date_cst": "2026-12-02"}]
+        sessions = trial_clock.planned_sessions("a-share", "2026-11-30", 3, rules)
+        self.assertEqual(sessions, ["2026-11-30", "2026-12-01", "2026-12-03", "2026-12-04"])
+        self.assertEqual(trial_clock.settlement_date("a-share", "2026-11-30", 3, rules), "2026-12-04")
+        close_dt = trial_clock.planned_close("a-share", "2026-12-04", rules)
+        self.assertEqual(close_dt.isoformat(), "2026-12-04T15:00:00+08:00")
+        self.assertTrue(trial_clock.settled_at("a-share", "2026-12-04", close_dt, rules))
+        self.assertFalse(
+            trial_clock.settled_at(
+                "a-share", "2026-12-04", trial_clock.stamp("2026-12-04T14:59:59+08:00"), rules
+            )
+        )

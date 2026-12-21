@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts import build_site
+from scripts.gir_core import tax_rules
 from scripts.models_v2 import non_equity_v2
 from scripts.site_builder import cross_border_tools, household_calculators
 
@@ -274,6 +275,312 @@ class TestCalculatorJsPythonParity(unittest.TestCase):
         # Scenario B: pending us_etf renders warning and no route claims route3-best while pending
         self.assertIn("抵免待核，暂不计算该路线的税后终值", html_b)
         self.assertNotIn("route3-best", html_b)
+
+    def test_wallet_five_bucket_emergency_and_conservation_parity(self) -> None:
+        w_cfg = {
+            "gold_left_ok": True,
+            "gold_codes": ["518660", "518850"],
+            "gold_left_cap_pct": 3.27,
+            "eq_cap_pct": 40.0,
+            "a_left_budget_pct": 35.0,
+            "a_right_budget_pct": 0.0,
+        }
+        vectors = [
+            # Standard balanced
+            {"total_wan": 10.0, "profile": "balanced", "held_gold_rmb": 0, "existing_risk_rmb": 0, "pending_risk_rmb": 0, "emergency_months": 0, "monthly_expense_rmb": 0, "w_cfg": w_cfg},
+            # Odd total for largest-remainder rounding
+            {"total_wan": 13.3333, "profile": "conservative", "held_gold_rmb": 1000, "existing_risk_rmb": 5000, "pending_risk_rmb": 2500, "emergency_months": 0, "monthly_expense_rmb": 0, "w_cfg": w_cfg},
+            # Emergency shortfall strictly locks eq, multi, goldNew to 0
+            {"total_wan": 10.0, "profile": "aggressive", "held_gold_rmb": 2000, "existing_risk_rmb": 10000, "pending_risk_rmb": 5000, "emergency_months": 6, "monthly_expense_rmb": 20000, "w_cfg": w_cfg},
+            # Emergency met with carve-out floor
+            {"total_wan": 20.0, "profile": "balanced", "held_gold_rmb": 0, "existing_risk_rmb": 15000, "pending_risk_rmb": 5000, "emergency_months": 9, "monthly_expense_rmb": 10000, "w_cfg": w_cfg},
+            # Existing + pending parity (must match single combined existing=20000, pending=0!)
+            {"total_wan": 20.0, "profile": "balanced", "held_gold_rmb": 0, "existing_risk_rmb": 20000, "pending_risk_rmb": 0, "emergency_months": 9, "monthly_expense_rmb": 10000, "w_cfg": w_cfg},
+        ]
+        js_results = _call_gir_calcs([{"fn": "walletFiveBucketPlan", "args": v} for v in vectors])
+        fields = (
+            "total", "totalCash", "emergencyMonths", "emergencyTarget", "emergencyLocked",
+            "emergencyShortfallAmt", "goldAmt", "goldNewAmt", "riskHeldAmt",
+            "eqAmt", "multiAmt", "liqAmt", "stabAmt", "conservedSum",
+        )
+        for idx, (vec, js_res) in enumerate(zip(vectors, js_results)):
+            py_res = household_calculators.compute_wallet_five_bucket(**vec)
+            self.assertEqual(py_res["conservedSum"], py_res["total"], f"conservation failed on vec[{idx}]")
+            for f in fields:
+                self.assertEqual(py_res[f], js_res[f], f"wallet[{idx}] field={f} py={py_res[f]!r} js={js_res[f]!r}")
+        # Verify zero double-deduction: vector 3 (15k+5k) == vector 4 (20k+0)
+        for f in ("eqAmt", "multiAmt", "liqAmt", "stabAmt", "goldAmt", "riskHeldAmt"):
+            self.assertEqual(js_results[3][f], js_results[4][f])
+        # Verify emergency lock on vector 2
+        self.assertTrue(js_results[2]["emergencyLocked"])
+        self.assertEqual(js_results[2]["eqAmt"], 0)
+        self.assertEqual(js_results[2]["multiAmt"], 0)
+        self.assertEqual(js_results[2]["goldNewAmt"], 0)
+        self.assertEqual(js_results[2]["liqAmt"], js_results[2]["totalCash"])
+
+    def test_seven_route_and_crs_loss_asymmetry_parity(self) -> None:
+        r7_vectors = [
+            {"principal_wan": 50.0, "years": 10, "qdii_premium_pct": 2.0, "qdii_daily_limit_rmb": 10000.0, "crs_china_iit": True, "ucits_mode": "acc"},
+            {"principal_wan": 50.0, "years": 10, "qdii_premium_pct": 0.8, "hk_tax_domicile": "RED_28%", "mrf_code": "968118", "gba_eligible": False, "ucits_mode": "dist"},
+            {"principal_wan": 400.0, "years": 5, "us_ticker": "USO", "crs_china_iit": True},
+        ]
+        js_r7 = _call_gir_calcs([{"fn": "sevenRouteComparison", "args": v} for v in r7_vectors])
+        for idx, (vec, js_res) in enumerate(zip(r7_vectors, js_r7)):
+            py_res = cross_border_tools.compute_seven_route_comparison(**vec)
+            self.assertEqual(py_res["route_count"], 7)
+            self.assertEqual(js_res["route_count"], 7)
+            self.assertEqual(py_res["best_route_id"], js_res["best_route_id"], f"r7[{idx}] best_route_id")
+            for r_py, r_js in zip(py_res["routes"], js_res["routes"]):
+                self.assertEqual(r_py["id"], r_js["id"])
+                self.assertEqual(r_py["blocked_premium"], r_js["blocked_premium"])
+                self.assertEqual(r_py["blocked_compliance"], r_js["blocked_compliance"])
+                self.assertEqual(r_py["is_best"], r_js["is_best"])
+                if r_py["final_val"] is not None:
+                    self.assertAlmostEqual(r_py["final_val"], r_js["final_val"], delta=0.05, msg=f"r7[{idx}] {r_py['id']}")
+                    self.assertAlmostEqual(r_py["eff_cagr_pct"], r_js["eff_cagr_pct"], places=2)
+
+        crs_vectors = [
+            {"annual_returns_pct": [20.0, -20.0, 20.0, -20.0], "principal_rmb": 500000.0},
+            {"annual_returns_pct": [-30.0, 50.0, -10.0, 25.0], "principal_rmb": 1000000.0},
+        ]
+        js_crs = _call_gir_calcs([{"fn": "simulateCrsAnnualLossAsymmetry", "args": v} for v in crs_vectors])
+        for idx, (vec, js_res) in enumerate(zip(crs_vectors, js_crs)):
+            py_res = tax_rules.simulate_crs_annual_loss_asymmetry(**vec)
+            for f in (
+                "pre_tax_terminal_rmb", "symmetric_carryforward_terminal_rmb",
+                "crs_no_carryforward_terminal_rmb", "crs_no_carryforward_tax_rmb",
+                "terminal_wealth_drag_rmb", "tax_paid_despite_net_loss",
+            ):
+                self.assertAlmostEqual(py_res[f], js_res[f], delta=0.05, msg=f"crs[{idx}] field={f}")
+
+    def test_mortgage_and_channel_actuarial_upgrades_parity(self) -> None:
+        mc_vecs = [
+            {"mortgage_rate_pct": 3.05, "remaining_principal_rmb": 800000, "remaining_months": 240, "partial_prepayment_rmb": 200000, "candidate_after_tax_yield_pct": 1.70, "repayment_method": "equal_installment"},
+            {"mortgage_rate_pct": 3.05, "remaining_principal_rmb": 800000, "remaining_months": 240, "partial_prepayment_rmb": 200000, "candidate_after_tax_yield_pct": 1.70, "repayment_method": "equal_principal"},
+        ]
+        js_mc = _call_gir_calcs([{"fn": "mortgageComparison", "args": v} for v in mc_vecs])
+        for idx, (vec, js_res) in enumerate(zip(mc_vecs, js_mc)):
+            py_res = household_calculators.compute_mortgage_comparison(**vec)
+            self.assertEqual(py_res["better_nominal_interest_mode"], js_res["better_nominal_interest_mode"])
+            self.assertEqual(py_res["better_pv_mode"], js_res["better_pv_mode"])
+            self.assertEqual(py_res["shorten_term"]["months_saved"], js_res["shorten_term"]["months_saved"])
+            self.assertAlmostEqual(py_res["shorten_term"]["interest_saved_rmb"], js_res["shorten_term"]["interest_saved_rmb"], delta=0.05)
+            self.assertAlmostEqual(py_res["reduce_payment"]["interest_saved_rmb"], js_res["reduce_payment"]["interest_saved_rmb"], delta=0.05)
+
+        opt_vecs = [
+            {"mortgage_rate_pct": 3.05, "remaining_principal_rmb": 800000, "remaining_months": 240, "candidate_after_tax_yield_pct": 1.70, "claim_first_mortgage_deduction": True, "marginal_tax_pct": 20, "deductible_months": 120},
+            {"mortgage_rate_pct": 3.05, "remaining_principal_rmb": 800000, "remaining_months": 360, "candidate_after_tax_yield_pct": 1.70, "claim_first_mortgage_deduction": True, "marginal_tax_pct": 20, "deductible_months": 120},
+            {"mortgage_rate_pct": 3.05, "remaining_principal_rmb": 800000, "remaining_months": 240, "candidate_after_tax_yield_pct": 4.00, "claim_first_mortgage_deduction": True, "marginal_tax_pct": 20, "deductible_months": 120},
+            {"mortgage_rate_pct": 3.05, "remaining_principal_rmb": 800000, "remaining_months": 240, "candidate_after_tax_yield_pct": 1.70, "claim_first_mortgage_deduction": False, "repayment_method": "equal_principal"},
+        ]
+        js_opt = _call_gir_calcs([{"fn": "optimalMortgageTailPrincipal", "args": v} for v in opt_vecs])
+        for idx, (vec, js_res) in enumerate(zip(opt_vecs, js_opt)):
+            py_res = household_calculators.optimal_mortgage_tail_principal(**vec)
+            for f in ("strategy", "optimal_tail_principal_rmb", "recommended_prepayment_rmb", "preserved_tax_pv_rmb", "first_payment_per_10k_rmb"):
+                self.assertEqual(py_res[f], js_res[f], f"opt_mortgage[{idx}] field={f}")
+        self.assertEqual(js_opt[0]["first_payment_per_10k_rmb"], 55.71)
+        self.assertEqual(js_opt[1]["first_payment_per_10k_rmb"], 42.43)
+
+        # 5 Channel Actuarial Upgrades parity
+        calls = [
+            {"fn": "reverseRepoHolidayArbitrage", "args": {"principal_rmb": 100000, "holiday_days": 3, "mmf_yield_pct": 1.50}},
+            {"fn": "fxDualTrackPnl", "args": {"principal_rmb": 200000, "fx_rate_pct": 4.20, "rmb_rate_pct": 1.65, "entry_spread_pct": 0.25, "exit_spread_pct": 0.25, "years": 1.0, "fx_change_pct": -1.0}},
+            {"fn": "csrc2026ShareClassCompare", "args": {"fund_type": "equity", "hold_days": 365, "amount_rmb": 100000, "t_advisory_fee_pa_pct": 0.20}},
+            {"fn": "insuranceDividendStress4Scenarios", "args": {"annual_premium_rmb": 50000, "pay_years": 5, "hold_years": 20, "surrender_value_rmb": 360000, "guaranteed_surrender_rmb": 280000}},
+            {"fn": "annuityMultiCashflowIrr", "args": {"annual_premium_rmb": 50000, "pay_years": 5, "payout_start_year": 10, "payout_end_year": 30, "annual_payout_rmb": 20000, "terminal_value_rmb": 50000}},
+            {"fn": "personalPensionLifecycleIrr", "args": {"marginal_tax_pct": 20, "years_to_retire": 15, "gross_return_pct": 4.0, "annual_contrib_rmb": 12000}},
+        ]
+        js_ch = _call_gir_calcs(calls)
+
+        py_repo = household_calculators.reverse_repo_holiday_arbitrage(**calls[0]["args"])
+        self.assertEqual(py_repo["best_by_yield_code"], js_ch[0]["best_by_yield_code"])
+        self.assertEqual(py_repo["rows"][0]["net_interest_rmb"], js_ch[0]["rows"][0]["net_interest_rmb"])
+        self.assertEqual(py_repo["rows"][3]["actual_occupied_days"], 7)
+        self.assertEqual(js_ch[0]["rows"][3]["actual_occupied_days"], 7)
+
+        py_fx = household_calculators.fx_dual_track_pnl(**calls[1]["args"])
+        self.assertEqual(py_fx["existing_fx_track"]["terminal_rmb"], js_ch[1]["existing_fx_track"]["terminal_rmb"])
+        self.assertEqual(py_fx["new_conversion_track"]["terminal_rmb"], js_ch[1]["new_conversion_track"]["terminal_rmb"])
+        self.assertEqual(py_fx["new_conversion_entry_drag_rmb"], js_ch[1]["new_conversion_entry_drag_rmb"])
+
+        py_csrc = household_calculators.csrc_2026_share_class_compare(**calls[2]["args"])
+        self.assertEqual(py_csrc["cheapest_share"], js_ch[2]["cheapest_share"])
+        self.assertEqual(py_csrc["t_share"]["total_fee_rmb"], js_ch[2]["t_share"]["total_fee_rmb"])
+
+        py_ins4 = household_calculators.insurance_dividend_stress_4scenarios(**calls[3]["args"])
+        self.assertEqual(len(py_ins4["scenarios"]), 4)
+        for s_py, s_js in zip(py_ins4["scenarios"], js_ch[3]["scenarios"]):
+            self.assertEqual(s_py["realize_pct"], s_js["realize_pct"])
+            self.assertAlmostEqual(s_py["true_irr_pct"], s_js["true_irr_pct"], places=2)
+
+        py_ann = household_calculators.annuity_multi_cashflow_irr(**calls[4]["args"])
+        self.assertAlmostEqual(py_ann["irr_pct"], js_ch[4]["irr_pct"], places=2)
+        self.assertEqual(py_ann["payback_year"], js_ch[4]["payback_year"])
+
+        py_pen = household_calculators.personal_pension_lifecycle_irr(**calls[5]["args"])
+        self.assertEqual(py_pen["early_withdrawal_trigger_count"], 6)
+        self.assertEqual(js_ch[5]["early_withdrawal_trigger_count"], 6)
+        self.assertAlmostEqual(py_pen["effective_after_tax_cagr_pct"], js_ch[5]["effective_after_tax_cagr_pct"], places=2)
+        self.assertAlmostEqual(py_pen["tax_arbitrage_irr_boost_bp"], js_ch[5]["tax_arbitrage_irr_boost_bp"], delta=0.5)
+
+    def test_r2_convergence_irr_300p_qdii_queue_credit_bounds_and_js_guards(self) -> None:
+        # 1. R2 P0-3: 300-period & 400-period IRR cashflows must never crash in Python or JS
+        cf300 = [-1000.0] + [10.0] * 300
+        cf400 = [-1000.0] + [10.0] * 400
+        py_irr300 = household_calculators.solve_irr_newton_bisection(cf300)
+        py_irr400 = household_calculators.solve_irr_newton_bisection(cf400)
+        js_irrs = _call_gir_calcs([
+            {"fn": "solveIrr", "args": cf300},
+            {"fn": "solveIrr", "args": cf400},
+        ])
+        self.assertIsNone(py_irr300)
+        self.assertEqual(py_irr300, js_irrs[0])
+        self.assertIsNone(py_irr400)
+        self.assertEqual(py_irr400, js_irrs[1])
+
+        # 2. R2 P1-5: QDII queue opportunity cost for daily_limit == 0 (paused) and queue_days > horizon
+        queue_vecs = [
+            {"principal_rmb": 500000.0, "daily_limit_rmb": 0.0, "years": 10, "gross_return_pct": 8.0, "idle_cash_yield_pct": 1.5},
+            {"principal_rmb": 500000.0, "daily_limit_rmb": 100.0, "years": 5, "gross_return_pct": 8.0, "idle_cash_yield_pct": 1.5, "trading_days_per_year": 252},
+            {"principal_rmb": 500000.0, "daily_limit_rmb": 1000.0, "years": 1, "gross_return_pct": 8.0, "idle_cash_yield_pct": 1.5, "trading_days_per_year": 252},
+        ]
+        js_q = _call_gir_calcs([{"fn": "qdiiQueueOpportunityCost", "args": v} for v in queue_vecs])
+        for idx, (vec, jr) in enumerate(zip(queue_vecs, js_q)):
+            pr = cross_border_tools.compute_qdii_queue_opportunity_cost(**vec)
+            self.assertEqual(pr["queue_days"], jr["queue_days"], f"qdii_queue[{idx}] queue_days")
+            self.assertEqual(pr["paused"], jr["paused"], f"qdii_queue[{idx}] paused")
+            self.assertAlmostEqual(pr["lump_sum_final_rmb"], jr["lump_sum_final_rmb"], delta=0.05)
+            self.assertAlmostEqual(pr["queued_final_rmb"], jr["queued_final_rmb"], delta=0.05)
+            self.assertAlmostEqual(pr["opportunity_cost_rmb"], jr["opportunity_cost_rmb"], delta=0.05)
+        # Paused case: queue_days is None, opportunity cost > 0 (entire sum stays in idle cash)
+        self.assertIsNone(js_q[0]["queue_days"])
+        self.assertTrue(js_q[0]["paused"])
+        self.assertGreater(js_q[0]["opportunity_cost_rmb"], 0.0)
+        self.assertAlmostEqual(js_q[0]["queued_final_rmb"], 500000.0 * (1.015 ** 10), delta=0.05)
+        # Queue > horizon: deployed tranches still compound above pure idle cash
+        idle_5y = 500000.0 * (1.015 ** 5)
+        self.assertEqual(js_q[1]["queue_days"], 5000)
+        self.assertGreater(js_q[1]["queued_final_rmb"], idle_5y)
+        self.assertLess(js_q[1]["queued_final_rmb"], js_q[1]["lump_sum_final_rmb"])
+
+        # 3. R2 P1-7: Reverse repo GC007 occupied days parity across 3-day, 7-day, 8-day holidays & explicit override
+        repo_vecs = [
+            {"principal_rmb": 100000, "holiday_days": 3, "mmf_yield_pct": 1.50},
+            {"principal_rmb": 100000, "holiday_days": 7, "mmf_yield_pct": 1.50},
+            {"principal_rmb": 100000, "holiday_days": 8, "mmf_yield_pct": 1.50},
+            {"principal_rmb": 100000, "holiday_days": 3, "tenors": [{"code": "GC007", "tenor_days": 7, "rate_pct": 2.50, "actual_occupied_days": 10}]},
+        ]
+        js_repos = _call_gir_calcs([{"fn": "reverseRepoHolidayArbitrage", "args": v} for v in repo_vecs])
+        for idx, (vec, jr) in enumerate(zip(repo_vecs, js_repos)):
+            pr = household_calculators.reverse_repo_holiday_arbitrage(**vec)
+            self.assertEqual(pr["best_by_yield_code"], jr["best_by_yield_code"])
+            self.assertEqual(pr["best_by_net_interest_code"], jr["best_by_net_interest_code"])
+            for r_py, r_js in zip(pr["rows"], jr["rows"]):
+                self.assertEqual(r_py["actual_occupied_days"], r_js["actual_occupied_days"], f"repo[{idx}] {r_py['code']}")
+                self.assertEqual(r_py["net_interest_rmb"], r_js["net_interest_rmb"])
+        self.assertEqual(js_repos[0]["rows"][3]["actual_occupied_days"], 7)
+        self.assertEqual(js_repos[1]["rows"][3]["actual_occupied_days"], 8)
+        self.assertEqual(js_repos[2]["rows"][3]["actual_occupied_days"], 9)
+        self.assertEqual(js_repos[3]["rows"][0]["actual_occupied_days"], 10)
+
+        # 4. R2 P1-10: csrc2026ShareClassCompare returns cheapest_share=None when redemption_pending is True
+        csrc_vecs = [
+            {"fund_type": "bond", "hold_days": 30, "amount_rmb": 100000},
+            {"fund_type": "index", "hold_days": 90, "amount_rmb": 100000},
+            {"fund_type": "bond", "hold_days": 30, "amount_rmb": 100000, "redemp_fee_override_pct": 0.0},
+        ]
+        js_csrc = _call_gir_calcs([{"fn": "csrc2026ShareClassCompare", "args": v} for v in csrc_vecs])
+        for idx, (vec, jr) in enumerate(zip(csrc_vecs, js_csrc)):
+            pr = household_calculators.csrc_2026_share_class_compare(**vec)
+            self.assertEqual(pr["redemption_pending"], jr["redemption_pending"], f"csrc[{idx}]")
+            self.assertEqual(pr["cheapest_share"], jr["cheapest_share"], f"csrc[{idx}]")
+            self.assertEqual(pr["cheapest_shares_tied"], jr["cheapest_shares_tied"], f"csrc[{idx}]")
+            self.assertEqual(pr["max_saving_rmb"], jr["max_saving_rmb"], f"csrc[{idx}]")
+        self.assertTrue(js_csrc[0]["redemption_pending"])
+        self.assertIsNone(js_csrc[0]["cheapest_share"])
+        self.assertTrue(js_csrc[1]["redemption_pending"])
+        self.assertIsNone(js_csrc[1]["cheapest_share"])
+        self.assertFalse(js_csrc[2]["redemption_pending"])
+        self.assertIsNotNone(js_csrc[2]["cheapest_share"])
+
+        # 5. R2 P1-4 & R2 P1-6: Invalid credit bounds & JS input guards reject matching Python ValueError
+        invalid_pairs = [
+            ("sevenRouteComparison", {"us_wht_pct": 30.0, "treaty_eligible": True, "cn_creditable_pct": 20.0},
+             lambda a: cross_border_tools.compute_seven_route_comparison(**a)),
+            ("sevenRouteComparison", {"us_wht_pct": 30.0, "treaty_eligible": False, "cn_creditable_pct": 25.0},
+             lambda a: cross_border_tools.compute_seven_route_comparison(**a)),
+            ("sevenRouteComparison", {"us_wht_pct": 10.0, "cn_creditable_pct": -5.0},
+             lambda a: cross_border_tools.compute_seven_route_comparison(**a)),
+            ("sevenRouteComparison", {"us_wht_pct": -1.0},
+             lambda a: cross_border_tools.compute_seven_route_comparison(**a)),
+            ("sevenRouteComparison", {"us_wht_pct": 120.0},
+             lambda a: cross_border_tools.compute_seven_route_comparison(**a)),
+            ("sevenRouteComparison", {"us_wht_pct": 5.0, "cn_creditable_pct": 8.0},
+             lambda a: cross_border_tools.compute_seven_route_comparison(**a)),
+            ("mortgageComparison", {"candidate_after_tax_yield_pct": -100.0},
+             lambda a: household_calculators.compute_mortgage_comparison(**a)),
+            ("mortgageComparison", {"partial_prepayment_rmb": -1000.0},
+             lambda a: household_calculators.compute_mortgage_comparison(**a)),
+            ("mortgageComparison", {"mortgage_rate_pct": -1.0},
+             lambda a: household_calculators.compute_mortgage_comparison(**a)),
+            ("optimalMortgageTailPrincipal", {"candidate_after_tax_yield_pct": -120.0},
+             lambda a: household_calculators.optimal_mortgage_tail_principal(**a)),
+            ("optimalMortgageTailPrincipal", {"mortgage_rate_pct": -2.0},
+             lambda a: household_calculators.optimal_mortgage_tail_principal(**a)),
+            ("insuranceDividendStress4Scenarios", {"surrender_value_rmb": 200000.0, "guaranteed_surrender_rmb": 250000.0},
+             lambda a: household_calculators.insurance_dividend_stress_4scenarios(**a)),
+            ("fxDualTrackPnl", {"fx_change_pct": -100.0},
+             lambda a: household_calculators.fx_dual_track_pnl(**a)),
+            ("fxDualTrackPnl", {"principal_rmb": -1000.0},
+             lambda a: household_calculators.fx_dual_track_pnl(**a)),
+        ]
+        for _, bad_args, py_fn in invalid_pairs:
+            with self.assertRaises(ValueError, msg=f"Python should reject {bad_args!r}"):
+                py_fn(bad_args)
+
+        src = APP_JS_PATH.read_text(encoding="utf-8")
+        iife = src[src.index("(function (globalScope) {") :]
+        js_cases = [{"fn": fn, "args": args} for fn, args, _ in invalid_pairs]
+        js_guard_probe = (
+            iife
+            + "\nconst calcs = globalThis.GIRCalculators;\n"
+            + f"const cases = {json.dumps(js_cases)};\n"
+            + "cases.push({fn:'mortgageComparison', args:{mortgage_rate_pct: NaN}});\n"
+            + "cases.push({fn:'optimalMortgageTailPrincipal', args:{remaining_principal_rmb: Infinity}});\n"
+            + "cases.push({fn:'insuranceDividendStress4Scenarios', args:{annual_premium_rmb: NaN}});\n"
+            + "cases.push({fn:'fxDualTrackPnl', args:{years: NaN}});\n"
+            + "const results = cases.map(c => { try { calcs[c.fn](c.args); return { threw: false, fn: c.fn }; } catch (e) { return { threw: true, fn: c.fn, name: e.name }; } });\n"
+            + "console.log(JSON.stringify(results));\n"
+        )
+        guard_results = _run_node_json(js_guard_probe)
+        for idx, res in enumerate(guard_results):
+            self.assertTrue(res["threw"], f"JS guard failed to reject case[{idx}] fn={res['fn']}")
+
+        # Valid boundary: non-treaty 30% WHT with 20% credit -> 0% top-up (never negative)
+        valid_nt = {"us_wht_pct": 30.0, "treaty_eligible": False, "cn_creditable_pct": 20.0}
+        py_nt = cross_border_tools.compute_seven_route_comparison(**valid_nt)
+        js_nt = _call_gir_calcs([{"fn": "sevenRouteComparison", "args": valid_nt}])[0]
+        py_us = next(r for r in py_nt["routes"] if r["id"] == "us_etf")
+        js_us = next(r for r in js_nt["routes"] if r["id"] == "us_etf")
+        self.assertEqual(py_us["effective_div_tax_pct"], 30.0)
+        self.assertEqual(js_us["effective_div_tax_pct"], 30.0)
+
+        # 6. R2 P2: Python walletFiveBucket rejects bool for track_a_pct / track_b_pct
+        bool_cfg = {
+            "gold_new_buy_allowed": True,
+            "track_b_pct": True,
+            "track_a_pct": True,
+            "gold_codes": ["518660", "518850"],
+            "eq_cap_pct": 40.0,
+            "a_left_budget_pct": 35.0,
+            "a_right_budget_pct": 0.0,
+        }
+        py_bool = household_calculators.compute_wallet_five_bucket(total_wan=10.0, w_cfg=bool_cfg)
+        js_bool = _call_gir_calcs([{"fn": "walletFiveBucketPlan", "args": {"total_wan": 10.0, "w_cfg": bool_cfg}}])[0]
+        self.assertEqual(py_bool["goldNewAmt"], 0)
+        self.assertEqual(js_bool["goldNewAmt"], 0)
+        self.assertFalse(py_bool["goldAllowed"])
+        self.assertFalse(js_bool["goldAllowed"])
 
 
 if __name__ == "__main__":

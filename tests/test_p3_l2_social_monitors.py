@@ -1101,5 +1101,264 @@ class TestL2AdversarialSecurityAndReliability(unittest.TestCase):
         self.assertNotIn("Buy Gold", sigs[0]["author_display_name"])
 
 
+class TestL2MicroflowWiring(unittest.TestCase):
+    def test_fetch_l2_microflow_inputs_prefers_local_verified_state_with_pit_guard(self) -> None:
+        now_dt = datetime(2026, 12, 16, 15, 0, tzinfo=CST)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            state_dir = root / "equity" / "state"
+            state_dir.mkdir(parents=True)
+            (state_dir / "market_state.json").write_text(
+                json.dumps(
+                    {
+                        "markets": {
+                            "hk_stock": {
+                                "southbound_daily_hkd_b": 17.85,
+                                "southbound_observation_date": "2026-12-15",
+                            },
+                            "a_share": {
+                                "margin_buy_pct": 11.45,
+                                "margin_balance_date": "2026-12-15",
+                            },
+                            "us_stock": {
+                                "cftc_tff_zscore": -2.35,
+                                "cftc_contract": "SPX_E_MINI",
+                                "cftc_tff_observation_date": "2026-12-12",
+                            },
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            mf = rm.fetch_l2_microflow_inputs(
+                root,
+                now_cst=now_dt,
+                allow_live_fetch=False,
+            )
+            self.assertAlmostEqual(mf["southbound_hkd_b"], 17.85, places=2)
+            self.assertAlmostEqual(mf["margin_buy_pct"], 11.45, places=2)
+            self.assertAlmostEqual(mf["cftc_tff_zscore"], -2.35, places=2)
+            self.assertEqual(mf["cftc_contract"], "SPX_E_MINI")
+
+            # PIT guard: future observation_date > now_cst.date() MUST NOT leak
+            past_dt = datetime(2026, 12, 10, 15, 0, tzinfo=CST)
+            mf_past = rm.fetch_l2_microflow_inputs(root, now_cst=past_dt, allow_live_fetch=False)
+            self.assertEqual(mf_past, {})
+
+    def test_fetch_l2_microflow_inputs_keyless_fetch_and_fail_soft_empty(self) -> None:
+        now_dt = datetime(2026, 12, 16, 18, 30, tzinfo=CST)
+        hkex_js = (
+            'tabData = [{"id": 1, "market": "SSE Southbound", "date": "2026-12-16",'
+            ' "content": [{"style": 1, "table": {"tr": [{"td": [["Total", "30000"]]}, {"td": [["Buy", "24000"]]}, {"td": [["Sell", "6000"]]}]}}]}];'
+        ).encode("utf-8")
+        # 10 weekly rows (all satisfying T+3 PIT lag <= 2026-12-16) with extreme latest net short
+        cftc_rows = []
+        base_nets = [10000, 11000, 9500, 10500, 10200, 9800, 10100, 10300, 9900, -45000]
+        for idx, net in enumerate(base_nets):
+            rep_day = (datetime(2026, 10, 6, tzinfo=CST) + timedelta(days=7 * idx)).strftime("%Y-%m-%d")
+            cftc_rows.append(
+                {
+                    "report_date_as_yyyy_mm_dd": rep_day,
+                    "cftc_contract_market_code": "13874A",
+                    "lev_money_positions_long": str(max(0, 60000 + net)),
+                    "lev_money_positions_short": "60000",
+                }
+            )
+        cftc_payload = json.dumps(cftc_rows).encode("utf-8")
+
+        def fake_reader(req, timeout=15, **kwargs) -> bytes:
+            if "hkex.com.hk" in req.full_url:
+                return hkex_js
+            if "publicreporting.cftc.gov" in req.full_url:
+                return cftc_payload
+            raise AssertionError(f"Unexpected URL: {req.full_url}")
+
+        with tempfile.TemporaryDirectory() as td:
+            empty_root = Path(td)
+            mf = rm.fetch_l2_microflow_inputs(
+                empty_root,
+                now_cst=now_dt,
+                timeout=10,
+                rate_limiter=_zero_limiter(),
+                reader=fake_reader,
+            )
+            self.assertAlmostEqual(mf["southbound_hkd_b"], 18.0, places=2)
+            self.assertLess(mf["cftc_tff_zscore"], -2.0)
+            self.assertEqual(mf["cftc_contract"], "SPX_E_MINI")
+            self.assertNotIn("margin_buy_pct", mf)  # NEVER fabricates unavailable margin_buy_pct
+
+            # Total failure fails soft to {} (NEVER fabricates values)
+            def fail_reader(req, timeout=15, **kwargs) -> bytes:
+                raise urllib.error.URLError("offline")
+
+            mf_empty = rm.fetch_l2_microflow_inputs(
+                empty_root,
+                now_cst=now_dt,
+                rate_limiter=_zero_limiter(),
+                reader=fail_reader,
+            )
+            self.assertEqual(mf_empty, {})
+
+    def test_run_once_include_l2_auto_wires_fetch_l2_microflow_inputs(self) -> None:
+        now_dt = datetime(2026, 12, 16, 15, 0, tzinfo=CST)
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            cfg = d / "notify.json"
+            cfg.write_text(
+                json.dumps({"outbox_path": str(d / "o.jsonl"), "dedupe_path": str(d / "d.json"), "providers": {}}),
+                encoding="utf-8",
+            )
+            store = rm.MonitorStateStore(db_path=d / "mon.sqlite3")
+            try:
+                with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                        mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                        mock.patch.object(rm, "fetch_bluesky_l2_signals", return_value=([], {})), \
+                        mock.patch.object(rm, "fetch_substack_l2_signals", return_value=([], {})), \
+                        mock.patch.object(
+                            rm,
+                            "fetch_prediction_market_l2_odds",
+                            return_value=({"total_markets": 0, "polymarket": [], "kalshi": []}, {}),
+                        ), \
+                        mock.patch.object(
+                            rm,
+                            "fetch_l2_microflow_inputs",
+                            return_value={"southbound_hkd_b": 19.2, "margin_buy_pct": 11.7},
+                        ) as m_mf:
+                    res = rm.run_once(
+                        store=store,
+                        dry_run=True,
+                        notify_config_path=cfg,
+                        now_cst=now_dt,
+                        include_l2=True,
+                    )
+                m_mf.assert_called_once()
+                l2 = res["l2_advisory"]
+                self.assertEqual(l2["counts_by_source"]["exchange_microflow_tff"], 2)
+                for sig in l2["signals"]:
+                    _assert_mandatory_l2_tags(self, sig)
+            finally:
+                store.close()
+
+    def test_r2_p1_pit_date_fails_closed_and_cftc_tff_friday_1530_et_lag_and_staleness(self) -> None:
+        from datetime import date
+
+        # _pit_date_usable() MUST fail closed on None / empty / whitespace
+        today = date(2026, 12, 16)
+        self.assertFalse(rm._pit_date_usable(None, today))
+        self.assertFalse(rm._pit_date_usable("", today))
+        self.assertFalse(rm._pit_date_usable("   ", today))
+        self.assertTrue(rm._pit_date_usable("2026-12-15", today))
+
+        # Local state missing observation dates MUST NOT leak
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            state_dir = root / "equity" / "state"
+            state_dir.mkdir(parents=True)
+            (state_dir / "market_state.json").write_text(
+                json.dumps(
+                    {
+                        "markets": {
+                            "hk_stock": {"southbound_daily_hkd_b": 20.0},
+                            "a_share": {"margin_buy_pct": 12.0},
+                            "us_stock": {"cftc_tff_zscore": -2.5},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                rm.fetch_l2_microflow_inputs(root, now_cst=datetime(2026, 12, 16, 15, 0, tzinfo=CST), allow_live_fetch=False),
+                {},
+            )
+
+            # Local cftc_tff_observation_date = Tuesday 2026-12-08 -> released Friday 2026-12-11 15:30 EST = Sat 2026-12-12 04:30 CST
+            (state_dir / "market_state.json").write_text(
+                json.dumps(
+                    {
+                        "markets": {
+                            "us_stock": {
+                                "cftc_tff_zscore": -2.4,
+                                "cftc_contract": "SPX_E_MINI",
+                                "cftc_tff_observation_date": "2026-12-08",
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # Friday 10:00 CST (18.5h early!) and Saturday 04:29 CST MUST reject
+            self.assertEqual(
+                rm.fetch_l2_microflow_inputs(root, now_cst=datetime(2026, 12, 11, 10, 0, tzinfo=CST), allow_live_fetch=False),
+                {},
+            )
+            self.assertEqual(
+                rm.fetch_l2_microflow_inputs(root, now_cst=datetime(2026, 12, 12, 4, 29, tzinfo=CST), allow_live_fetch=False),
+                {},
+            )
+            # Saturday 04:30 CST (exact Friday 15:30 EST release) MUST accept
+            ok_est = rm.fetch_l2_microflow_inputs(root, now_cst=datetime(2026, 12, 12, 4, 30, tzinfo=CST), allow_live_fetch=False)
+            self.assertAlmostEqual(ok_est["cftc_tff_zscore"], -2.4, places=2)
+            # Stale (>14 days old, 2026-12-23) MUST reject
+            self.assertEqual(
+                rm.fetch_l2_microflow_inputs(root, now_cst=datetime(2026, 12, 23, 10, 0, tzinfo=CST), allow_live_fetch=False),
+                {},
+            )
+
+            # Summer EDT DST check: Tuesday 2026-07-07 -> Friday 2026-07-10 15:30 EDT = Saturday 2026-07-11 03:30 CST
+            self.assertFalse(rm._cftc_tff_pit_usable("2026-07-07", datetime(2026, 7, 11, 3, 29, tzinfo=CST)))
+            self.assertTrue(rm._cftc_tff_pit_usable("2026-07-07", datetime(2026, 7, 11, 3, 30, tzinfo=CST)))
+
+        # Live CFTC TFF fetch enforces Friday 15:30 ET release lag AND max_age_days=14 staleness
+        # 9 historical Tuesdays (2026-10-06 .. 2026-12-01) + latest Tuesday 2026-12-08 with extreme outlier
+        cftc_rows = []
+        base_nets = [10000, 10100, 9900, 10050, 9950, 10020, 9980, 10010, 9990, -80000]
+        for idx, net in enumerate(base_nets):
+            rep_day = (datetime(2026, 10, 6, tzinfo=CST) + timedelta(days=7 * idx)).strftime("%Y-%m-%d")
+            cftc_rows.append(
+                {
+                    "report_date_as_yyyy_mm_dd": rep_day,
+                    "cftc_contract_market_code": "13874A",
+                    "lev_money_positions_long": str(max(0, 90000 + net)),
+                    "lev_money_positions_short": "90000",
+                }
+            )
+        cftc_bytes = json.dumps(cftc_rows).encode("utf-8")
+
+        def cftc_only_reader(req, timeout=15, **kwargs) -> bytes:
+            if "publicreporting.cftc.gov" in req.full_url:
+                return cftc_bytes
+            raise urllib.error.URLError("skip hkex")
+
+        with tempfile.TemporaryDirectory() as td:
+            empty_root = Path(td)
+            # Friday 2026-12-11 10:00 CST: 2026-12-08 row MUST be excluded (no early leak of -80000 outlier!)
+            mf_early = rm.fetch_l2_microflow_inputs(
+                empty_root,
+                now_cst=datetime(2026, 12, 11, 10, 0, tzinfo=CST),
+                rate_limiter=_zero_limiter(),
+                reader=cftc_only_reader,
+            )
+            self.assertIn("cftc_tff_zscore", mf_early)
+            self.assertGreater(mf_early["cftc_tff_zscore"], -1.5)  # computed without unreleased -80000 outlier!
+
+            # Saturday 2026-12-12 04:30 CST: 2026-12-08 row IS now released and produces extreme short z-score
+            mf_released = rm.fetch_l2_microflow_inputs(
+                empty_root,
+                now_cst=datetime(2026, 12, 12, 4, 30, tzinfo=CST),
+                rate_limiter=_zero_limiter(),
+                reader=cftc_only_reader,
+            )
+            self.assertLess(mf_released["cftc_tff_zscore"], -2.5)
+
+            # 2026-12-25 10:00 CST (17 days after latest row 2026-12-08 > max_age_days=14): MUST reject stale live data
+            mf_stale = rm.fetch_l2_microflow_inputs(
+                empty_root,
+                now_cst=datetime(2026, 12, 25, 10, 0, tzinfo=CST),
+                rate_limiter=_zero_limiter(),
+                reader=cftc_only_reader,
+            )
+            self.assertNotIn("cftc_tff_zscore", mf_stale)
+
+
 if __name__ == "__main__":
     unittest.main()

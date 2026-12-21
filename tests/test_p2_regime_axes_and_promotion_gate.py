@@ -1199,6 +1199,124 @@ class Wave2TrackCPromotionEvidenceAndVolConeTests(unittest.TestCase):
         self.assertNotEqual(sig_aligned["month_end_rebalance_60_40"].get("status"), "missing")
         self.assertIn("direction", sig_aligned["month_end_rebalance_60_40"])
 
+    def test_china_credit_policy_big12_and_cffex_basis_wiring_without_disk_reads(self) -> None:
+        # 1. Direct & ashare_capital_flow wiring achieves 100% china_credit_policy coverage with allow_disk_reads=False!
+        ms_full = {
+            "edition_id": "2026-12-16_1800",
+            "as_of_cst": "2026-12-16T18:00:00+08:00",
+            "markets": {
+                "a_share": {
+                    "pboc_total_net_100m": 1200.0,
+                    "margin_buy_pct_turnover": 9.1,
+                }
+            },
+            "rates_bonds_core": {
+                "cn_rates": {
+                    "dr007_pct": 1.55,
+                    "policy_rate_overnight_omo_pct": 1.40,
+                    "cgb2y_pct": 1.25,
+                    "cgb10y_pct": 1.75,
+                    "cgb30y_pct": 2.15,
+                }
+            },
+            "ashare_capital_flow": {
+                "as_of_cst": "2026-12-16T15:30:00+08:00",
+                "national_team_big12_net_flow_100m": 62.5,
+                "cffex_futures_basis_ann_pct": -1.8,
+            },
+        }
+        res_full = ra.build_regime_axes_from_repo(REPO_ROOT, market_state=ms_full, gold_snapshot={}, allow_disk_reads=False)
+        ax2 = res_full["axes"]["china_credit_policy"]
+        self.assertEqual(ax2["data_coverage_pct"], 100.0)
+        self.assertEqual(ax2["available_count"], 5)
+        inds = {i["id"]: i for i in ax2["indicators"]}
+        self.assertAlmostEqual(inds["national_team_big12_flow"]["value"], 62.5, places=2)
+        self.assertAlmostEqual(inds["cffex_futures_basis"]["value"], -1.8, places=2)
+
+        # 2. market_observation_tape quotes & computed IF basis + etf_shares_by_code wiring
+        tape_doc = {
+            "observed_through": "2026-12-16T16:00:00+08:00",
+            "markets": {
+                "a-share": {
+                    "quotes": [
+                        {"id": "national_team_big12_net_flow_100m", "value": 48.0, "observed_at": "2026-12-16T15:30:00+08:00"},
+                        {"id": "cffex_futures_basis_ann_pct", "value": -2.4, "observed_at": "2026-12-16T15:15:00+08:00"},
+                    ]
+                }
+            },
+        }
+        ms_min = {
+            "edition_id": "2026-12-16_1800",
+            "as_of_cst": "2026-12-16T18:00:00+08:00",
+            "markets": {"a_share": {}},
+        }
+        res_tape = ra.build_regime_axes_from_repo(
+            REPO_ROOT,
+            market_state=ms_min,
+            gold_snapshot={},
+            market_observation_tape=tape_doc,
+            allow_disk_reads=False,
+        )
+        inds_t = {i["id"]: i for i in res_tape["axes"]["china_credit_policy"]["indicators"]}
+        self.assertAlmostEqual(inds_t["national_team_big12_flow"]["value"], 48.0, places=2)
+        self.assertAlmostEqual(inds_t["cffex_futures_basis"]["value"], -2.4, places=2)
+
+        # 3. Future-dated ashare_capital_flow is strictly ignored (PIT fail-closed)
+        ms_future = {
+            **ms_min,
+            "ashare_capital_flow": {
+                "as_of_cst": "2026-12-17T09:00:00+08:00",
+                "national_team_big12_net_flow_100m": 999.0,
+                "cffex_futures_basis_ann_pct": 12.0,
+            },
+        }
+        res_future = ra.build_regime_axes_from_repo(REPO_ROOT, market_state=ms_future, gold_snapshot={}, allow_disk_reads=False)
+        inds_f = {i["id"]: i for i in res_future["axes"]["china_credit_policy"]["indicators"]}
+        self.assertFalse(inds_f["national_team_big12_flow"]["available"])
+        self.assertFalse(inds_f["cffex_futures_basis"]["available"])
+
+        # 4. Exact 0.0 values are preserved (never dropped by falsy `or`), post-cutoff futures prices never leak,
+        #    and naive ISO datetime with time component fails closed against tz-aware cutoff!
+        ms_zero = {
+            "edition_id": "2026-12-16_1800",
+            "as_of_cst": "2026-12-16T18:00:00+08:00",
+            "markets": {
+                "a_share": {
+                    "cffex_futures_basis_observation_date": "2026-12-16",
+                    "cffex_futures_basis_ann_pct": 0.0,
+                    "cffex_basis_ann_pct": 9.9,
+                    "national_team_big12": {"total_net_flow_cny_100m": 0.0, "net_flow_100m": 88.0},
+                }
+            },
+        }
+        res_zero = ra.build_regime_axes_from_repo(REPO_ROOT, market_state=ms_zero, gold_snapshot={}, allow_disk_reads=False)
+        inds_z = {i["id"]: i for i in res_zero["axes"]["china_credit_policy"]["indicators"]}
+        self.assertTrue(inds_z["cffex_futures_basis"]["available"])
+        self.assertEqual(inds_z["cffex_futures_basis"]["value"], 0.0)
+        self.assertTrue(inds_z["national_team_big12_flow"]["available"])
+        self.assertEqual(inds_z["national_team_big12_flow"]["value"], 0.0)
+
+        ms_post_fut = {
+            "edition_id": "2026-12-16_1800",
+            "as_of_cst": "2026-12-16T18:00:00+08:00",
+            "markets": {
+                "a_share": {
+                    "cffex_futures_basis_observation_date": "2026-12-17",
+                    "if_futures_close": 4100.0,
+                    "csi300_spot_close": 4000.0,
+                    "cffex_days_to_expiry": 30,
+                }
+            },
+        }
+        res_post_fut = ra.build_regime_axes_from_repo(REPO_ROOT, market_state=ms_post_fut, gold_snapshot={}, allow_disk_reads=False)
+        inds_pf = {i["id"]: i for i in res_post_fut["axes"]["china_credit_policy"]["indicators"]}
+        self.assertFalse(inds_pf["cffex_futures_basis"]["available"])
+
+        # Naive ISO datetime with time component fails closed against tz-aware cutoff
+        self.assertFalse(ra._within_cutoff("2026-12-16T15:00:00", "2026-12-16T18:00:00+08:00"))
+        self.assertTrue(ra._within_cutoff("2026-12-16T15:00:00+08:00", "2026-12-16T18:00:00+08:00"))
+        self.assertTrue(ra._within_cutoff("2026-12-16", "2026-12-16T18:00:00+08:00"))
+
 
 if __name__ == "__main__":
     unittest.main()

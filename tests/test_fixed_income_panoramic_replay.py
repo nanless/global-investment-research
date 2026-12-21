@@ -41,6 +41,15 @@ class FixedIncomePanoramicReplayTests(unittest.TestCase):
         self.assertEqual(evidence["model_cutoff_cst"], self.receipt["as_of_cst"])
         self.assertTrue(observed["layer4_cb_reit_repo"]["selected_cb_reit_inputs"])
         self.assertTrue(observed["layer4_cb_reit_repo"]["repo_calendar"])
+        # PR-3B institutional pricing fields replay deterministically without extra file reads
+        l1 = observed["layer1_sovereign_curves"]
+        self.assertLess(l1["cn_curve"]["afns_convexity_bp"]["30Y"], l1["cn_curve"]["afns_convexity_bp"]["10Y"])
+        self.assertIn("nyfed_acm_threefytp10", l1["us_curve"])
+        self.assertIn("cross_holder_after_tax_yield_table", l1)
+        creit = observed["layer4_cb_reit_repo"]["c_reits"]
+        self.assertIn("rlut_finite_tenure_decay", creit)
+        self.assertIsNotNone(creit["franchise_zero_terminal_model"]["sample_14y_toll_energy"]["macaulay_duration_years"])
+        self.assertIsNotNone(creit["franchise_zero_terminal_model"]["sample_14y_toll_energy"]["matched_cgb_yield_pct"])
 
     def test_later_damaged_receipt_is_filtered_before_read(self):
         later = self.captured + timedelta(days=1)

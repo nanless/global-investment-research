@@ -130,6 +130,128 @@ console.log(JSON.stringify({
         for key in ("partial_saving_pv_rmb", "full_saving_pv_rmb", "lost_tax_pv_rmb"):
             self.assertEqual(result["loan"][key], mt[key])
 
+    def test_seven_route_decision_tree_and_crs_loss_asymmetry(self):
+        # 1. All 7 routes present & daily purchase limit creates positive queue opportunity cost on qdii_otc
+        r7 = cross_border_tools.compute_seven_route_comparison(
+            principal_wan=50.0, years=10, qdii_daily_limit_rmb=5000.0, qdii_premium_pct=2.0,
+            hk_tax_domicile="RED_28%", mrf_code="968001", usd_cny=7.20,
+            annual_returns_pct=[25.0, -20.0],
+        )
+        by_id = {r["id"]: r for r in r7["routes"]}
+        self.assertEqual(
+            list(by_id.keys()),
+            ["qdii_otc", "qdii_etf", "stock_connect", "mrf", "wmc_2", "us_etf", "ucits_ie"],
+        )
+        self.assertGreater(by_id["qdii_otc"]["queue_days"], 1)
+        self.assertGreater(by_id["qdii_otc"]["queue_opportunity_cost_rmb"], 0.0)
+        self.assertTrue(by_id["qdii_etf"]["blocked_premium"])
+        self.assertFalse(by_id["qdii_etf"]["is_best"])
+        self.assertEqual(by_id["stock_connect"]["effective_div_tax_pct"], 28.0)
+        self.assertEqual(by_id["stock_connect"]["cgt_exempt_until"], "2027-12-31")
+        self.assertEqual(by_id["mrf"]["mainland_sales_cap_pct"], 80.0)
+        self.assertEqual(by_id["wmc_2"]["closed_loop_quota_rmb"], 3000000)
+        self.assertTrue(by_id["us_etf"]["us_estate_tax_applies"])
+        self.assertTrue(by_id["us_etf"]["estate_cliff_exceeded"])
+        self.assertFalse(by_id["ucits_ie"]["us_estate_tax_applies"])
+        self.assertEqual(r7["safe_annual_quota_usd"], 50000)
+
+        # 2. MRF banned code 968118, WMC >3M quota, US PTP USO blocked from best
+        r7_blocked = cross_border_tools.compute_seven_route_comparison(
+            principal_wan=350.0, mrf_code="968118", us_ticker="USO",
+        )
+        b_map = {r["id"]: r for r in r7_blocked["routes"]}
+        self.assertTrue(b_map["mrf"]["blocked_compliance"])
+        self.assertTrue(b_map["wmc_2"]["exceeds_quota"])
+        self.assertTrue(b_map["wmc_2"]["blocked_compliance"])
+        self.assertTrue(b_map["us_etf"]["blocked_compliance"])
+        self.assertTrue(b_map["us_etf"]["ptp_1446f_warning"]["is_ptp_1446f"])
+
+        # 3. CRS annual loss asymmetry: +25% then -20% => 0% pre-tax return, yet CRS still levies tax on Year 1!
+        asym = tax_rules.simulate_crs_annual_loss_asymmetry([25.0, -20.0], principal_rmb=500000.0)
+        self.assertAlmostEqual(asym["pre_tax_terminal_rmb"], 500000.0, places=2)
+        self.assertEqual(asym["symmetric_carryforward_tax_rmb"], 0.0)
+        self.assertGreater(asym["crs_no_carryforward_tax_rmb"], 0.0)
+        self.assertTrue(asym["tax_paid_despite_net_loss"])
+        self.assertGreater(asym["terminal_wealth_drag_rmb"], 0.0)
+
+        # 4. Server-rendered 7-route tree HTML contains all 7 routes & expanded SAFE quota notice
+        tree_html = cross_border_tools.render_seven_route_decision_tree()
+        self.assertIn("data-route7-tree", tree_html)
+        self.assertIn("50,000 美元", tree_html)
+        self.assertIn("国家外汇管理局（SAFE）便利化额度", tax_rules.SAFE_FACILITATION_QUOTA_NOTICE_ZH)
+        self.assertIn("国家外汇管理局（SAFE）便利化额度", tree_html)
+
+    def test_channel_actuarial_upgrades_boundaries(self):
+        # 1. Mortgage equal-principal saves more nominal interest than equal-installment; shorten beats reduce on interest
+        mc = hc.compute_mortgage_comparison(
+            mortgage_rate_pct=3.05, remaining_principal_rmb=800000, remaining_months=240,
+            partial_prepayment_rmb=200000, candidate_after_tax_yield_pct=1.70, repayment_method="equal_installment",
+        )
+        self.assertGreater(mc["equal_principal_interest_saving_vs_installment_rmb"], 0.0)
+        self.assertGreater(mc["shorten_term"]["interest_saved_rmb"], mc["reduce_payment"]["interest_saved_rmb"])
+        self.assertEqual(mc["better_nominal_interest_mode"], "shorten_term")
+        self.assertEqual(mc["better_pv_mode"], "shorten_term")
+
+        # 2. Optimal mortgage tail principal keeps minimum tail & exact first_payment_per_10k_rmb
+        opt = hc.optimal_mortgage_tail_principal(
+            mortgage_rate_pct=3.05, remaining_principal_rmb=800000, remaining_months=240,
+            candidate_after_tax_yield_pct=1.70, claim_first_mortgage_deduction=True,
+            marginal_tax_pct=20.0, deductible_months=120, min_tail_principal_rmb=10000.0,
+        )
+        self.assertEqual(opt["strategy"], "keep_min_tail_for_deduction")
+        self.assertEqual(opt["optimal_tail_principal_rmb"], 10000.0)
+        self.assertEqual(opt["first_payment_per_10k_rmb"], 55.71)
+        self.assertGreater(opt["net_pv_vs_full_payoff_rmb"], 0.0)
+        opt360 = hc.optimal_mortgage_tail_principal(
+            mortgage_rate_pct=3.05, remaining_principal_rmb=800000, remaining_months=360,
+        )
+        self.assertEqual(opt360["first_payment_per_10k_rmb"], 42.43)
+
+        # 3. Reverse-repo holiday arbitrage beats MMF on T-2 4-day occupancy & GC007 occupies 7 days on 3-day holiday
+        repo = hc.reverse_repo_holiday_arbitrage(principal_rmb=100000, holiday_days=3, mmf_yield_pct=1.50)
+        self.assertEqual(repo["best_by_yield_code"], "GC001")
+        self.assertTrue(repo["rows"][0]["beats_mmf"])
+        self.assertEqual(repo["rows"][3]["actual_occupied_days"], 7)
+        repo7 = hc.reverse_repo_holiday_arbitrage(principal_rmb=100000, holiday_days=7, mmf_yield_pct=1.50)
+        self.assertEqual(repo7["rows"][3]["actual_occupied_days"], 8)
+
+        # 4. FX dual-track PnL: existing FX beats new conversion by entry spread drag
+        fx = hc.fx_dual_track_pnl(principal_rmb=100000, entry_spread_pct=0.30, exit_spread_pct=0.30, fx_change_pct=0.0)
+        self.assertGreater(fx["existing_fx_track"]["terminal_rmb"], fx["new_conversion_track"]["terminal_rmb"])
+        self.assertGreater(fx["new_conversion_entry_drag_rmb"], 0.0)
+
+        # 5. CSRC 2026 T-share (0% advisory) vs A/C share, plus pending redemption returns None
+        sc = hc.csrc_2026_share_class_compare(fund_type="equity", hold_days=365, amount_rmb=100000, t_advisory_fee_pa_pct=0.0)
+        self.assertEqual(sc["cheapest_share"], "T")
+        self.assertEqual(sc["t_share"]["total_fee_rmb"], 0.0)
+        sc_pending = hc.csrc_2026_share_class_compare(fund_type="bond", hold_days=30, amount_rmb=100000)
+        self.assertTrue(sc_pending["redemption_pending"])
+        self.assertIsNone(sc_pending["cheapest_share"])
+
+        # 6. Insurance 4-scenario NFRA-374 monotonicity + multi-cashflow annuity IRR
+        ins4 = hc.insurance_dividend_stress_4scenarios(
+            annual_premium_rmb=50000, pay_years=5, hold_years=20,
+            surrender_value_rmb=360000, guaranteed_surrender_rmb=280000,
+        )
+        irrs = [s["true_irr_pct"] for s in ins4["scenarios"]]
+        self.assertEqual([s["realize_pct"] for s in ins4["scenarios"]], [0.0, 50.0, 70.0, 100.0])
+        self.assertEqual(irrs, sorted(irrs))
+
+        ann = hc.annuity_multi_cashflow_irr(
+            annual_premium_rmb=50000, pay_years=5, payout_start_year=10, payout_end_year=30,
+            annual_payout_rmb=20000, terminal_value_rmb=0.0,
+        )
+        self.assertIsNotNone(ann["irr_pct"])
+        self.assertGreater(ann["irr_pct"], 2.0)
+        self.assertEqual(ann["payback_year"], 22)
+
+        # 7. Personal pension 6 triggers & shorter horizon gives larger tax-arbitrage IRR boost
+        self.assertEqual(len(hc.PERSONAL_PENSION_EARLY_TRIGGERS), 6)
+        life = hc.personal_pension_lifecycle_irr(marginal_tax_pct=20, years_to_retire=10, gross_return_pct=4.0)
+        self.assertEqual(life["early_withdrawal_trigger_count"], 6)
+        h_map = {row["years_to_retire"]: row["irr_boost_over_gross_bp"] for row in life["horizon_sensitivity"]}
+        self.assertGreater(h_map[5], h_map[20])
+
 
 if __name__ == "__main__":
     unittest.main()

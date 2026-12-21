@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import unittest
 
+from scripts.gir_core import deposit_insurance as core_di
 from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels, evaluate_fixed_income_panoramic
 from scripts.models_v2.deposit_insurance import compare_deposit_accounts
 from scripts.models_v2.method_cards import _file_signatures
@@ -296,3 +297,61 @@ class DepositScorerTests(unittest.TestCase):
             self.assertEqual(metrics["single_bank_exceeds_50w"], exceeded)
             self.assertNotIn("deposit_account_comparison", metrics)
             self.assertEqual(result["user_profile"]["single_bank_deposit_rmb"], amount)
+
+
+class GirCoreDepositInsuranceAndCdLadderTests(unittest.TestCase):
+    def test_multi_bank_safe_principal_cap_and_interest_overflow_warning(self):
+        # 5Y @ 2.0% simple interest -> factor = 1.10 -> safe cap <= 454,545.45
+        res = core_di.multi_bank_safe_principal_cap(2.0, 5.0, total_deposit_yuan=470000.0)
+        self.assertAlmostEqual(res["max_safe_principal_per_bank_yuan"], 454545.45, places=2)
+        self.assertLessEqual(res["max_safe_principal_per_bank_yuan"] * 1.10, 500000.0)
+        self.assertEqual(res["max_safe_principal_floor_yuan"], 454545)
+        self.assertTrue(res["interest_overflow_warning"])
+        self.assertTrue(res["principal_within_cap_but_interest_overflows"])
+        self.assertEqual(res["min_bank_count"], 2)
+        self.assertAlmostEqual(res["single_bank_maturity_total_yuan"], 517000.0, places=2)
+        self.assertAlmostEqual(res["interest_overflow_yuan"], 17000.0, places=2)
+
+        # Safe principal inside cap -> 1 bank, no overflow warning
+        safe = core_di.multi_bank_safe_principal_cap(2.0, 5.0, total_deposit_yuan=450000.0)
+        self.assertFalse(safe["interest_overflow_warning"])
+        self.assertEqual(safe["min_bank_count"], 1)
+        self.assertEqual(safe["interest_overflow_yuan"], 0.0)
+
+        # Large multi-bank deposit: 1.5M @ 2.0% 5Y -> maturity 1.65M -> needs ceil(1.65M/500k) = 4 banks
+        large = core_di.multi_bank_safe_principal_cap(2.0, 5.0, total_deposit_yuan=1500000.0)
+        self.assertEqual(large["min_bank_count"], 4)
+        self.assertLessEqual(large["recommended_per_bank_principal_yuan"] * 1.10, 500000.0)
+
+        # Exact half-up rounding edge: 917431.19 @ 3.0% 3Y (factor 1.09) -> 2 banks, tot/2 = 458715.595
+        # Must floor to 458715.59 (<= max_safe_principal_per_bank_yuan), NEVER round up to 458715.60!
+        edge = core_di.multi_bank_safe_principal_cap(3.0, 3.0, total_deposit_yuan=917431.19)
+        self.assertEqual(edge["min_bank_count"], 2)
+        self.assertEqual(edge["max_safe_principal_per_bank_yuan"], 458715.59)
+        self.assertEqual(edge["recommended_per_bank_principal_yuan"], 458715.59)
+        self.assertLessEqual(edge["recommended_per_bank_principal_yuan"], edge["max_safe_principal_per_bank_yuan"])
+        self.assertLessEqual(edge["recommended_per_bank_principal_yuan"] * 1.09, 500000.0)
+
+    def test_pboc_2027_cd_threshold_and_ladder_conservation(self):
+        self.assertEqual(core_di.CD_MIN_THRESHOLD_CURRENT_YUAN, 200000)
+        self.assertEqual(core_di.CD_MIN_THRESHOLD_2027_YUAN, 100000)
+        self.assertEqual(core_di.CD_THRESHOLD_EFFECTIVE_DATE, "2027-03-21")
+        self.assertEqual(core_di.cd_min_threshold_yuan("2027-03-20"), 200000)
+        self.assertEqual(core_di.cd_min_threshold_yuan("2027-03-21"), 100000)
+        self.assertEqual(core_di.cd_min_threshold_yuan("2028-01-01"), 100000)
+
+        # ¥300,000 split into 3 rungs (¥100,000 each): fails 200k pre-2027-03-21, passes 100k on 2027-03-21
+        pre = core_di.build_cd_ladder(300000, tenors_years=(1, 2, 3), as_of_date="2027-03-20")
+        self.assertEqual(pre["cd_threshold_yuan"], 200000)
+        self.assertFalse(pre["all_rungs_meet_cd_threshold"])
+        self.assertEqual(pre["max_affordable_rungs_at_cd_threshold"], 1)
+
+        post = core_di.build_cd_ladder(
+            300001, tenors_years=(1, 2, 3), rates_pct=(1.50, 1.70, 1.90), as_of_date="2027-03-21"
+        )
+        self.assertEqual(post["cd_threshold_yuan"], 100000)
+        self.assertTrue(post["all_rungs_meet_cd_threshold"])
+        self.assertEqual(sum(r["principal_yuan"] for r in post["rungs"]), 300001)
+        self.assertEqual(post["rungs"][0]["maturity_date"], "2028-03-21")
+        self.assertEqual(post["rungs"][2]["maturity_date"], "2030-03-21")
+        self.assertGreater(post["total_maturity_interest_yuan"], 0.0)

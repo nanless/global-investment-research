@@ -28,9 +28,9 @@ Phase P2 upgrades:
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import math
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 if "." in __package__:
     from ..gir_core.calendars import MAINLAND_CASH_CLOSURES
@@ -83,6 +83,538 @@ _EXPM1_ARG_MAX: float = 5.0
 # Canonical live factor-to-cone shrinkage constants (shared across all valuation engines).
 CANONICAL_DRIFT_SHRINK_20D: float = 0.35
 CANONICAL_VOL_SHRINK: float = 0.60
+
+# Supported PIT Implied Volatility benchmarks for VRP conditioning.
+SUPPORTED_VRP_IV_SYMBOLS: tuple[str, ...] = ("VIX", "VIX3M", "GVZ", "OVX", "VHSI")
+_VRP_PRIOR_RATIO: dict[str, float] = {
+    "VIX": 1.15,
+    "VHSI": 1.15,
+    "GVZ": 1.10,
+    "OVX": 1.12,
+}
+_EVENT_TIER1_KEYWORDS: tuple[str, ...] = (
+    "FOMC",
+    "FED RATE",
+    "FEDERAL RESERVE",
+    "CPI",
+    "NFP",
+    "NONFARM",
+    "NON-FARM",
+    "美联储",
+    "议息",
+    "利率决议",
+    "非农",
+)
+_EVENT_TIER1B_KEYWORDS: tuple[str, ...] = (
+    "PBOC",
+    "LPR",
+    "MLF",
+    "EARNINGS",
+    "央行",
+    "降准",
+    "降息",
+    "政治局",
+    "财报",
+    "季报",
+    "年报",
+    "业绩",
+)
+_EVENT_TIER2_KEYWORDS: tuple[str, ...] = ("ECB", "BOJ", "PCE", "GDP", "PMI")
+_EVENT_IGNORED_STATUSES: frozenset[str] = frozenset({"unverified", "rumor", "cancelled", "rejected", "invalid"})
+
+
+def _parse_iso_day(val: Any) -> date | None:
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    if isinstance(val, str):
+        s = val.strip()
+        if len(s) >= 10:
+            try:
+                return date.fromisoformat(s[:10])
+            except ValueError:
+                return None
+    return None
+
+
+def _parse_iso_dt_opt(val: Any) -> datetime | None:
+    if isinstance(val, datetime):
+        return val
+    if isinstance(val, str):
+        s = val.strip()
+        if len(s) > 10:
+            try:
+                return datetime.fromisoformat(s.replace("Z", "+00:00"))
+            except ValueError:
+                return None
+    return None
+
+
+def _extract_dated_positive_series(
+    series: Any,
+    cutoff_day: date,
+    *,
+    allow_ohlc_rv: bool = False,
+) -> list[tuple[date, float]]:
+    """Extract strictly causal `(date, value)` pairs with `date <= cutoff_day` and finite `value > 0`."""
+    if series is None:
+        return []
+    raw_by_day: dict[date, float] = {}
+    ohlc_closes: dict[date, float] = {}
+    is_ohlc = False
+
+    if isinstance(series, Mapping):
+        for k, v in series.items():
+            d = _parse_iso_day(k)
+            if d is None or d > cutoff_day or isinstance(v, bool):
+                continue
+            try:
+                fv = float(v)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(fv) and fv > 0.0:
+                raw_by_day[d] = fv
+    elif isinstance(series, Sequence) and not isinstance(series, (str, bytes)):
+        for row in series:
+            if not isinstance(row, (list, tuple)) or len(row) < 2:
+                continue
+            d = _parse_iso_day(row[0])
+            if d is None or d > cutoff_day:
+                continue
+            val_idx = 4 if len(row) >= 5 else 1
+            raw_v = row[val_idx]
+            if isinstance(raw_v, bool):
+                continue
+            try:
+                fv = float(raw_v)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(fv) or fv <= 0.0:
+                continue
+            if len(row) >= 5 and allow_ohlc_rv:
+                is_ohlc = True
+                ohlc_closes[d] = fv
+            else:
+                raw_by_day[d] = fv
+    else:
+        return []
+
+    if is_ohlc and ohlc_closes:
+        ordered = sorted(ohlc_closes.items())
+        if len(ordered) < 21:
+            return []
+        rv_out: list[tuple[date, float]] = []
+        log_rets: list[float] = []
+        for i in range(1, len(ordered)):
+            log_rets.append(math.log(ordered[i][1] / ordered[i - 1][1]))
+            if len(log_rets) >= 20:
+                win = log_rets[-20:]
+                mu = sum(win) / 20.0
+                var = sum((r - mu) ** 2 for r in win) / 19.0
+                rv_ann = math.sqrt(max(var, 1e-10) * 252.0) * 100.0
+                if math.isfinite(rv_ann) and rv_ann > 0.0:
+                    rv_out.append((ordered[i][0], rv_ann))
+        return rv_out
+
+    return sorted(raw_by_day.items())
+
+
+def _advance_weekdays(start: date, sessions: int) -> date:
+    """Advance `start` forward by `sessions` Mon-Fri trading weekdays."""
+    cur = start
+    remaining = sessions
+    while remaining > 0:
+        cur += timedelta(days=1)
+        if cur.weekday() < 5:
+            remaining -= 1
+    return cur
+
+
+def compute_pit_vrp_vol_adjustment(
+    iv_series: Any,
+    rv_series: Any,
+    *,
+    as_of_date: date | datetime | str,
+    term_iv_series: Any = None,
+    instrument: str | None = None,
+) -> float:
+    """Strictly causal PIT Implied Volatility / Variance Risk Premium (VRP) vol multiplier.
+
+    Supports `VIX`/`VIX3M`, `GVZ`, `OVX`, and `VHSI`. Strictly filters all inputs to
+    `date <= as_of_date`, returns neutral `1.0` whenever genuine IV or RV is absent or
+    stale (`abs((iv_last_day - rv_last_day).days) > 10`), harmonizes decimal-vs-pct
+    RV/IV scale cleanly, and clamps defensively to `[0.75, 1.55]`.
+    """
+    cutoff = _parse_iso_day(as_of_date)
+    if cutoff is None:
+        return 1.0
+    iv_pts = _extract_dated_positive_series(iv_series, cutoff, allow_ohlc_rv=False)
+    rv_pts = _extract_dated_positive_series(rv_series, cutoff, allow_ohlc_rv=True)
+    if not iv_pts or not rv_pts:
+        return 1.0
+
+    iv_last_day, iv_now = iv_pts[-1]
+    rv_last_day, rv_now = rv_pts[-1]
+    if abs((iv_last_day - rv_last_day).days) > 10:
+        return 1.0
+    if rv_now <= 1e-8 or not (math.isfinite(iv_now) and math.isfinite(rv_now)):
+        return 1.0
+
+    # Harmonize decimal annualized vol (e.g. 0.16) vs percentage-point vol (e.g. 16.0).
+    iv_med = _empirical_quantile(sorted(v for _, v in iv_pts), 0.50)
+    rv_med = _empirical_quantile(sorted(v for _, v in rv_pts), 0.50)
+    if iv_med >= 3.0 and rv_med <= 2.0 and (iv_med / max(rv_med, 1e-8)) >= 10.0:
+        rv_pts = [(d, v * 100.0) for d, v in rv_pts]
+        rv_now = rv_pts[-1][1]
+    elif rv_med >= 3.0 and iv_med <= 2.0 and (rv_med / max(iv_med, 1e-8)) >= 10.0:
+        iv_pts = [(d, v * 100.0) for d, v in iv_pts]
+        iv_now = iv_pts[-1][1]
+
+    iv_map = dict(iv_pts)
+    rv_map = dict(rv_pts)
+    common_days = sorted(set(iv_map.keys()) & set(rv_map.keys()))
+    if len(common_days) >= 10:
+        hist_ratios = sorted(iv_map[d] / rv_map[d] for d in common_days if rv_map[d] > 1e-8)
+        expected_vrp = max(0.85, min(1.60, _empirical_quantile(hist_ratios, 0.50)))
+    else:
+        sym = str(instrument or "").strip().upper()
+        expected_vrp = _VRP_PRIOR_RATIO.get(sym, 1.15)
+
+    debiased_ratio = (iv_now / rv_now) / expected_vrp
+    base_mult = 1.0 + 0.40 * (debiased_ratio - 1.0)
+
+    term_mult = 1.0
+    if term_iv_series is not None:
+        term_pts = _extract_dated_positive_series(term_iv_series, cutoff, allow_ohlc_rv=False)
+        if term_pts and abs((iv_last_day - term_pts[-1][0]).days) <= 10 and term_pts[-1][1] > 1e-8:
+            term_now = term_pts[-1][1]
+            if iv_now >= 3.0 and term_now <= 2.0 and (iv_now / term_now) >= 10.0:
+                term_now *= 100.0
+            term_ratio = iv_now / term_now
+            term_mult = max(0.88, min(1.25, 1.0 + 0.45 * (term_ratio - 0.94)))
+
+    return round(max(0.75, min(1.55, base_mult * term_mult)), 4)
+
+
+def scheduled_event_variance_multiplier(
+    as_of_date: date | datetime | str,
+    horizon: int,
+    policy_calendar_events: Any,
+) -> float:
+    """Scale horizon variance smoothly for verified upcoming scheduled macro/earnings events.
+
+    Counts ONLY events strictly inside `(as_of_date, advance_weekdays(as_of_date, horizon)]`
+    whose `known_at` (or `known_at_cst`/`published_at`/`announced_at`) timestamp is verified
+    `<= as_of_date` (failing closed if `as_of_date` is timezone-aware and `known_at` is a
+    naive ISO datetime). Capped defensively in `[1.0, 1.45]`.
+    """
+    cutoff_day = _parse_iso_day(as_of_date)
+    if cutoff_day is None or not isinstance(horizon, int) or isinstance(horizon, bool) or horizon < 1:
+        return 1.0
+    cutoff_dt = _parse_iso_dt_opt(as_of_date)
+
+    if isinstance(policy_calendar_events, Mapping):
+        raw_events = policy_calendar_events.get("events") or policy_calendar_events.get("event_records") or ()
+    elif isinstance(policy_calendar_events, Sequence) and not isinstance(policy_calendar_events, (str, bytes)):
+        raw_events = policy_calendar_events
+    else:
+        return 1.0
+
+    end_day = _advance_weekdays(cutoff_day, horizon)
+    seen_keys: set[tuple[date, str]] = set()
+    total_jump_days = 0.0
+
+    for ev in raw_events:
+        if not isinstance(ev, Mapping):
+            continue
+        status = str(ev.get("status") or "").strip().lower()
+        if status in _EVENT_IGNORED_STATUSES:
+            continue
+        ev_day = _parse_iso_day(ev.get("date_cst") or ev.get("event_date") or ev.get("date"))
+        if ev_day is None or not (cutoff_day < ev_day <= end_day):
+            continue
+
+        # Strict PIT causality check: event schedule must be known on or before as_of_date.
+        raw_known = (
+            ev.get("known_at")
+            or ev.get("known_at_cst")
+            or ev.get("published_at")
+            or ev.get("announced_at")
+        )
+        known_day = _parse_iso_day(raw_known)
+        if known_day is None:
+            continue
+        raw_known_str = raw_known.strip() if isinstance(raw_known, str) else ""
+        has_time_component = isinstance(raw_known, datetime) or (
+            len(raw_known_str) > 10 and ("T" in raw_known_str or "t" in raw_known_str or " " in raw_known_str)
+        )
+        known_dt = _parse_iso_dt_opt(raw_known)
+        if has_time_component and known_dt is None:
+            continue
+        if cutoff_dt is not None and cutoff_dt.tzinfo is not None:
+            if known_dt is not None:
+                if known_dt.tzinfo is None:
+                    continue
+                if known_dt > cutoff_dt:
+                    continue
+            elif known_day > cutoff_day:
+                continue
+        elif cutoff_dt is not None and known_dt is not None and known_dt.tzinfo is None:
+            if known_dt > cutoff_dt:
+                continue
+        elif known_day > cutoff_day:
+            continue
+
+        hay = " ".join(
+            str(ev.get(k) or "")
+            for k in ("event_type", "category", "title", "name", "event_id")
+        ).upper()
+        tier = str(ev.get("impact_tier") or "").strip().upper()
+        if any(kw in hay for kw in _EVENT_TIER1_KEYWORDS):
+            share, tag = 0.65, "tier1_macro"
+        elif any(kw in hay for kw in _EVENT_TIER1B_KEYWORDS):
+            share, tag = 0.50, "tier1b_policy_earnings"
+        elif tier in ("P0", "P1") or any(kw in hay for kw in _EVENT_TIER2_KEYWORDS):
+            share, tag = 0.35, "tier2_macro"
+        else:
+            continue
+
+        dedup_key = (ev_day, str(ev.get("event_id") or f"{tag}:{hay[:32]}"))
+        if dedup_key in seen_keys:
+            continue
+        seen_keys.add(dedup_key)
+        total_jump_days += share
+
+    raw_mult = 1.0 + total_jump_days / float(horizon)
+    return round(max(1.0, min(1.45, raw_mult)), 4)
+
+
+def ridge_vol_conditioning(
+    axis_history: Sequence[Any],
+    rv_targets: Sequence[Any],
+    current_axes: Any,
+    *,
+    ridge_lambda: float = 5.0,
+) -> float:
+    """Strictly causal 5-axis Ridge volatility multiplier conditioning (`t < now` only).
+
+    Fits an intercept + L2-regularized log-volatility regression on `(axis_history, rv_targets)`,
+    returning neutral `1.0` when fewer than 30 valid samples exist. Clamped to `[0.75, 1.50]`.
+    """
+    if not axis_history or not rv_targets or len(axis_history) != len(rv_targets) or current_axes is None:
+        return 1.0
+    lam = float(ridge_lambda) if (isinstance(ridge_lambda, (int, float)) and not isinstance(ridge_lambda, bool) and math.isfinite(float(ridge_lambda)) and float(ridge_lambda) > 0.0) else 5.0
+
+    # Determine consistent feature extraction mode (dict keys vs fixed-length sequence).
+    if isinstance(current_axes, Mapping):
+        key_set: set[str] = set()
+        for row in axis_history:
+            if isinstance(row, Mapping):
+                key_set.update(str(k) for k in row.keys())
+        keys = sorted(k for k in key_set if k in current_axes)
+        if not keys:
+            return 1.0
+
+        def _extract_vec(obj: Any) -> list[float | None] | None:
+            if not isinstance(obj, Mapping):
+                return None
+            vec: list[float | None] = []
+            for k in keys:
+                v = obj.get(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
+                    vec.append(float(v))
+                else:
+                    vec.append(None)
+            return vec
+    elif isinstance(current_axes, Sequence) and not isinstance(current_axes, (str, bytes)):
+        p_dim = len(current_axes)
+        if p_dim == 0:
+            return 1.0
+
+        def _extract_vec(obj: Any) -> list[float | None] | None:
+            if not isinstance(obj, Sequence) or isinstance(obj, (str, bytes)) or len(obj) != p_dim:
+                return None
+            vec: list[float | None] = []
+            for v in obj:
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
+                    vec.append(float(v))
+                else:
+                    vec.append(None)
+            return vec
+    else:
+        return 1.0
+
+    cur_raw = _extract_vec(current_axes)
+    if cur_raw is None or not any(v is not None for v in cur_raw):
+        return 1.0
+    p = len(cur_raw)
+
+    rows_x: list[list[float | None]] = []
+    rows_y: list[float] = []
+    for x_obj, y_raw in zip(axis_history, rv_targets):
+        if isinstance(y_raw, bool) or not isinstance(y_raw, (int, float)):
+            continue
+        yf = float(y_raw)
+        if not math.isfinite(yf) or yf <= 0.0:
+            continue
+        vec = _extract_vec(x_obj)
+        if vec is None or not any(v is not None for v in vec):
+            continue
+        rows_x.append(vec)
+        rows_y.append(math.log(yf))
+
+    n_valid = len(rows_y)
+    if n_valid < 30:
+        return 1.0
+
+    mean_y = sum(rows_y) / float(n_valid)
+    means: list[float] = []
+    stds: list[float] = []
+    for j in range(p):
+        col = [r[j] for r in rows_x if r[j] is not None]
+        if len(col) < 5:
+            means.append(0.0)
+            stds.append(1.0)
+            continue
+        mj = sum(col) / float(len(col))
+        vj = sum((v - mj) ** 2 for v in col) / max(1, len(col) - 1)
+        means.append(mj)
+        stds.append(math.sqrt(vj) if vj > 1e-12 else 1.0)
+
+    gram = IncrementalGramRidge(1 + p, alpha=lam, penalize_intercept=False, track_history=False)
+    for vec, log_rv in zip(rows_x, rows_y):
+        feats = [1.0]
+        for j in range(p):
+            v = vec[j]
+            feats.append(max(-4.0, min(4.0, (v - means[j]) / stds[j])) if v is not None else 0.0)
+        gram.add(feats, log_rv - mean_y)
+
+    weights = gram.solve()
+    cur_feats = [1.0]
+    for j in range(p):
+        v = cur_raw[j]
+        cur_feats.append(max(-4.0, min(4.0, (v - means[j]) / stds[j])) if v is not None else 0.0)
+    delta_log = sum(w * x for w, x in zip(weights, cur_feats))
+    if not math.isfinite(delta_log):
+        return 1.0
+    mult = math.exp(max(-2.0, min(2.0, delta_log)))
+    return round(max(0.75, min(1.50, mult)), 4)
+
+
+def _normalize_bar_row(row: Any) -> tuple[date, list[Any]] | None:
+    if not isinstance(row, (list, tuple)) or len(row) < 2:
+        return None
+    d = _parse_iso_day(row[0])
+    if d is None:
+        return None
+    if len(row) >= 5:
+        if any(isinstance(v, bool) for v in row[1:5]):
+            return None
+        try:
+            o, h, low, c = (float(v) for v in row[1:5])
+        except (TypeError, ValueError):
+            return None
+        if not all(math.isfinite(p) and p > 0.0 for p in (o, h, low, c)):
+            return None
+        if h < max(o, c) or low > min(o, c):
+            return None
+        vol = row[5] if len(row) >= 6 else 0
+        return d, [d.isoformat(), o, h, low, c, vol]
+    if isinstance(row[1], bool):
+        return None
+    try:
+        c = float(row[1])
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(c) or c <= 0.0:
+        return None
+    return d, [d.isoformat(), c, c, c, c, 0]
+
+
+def stitch_long_history_bars(
+    primary_bars: Sequence[Sequence[Any]] | None,
+    supplemental_bars: Sequence[Sequence[Any]] | None,
+    *,
+    min_target_bars: int = 600,
+) -> list[list[Any]]:
+    """Deterministic causal bar stitcher prepending earlier history without cliffs or lookahead.
+
+    Aligns overlapping dates at the stitch boundary:
+      - Applies exact median overlap ratio `med_ratio` backward-scaling to supplemental OHLC
+        prices so no artificial return jump occurs at the stitch boundary, while rejecting
+        overlap scale ratios outside `[0.05, 20.0]` or high dispersion (`max/min > 1.05`).
+      - Never alters `primary_bars` and never appends supplemental dates on or after `primary_bars[0]`.
+    """
+    p_map: dict[date, list[Any]] = {}
+    for row in primary_bars or ():
+        norm = _normalize_bar_row(row)
+        if norm is not None:
+            p_map[norm[0]] = norm[1]
+    p_dates = sorted(p_map.keys())
+    primary_out = [p_map[d] for d in p_dates]
+
+    if not p_dates:
+        s_only: dict[date, list[Any]] = {}
+        for row in supplemental_bars or ():
+            norm = _normalize_bar_row(row)
+            if norm is not None:
+                s_only[norm[0]] = norm[1]
+        return [s_only[d] for d in sorted(s_only.keys())]
+
+    if len(primary_out) >= max(0, int(min_target_bars)) or not supplemental_bars:
+        return primary_out
+
+    s_map: dict[date, list[Any]] = {}
+    for row in supplemental_bars:
+        norm = _normalize_bar_row(row)
+        if norm is not None:
+            s_map[norm[0]] = norm[1]
+    if not s_map:
+        return primary_out
+
+    first_p = p_dates[0]
+    earlier_s_dates = sorted(d for d in s_map.keys() if d < first_p)
+    if not earlier_s_dates:
+        return primary_out
+
+    common = sorted(set(p_map.keys()) & set(s_map.keys()))
+    adj_ratio = 1.0
+    if common:
+        # Use earliest overlap window right at the stitch boundary (strictly causal).
+        probe = common[: min(5, len(common))]
+        ratios = [float(p_map[d][4]) / float(s_map[d][4]) for d in probe]
+        if min(ratios) <= 0.0 or (max(ratios) / min(ratios)) > 1.05:
+            # Inconsistent scale across overlap dates -> mismatched instruments; fail closed.
+            return primary_out
+        med_ratio = _empirical_quantile(sorted(ratios), 0.50)
+        if not (0.05 <= med_ratio <= 20.0):
+            return primary_out
+        adj_ratio = med_ratio
+    else:
+        last_s = earlier_s_dates[-1]
+        if (first_p - last_s).days > 10:
+            return primary_out
+        raw_ratio = float(p_map[first_p][1]) / float(s_map[last_s][4])
+        if not (0.95 <= raw_ratio <= 1.05):
+            return primary_out
+        adj_ratio = 1.0
+
+    prepended: list[list[Any]] = []
+    for d in earlier_s_dates:
+        row = s_map[d]
+        if abs(adj_ratio - 1.0) <= 1e-12:
+            prepended.append(list(row))
+        else:
+            o = float(row[1]) * adj_ratio
+            h = float(row[2]) * adj_ratio
+            low = float(row[3]) * adj_ratio
+            c = float(row[4]) * adj_ratio
+            h = max(h, o, c)
+            low = min(low, o, c)
+            prepended.append([row[0], o, h, low, c, row[5]])
+
+    return prepended + primary_out
 
 
 def _winsorize_z(z: float) -> float:
@@ -926,6 +1458,27 @@ def _build_tier4_refusal(
     return res
 
 
+def _sanitize_conditioning_multipliers(
+    vrp_mult: float = 1.0,
+    event_var_mult: float = 1.0,
+    axis_vol_mult: float = 1.0,
+) -> tuple[float, float, float, float]:
+    """Validate and defensively bound live cone conditioning multipliers."""
+    def _clean(val: Any, lo: float, hi: float, default: float = 1.0) -> float:
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            return default
+        fv = float(val)
+        if not math.isfinite(fv) or fv <= 0.0:
+            return default
+        return max(lo, min(hi, fv))
+
+    vm = _clean(vrp_mult, 0.75, 1.55, 1.0)
+    evm = _clean(event_var_mult, 1.0, 1.45, 1.0)
+    am = _clean(axis_vol_mult, 0.75, 1.50, 1.0)
+    combined = 1.0 if (vm == 1.0 and evm == 1.0 and am == 1.0) else (vm * math.sqrt(evm) * am)
+    return vm, evm, am, combined
+
+
 def _build_tier3_prior_shrunk(
     *,
     as_of_date: str,
@@ -935,12 +1488,17 @@ def _build_tier3_prior_shrunk(
     var_bundle: dict[str, Any],
     prior_ann_vol_pct: float,
     session_validation: dict[str, Any] | None = None,
+    vrp_mult: float = 1.0,
+    event_var_mult: float = 1.0,
+    axis_vol_mult: float = 1.0,
 ) -> dict[str, Any]:
     ewma_daily_var = float(var_bundle["ewma_94"][-1])
     prior_daily_var = ((float(prior_ann_vol_pct) / 100.0) ** 2) / 252.0
     w_sample = n_returns / (n_returns + 60.0)
     shrunk_daily_var = max(1e-10, w_sample * ewma_daily_var + (1.0 - w_sample) * prior_daily_var)
-    sigma_h = math.sqrt(horizon * shrunk_daily_var)
+    base_sigma_h = math.sqrt(horizon * shrunk_daily_var)
+    vm, evm, am, combined_mult = _sanitize_conditioning_multipliers(vrp_mult, event_var_mult, axis_vol_mult)
+    sigma_h = base_sigma_h * combined_mult
 
     live_quantiles_pct = {
         f"p{int(q * 100):02d}": _clamped_expm1_pct(_T6_UNIT_QUANTILES[q] * sigma_h)
@@ -948,6 +1506,7 @@ def _build_tier3_prior_shrunk(
     }
     live_quantiles_pct["p50"] = 0.0
     cvar05_pct = _clamped_expm1_pct(_T6_UNIT_CVAR05 * sigma_h)
+    base_ann_vol_pct = round(base_sigma_h * math.sqrt(252.0 / horizon) * 100.0, 2)
     ann_vol_pct = round(sigma_h * math.sqrt(252.0 / horizon) * 100.0, 2)
 
     result: dict[str, Any] = {
@@ -961,8 +1520,14 @@ def _build_tier3_prior_shrunk(
         "n_returns": n_returns,
         "prior_shrinkage_weight_sample": round(w_sample, 4),
         "prior_ann_vol_pct": round(float(prior_ann_vol_pct), 2),
-        "base_forecast_ann_vol_pct": ann_vol_pct,
+        "base_forecast_ann_vol_pct": base_ann_vol_pct,
         "live_overlay": None,
+        "conditioning_multipliers": {
+            "vrp_mult": round(vm, 4),
+            "event_var_mult": round(evm, 4),
+            "axis_vol_mult": round(am, 4),
+            "combined_vol_mult": round(combined_mult, 4),
+        },
         "horizon_sessions": horizon,
         "forecast_h_vol_pct": round(sigma_h * 100.0, 3),
         "forecast_ann_vol_pct": ann_vol_pct,
@@ -1006,6 +1571,9 @@ def _build_risk_cone_core(
     prior_ann_vol_pct: float = 20.0,
     asset_class: str = "equity",
     use_rwc: bool = False,
+    vrp_mult: float = 1.0,
+    event_var_mult: float = 1.0,
+    axis_vol_mult: float = 1.0,
     raise_on_insufficient: bool = False,
     allow_unvalidated_live_overlay: bool = False,
     origin_trace: list[tuple[str, int, float, float]] | None = None,
@@ -1076,6 +1644,9 @@ def _build_risk_cone_core(
             var_bundle=var_bundle,
             prior_ann_vol_pct=prior_ann_vol_pct,
             session_validation=session_validation,
+            vrp_mult=vrp_mult,
+            event_var_mult=event_var_mult,
+            axis_vol_mult=axis_vol_mult,
         )
 
     # Tiers 1 & 2: strictly point-in-time walk-forward + Zero-Median Symmetric Conformal
@@ -1108,6 +1679,9 @@ def _build_risk_cone_core(
             var_bundle=var_bundle,
             prior_ann_vol_pct=prior_ann_vol_pct,
             session_validation=session_validation,
+            vrp_mult=vrp_mult,
+            event_var_mult=event_var_mult,
+            axis_vol_mult=axis_vol_mult,
         )
 
     # Tier 1 setup: Standardized Log-HAR-EWMA(+PIT IV) via IncrementalGramRidge
@@ -1309,12 +1883,14 @@ def _build_risk_cone_core(
         )
     else:
         live_qz, cvar05_z = symmetric_conformal_quantiles(calib_z, horizon=horizon, aci_scale=final_aci_scale)
+    vm, evm, am, combined_mult = _sanitize_conditioning_multipliers(vrp_mult, event_var_mult, axis_vol_mult)
+    conditioned_sigma_hat = latest_sigma_hat * combined_mult
     live_quantiles_pct = {
-        f"p{int(q * 100):02d}": _clamped_expm1_pct(live_qz[q] * latest_sigma_hat)
+        f"p{int(q * 100):02d}": _clamped_expm1_pct(live_qz[q] * conditioned_sigma_hat)
         for q in QUANTILE_LEVELS
     }
     live_quantiles_pct["p50"] = 0.0
-    cvar05_pct = _clamped_expm1_pct(cvar05_z * latest_sigma_hat)
+    cvar05_pct = _clamped_expm1_pct(cvar05_z * conditioned_sigma_hat)
 
     overlay = None
     if (
@@ -1380,9 +1956,15 @@ def _build_risk_cone_core(
         "uses_pit_iv": uses_pit_iv,
         "base_forecast_ann_vol_pct": round(latest_base_sigma * math.sqrt(252.0 / horizon) * 100.0, 2),
         "live_overlay": overlay,
+        "conditioning_multipliers": {
+            "vrp_mult": round(vm, 4),
+            "event_var_mult": round(evm, 4),
+            "axis_vol_mult": round(am, 4),
+            "combined_vol_mult": round(combined_mult, 4),
+        },
         "horizon_sessions": horizon,
-        "forecast_h_vol_pct": round(latest_sigma_hat * 100.0, 3),
-        "forecast_ann_vol_pct": round(latest_sigma_hat * math.sqrt(252.0 / horizon) * 100.0, 2),
+        "forecast_h_vol_pct": round(conditioned_sigma_hat * 100.0, 3),
+        "forecast_ann_vol_pct": round(conditioned_sigma_hat * math.sqrt(252.0 / horizon) * 100.0, 2),
         "cone": live_quantiles_pct,
         "cone_return_pct": live_quantiles_pct,
         "cvar_05_pct": cvar05_pct,
@@ -1430,6 +2012,9 @@ def build_risk_cone(
     prior_ann_vol_pct: float = 20.0,
     asset_class: str = "equity",
     use_rwc: bool = False,
+    vrp_mult: float = 1.0,
+    event_var_mult: float = 1.0,
+    axis_vol_mult: float = 1.0,
 ) -> dict[str, Any]:
     """Build a 4-tier graceful risk cone (never crashes on short N < 30; never blends unvalidated last-bar IV)."""
     return _build_risk_cone_core(
@@ -1444,6 +2029,9 @@ def build_risk_cone(
         prior_ann_vol_pct=prior_ann_vol_pct,
         asset_class=asset_class,
         use_rwc=use_rwc,
+        vrp_mult=vrp_mult,
+        event_var_mult=event_var_mult,
+        axis_vol_mult=axis_vol_mult,
         raise_on_insufficient=False,
         allow_unvalidated_live_overlay=False,
     )

@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from html import escape
 import math
-from typing import Any
+from typing import Any, Sequence
 
 if __package__ and "." in __package__:
+    from ..gir_core.tax_rules import SAFE_ANNUAL_FACILITATION_QUOTA_USD, SAFE_FACILITATION_QUOTA_NOTICE_ZH
     from ..models_v2 import non_equity_v2
 else:
+    from gir_core.tax_rules import SAFE_ANNUAL_FACILITATION_QUOTA_USD, SAFE_FACILITATION_QUOTA_NOTICE_ZH
     from models_v2 import non_equity_v2
 
 _PENSION_BRACKETS: tuple[int, ...] = (0, 3, 10, 20, 25, 30, 35, 45)
@@ -259,6 +261,1155 @@ def compute_fx_deposit(
         "fx_terminal_per_10k_rmb": non_equity_v2._round_half_up(10000.0 * fx_flat_factor, 2),
         "rmb_terminal_per_10k_rmb": non_equity_v2._round_half_up(10000.0 * rmb_factor, 2),
         "fx_beats_rmb_at_flat": fx_flat_factor > rmb_factor,
+    }
+
+
+# ---------------------------------------------------------------------------
+# W3-B2 Upgrades: 5-Bucket Emergency Wallet, Mortgage Comparisons & Channel Actuaries
+# ---------------------------------------------------------------------------
+
+_WALLET_PROFILES: dict[str, dict[str, Any]] = {
+    "conservative": {"label": "保守稳健", "liquid": 25, "stable": 50, "equity": 18, "multi": 7, "goldSlot": 5},
+    "balanced": {"label": "均衡成长", "liquid": 20, "stable": 40, "equity": 30, "multi": 10, "goldSlot": 8},
+    "aggressive": {"label": "积极进取", "liquid": 15, "stable": 28, "equity": 42, "multi": 15, "goldSlot": 10},
+}
+
+
+def allocate_largest_remainder(
+    total_yuan: int,
+    exact_targets: Sequence[tuple[str, float]],
+) -> dict[str, int]:
+    """Deterministic Hamilton / largest-remainder integer allocator guaranteeing exact 1-yuan conservation.
+
+    Matches JS `GIRCalculators.allocateLargestRemainder` identically (tie-breaks by input order).
+    """
+    pool = int(total_yuan)
+    if pool < 0:
+        raise ValueError(f"total_yuan must be >= 0, got {total_yuan!r}")
+    if not exact_targets:
+        return {}
+    keys = [str(k) for k, _ in exact_targets]
+    raw = [max(0.0, float(v)) for _, v in exact_targets]
+    if pool == 0:
+        return {k: 0 for k in keys}
+    sum_raw = sum(raw)
+    if sum_raw <= 0.0:
+        out = {k: 0 for k in keys}
+        out[keys[0]] = pool
+        return out
+    scaled = [v * pool / sum_raw for v in raw] if abs(sum_raw - pool) > 1e-12 else list(raw)
+    bases = [int(math.floor(x)) for x in scaled]
+    rems = [round(x - b, 12) for x, b in zip(scaled, bases)]
+    leftover = pool - sum(bases)
+    order = sorted(range(len(keys)), key=lambda idx: (-rems[idx], idx))
+    for idx in order[:max(0, leftover)]:
+        bases[idx] += 1
+    return {k: b for k, b in zip(keys, bases)}
+
+
+def _to_basis_points(pct: float) -> int:
+    if pct < 0.01:
+        return 0
+    s = f"{pct:.12g}"
+    parts = s.split(".")
+    whole = int(parts[0])
+    frac = ((parts[1] if len(parts) > 1 else "") + "00")[:2]
+    return whole * 100 + int(frac)
+
+
+def _js_round_nonneg(val: float) -> int:
+    """Match JavaScript Math.round for non-negative numbers (half-up, never banker's rounding)."""
+    return int(math.floor(val + 0.5))
+
+
+def compute_wallet_five_bucket(
+    *,
+    total_wan: float = 10.0,
+    profile: str = "balanced",
+    held_gold_rmb: float = 0.0,
+    existing_risk_rmb: float = 0.0,
+    pending_risk_rmb: float = 0.0,
+    emergency_months: int = 0,
+    monthly_expense_rmb: float = 0.0,
+    w_cfg: dict[str, Any] | None = None,
+    expired: bool = False,
+) -> dict[str, Any]:
+    """5-Bucket Personal Wallet allocator with emergency reserve carve-out & exact 1-yuan conservation.
+
+    Exact 1-for-1 mirror of `scripts/web_assets/app.js` `computeWalletPlan` / `GIRCalculators.walletFiveBucketPlan`:
+      - Sums existing risk holdings & pending orders ONCE (zero double-deduction).
+      - Optional `emergency_months` (6–12m) × `monthly_expense_rmb` carve-out:
+        if `total_cash < emergency_target`, strictly locks new equity, multi & gold additions to ¥0.
+      - Uses deterministic largest-remainder rounding so `sum(all buckets) == total` to the single yuan.
+    """
+    cfg = dict(w_cfg or {})
+    if (
+        not math.isfinite(total_wan)
+        or total_wan < 0.1
+        or total_wan > 10000.0
+        or round(total_wan * 10000.0) / 10000.0 != total_wan
+    ):
+        return {"error": "可投资总额须在 0.1 至 10000 万元之间，最小单位为 1 元。"}
+
+    total = int(round(total_wan * 10000.0))
+    if not math.isfinite(held_gold_rmb) or held_gold_rmb < 0.0 or held_gold_rmb > total:
+        return {"error": f"请填写已有黄金市值（0 至 ¥{total:,}）。金额待核，黄金新增为 0 元。"}
+    if (
+        not math.isfinite(existing_risk_rmb)
+        or existing_risk_rmb < 0.0
+        or not math.isfinite(pending_risk_rmb)
+        or pending_risk_rmb < 0.0
+    ):
+        return {"error": "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。"}
+    if (
+        not math.isfinite(emergency_months)
+        or emergency_months < 0
+        or not math.isfinite(monthly_expense_rmb)
+        or monthly_expense_rmb < 0.0
+    ):
+        return {"error": "请填写有效的应急储备月数与月刚性支出金额。"}
+
+    held_gold_amt = int(math.ceil(held_gold_rmb))
+    # Combine existing risk holdings + pending risk orders ONCE (zero double-deduction!)
+    risk_held_amt = int(math.ceil(existing_risk_rmb + pending_risk_rmb))
+    if risk_held_amt + held_gold_amt > total:
+        return {"error": "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。"}
+
+    total_cash = total - held_gold_amt - risk_held_amt
+    clamped_em_months = (
+        max(6, min(12, int(_js_round_nonneg(float(emergency_months)))))
+        if (emergency_months > 0 and monthly_expense_rmb > 0.0)
+        else 0
+    )
+    emergency_target = int(math.ceil(monthly_expense_rmb * clamped_em_months)) if clamped_em_months > 0 else 0
+    emergency_locked = bool(emergency_target > 0 and total_cash < emergency_target)
+    emergency_shortfall = max(0, emergency_target - total_cash) if emergency_locked else 0
+
+    prof = _WALLET_PROFILES.get(str(profile or "balanced"), _WALLET_PROFILES["balanced"])
+    codes = cfg.get("gold_codes") if isinstance(cfg.get("gold_codes"), list) else []
+    tb = cfg.get("track_b_pct")
+    right = (
+        float(tb)
+        if cfg.get("gold_new_buy_allowed") is True
+        and isinstance(tb, (int, float))
+        and not isinstance(tb, bool)
+        and math.isfinite(tb)
+        and 0.0 < tb <= 8.0
+        else 0.0
+    )
+    left_raw = cfg.get("track_a_pct") if right else (cfg.get("gold_left_cap_pct") if cfg.get("gold_left_ok") is True else 0.0)
+    left_cap = (
+        float(left_raw)
+        if codes
+        and isinstance(left_raw, (int, float))
+        and not isinstance(left_raw, bool)
+        and math.isfinite(left_raw)
+        and 0.0 < left_raw <= 7.0
+        else 0.0
+    )
+    gold_allowed = (not expired) and (right > 0.0)
+    gold_left_ok = (not expired) and (not gold_allowed) and (left_cap > 0.0)
+    raw_eq_cap = cfg.get("eq_cap_pct")
+    eq_cap = (
+        max(0.0, min(100.0, float(raw_eq_cap)))
+        if isinstance(raw_eq_cap, (int, float)) and not isinstance(raw_eq_cap, bool) and math.isfinite(raw_eq_cap)
+        else 0.0
+    )
+
+    a_left = cfg.get("a_left_budget_pct")
+    a_right = cfg.get("a_right_budget_pct")
+    complete = all(
+        isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0.0 <= x <= 100.0
+        for x in (a_left, a_right)
+    )
+    eq_target = min(prof["equity"], eq_cap, float(a_left) + float(a_right)) if complete else 0.0
+    multi_target = float(prof["multi"])
+    if eq_cap < prof["equity"]:
+        multi_target = (
+            min(prof["multi"], 5)
+            if eq_cap == 0.0
+            else min(prof["multi"], max(5, _js_round_nonneg(prof["multi"] * (eq_cap / prof["equity"]))))
+        )
+
+    edition_bp = min(prof["goldSlot"] * 100, _to_basis_points(left_cap) + _to_basis_points(right))
+    edition_gold_limit = (total * edition_bp) // 10000
+    edition_gold_new = max(0, min(edition_gold_limit, total - risk_held_amt) - held_gold_amt)
+    gold_bp = 0 if expired else edition_bp
+    gold_limit = (total * gold_bp) // 10000
+    joint_cap = (total * _to_basis_points(eq_cap)) // 10000
+
+    if emergency_locked:
+        gold_new_amt = 0
+        gold_amt = held_gold_amt
+        eq_amt = 0
+        multi_amt = 0
+        liq_amt = total_cash
+        stab_amt = 0
+    else:
+        deployable_cash = total_cash - emergency_target
+        gold_new_amt = max(0, min(gold_limit - held_gold_amt, deployable_cash))
+        gold_amt = held_gold_amt + gold_new_amt
+        scale = (total - gold_amt) / (total - gold_limit)
+        from_eq = min(eq_target, gold_bp // 200) if gold_allowed else 0.0
+        deployable_after_gold = deployable_cash - gold_new_amt
+        room = max(0, min(joint_cap - risk_held_amt, deployable_after_gold))
+        eq_bp = max(0, _to_basis_points(eq_target) - _to_basis_points(from_eq))
+        eq_amt = min(room, max(0, int(math.floor(total * eq_bp / 10000.0 * scale)) - risk_held_amt))
+        multi_amt = min(room - eq_amt, _js_round_nonneg(total * multi_target / 100.0 * scale))
+        free = total - risk_held_amt - eq_amt - multi_amt - gold_amt
+        liq_exact = min(float(free), max(float(emergency_target), total * prof["liquid"] / 100.0 * scale))
+        stab_exact = max(0.0, float(free) - liq_exact)
+        split = allocate_largest_remainder(free, [("stab", stab_exact), ("liq", liq_exact)])
+        liq_amt = split["liq"]
+        stab_amt = split["stab"]
+
+    pct = lambda amt: round(amt * 100.0 / total, 2)
+    single_stock_cap = min((total * 8) // 100, eq_amt // 4)
+    sample_rate_pct = 1.8
+    deposit_cd_5y_total = int(math.ceil(stab_amt * (100.0 + sample_rate_pct * 5.0) / 100.0))
+    needs_bank_split = (deposit_cd_5y_total > 500000) or (stab_amt > 450000)
+
+    return {
+        "total": total,
+        "profile": str(profile or "balanced"),
+        "totalCash": total_cash,
+        "emergencyMonths": clamped_em_months,
+        "emergencyTarget": emergency_target,
+        "emergencyLocked": emergency_locked,
+        "emergencyShortfallAmt": emergency_shortfall,
+        "goldAllowed": gold_allowed,
+        "goldLeftOk": gold_left_ok,
+        "expired": expired,
+        "editionGoldNew": edition_gold_new,
+        "goldCapPct": gold_bp / 100.0,
+        "goldLimit": gold_limit,
+        "heldGoldAmt": held_gold_amt,
+        "goldNewAmt": gold_new_amt,
+        "goldAmt": gold_amt,
+        "riskHeldAmt": risk_held_amt,
+        "jointCap": joint_cap,
+        "liqAmt": liq_amt,
+        "stabAmt": stab_amt,
+        "eqAmt": eq_amt,
+        "multiAmt": multi_amt,
+        "liqPct": pct(liq_amt),
+        "stabPct": pct(stab_amt),
+        "eqPct": pct(eq_amt),
+        "multiPct": pct(multi_amt),
+        "goldPct": pct(gold_amt),
+        "singleStockCap": single_stock_cap,
+        "depositCdAmt": stab_amt,
+        "depositCd5yTotal": deposit_cd_5y_total,
+        "needsBankSplit": needs_bank_split,
+        "conservedSum": liq_amt + stab_amt + eq_amt + multi_amt + risk_held_amt + gold_amt,
+    }
+
+
+def _simulate_amortization(
+    *,
+    principal: float,
+    monthly_rate: float,
+    months: int,
+    method: str,
+    discount_monthly: float,
+    fixed_payment: float | None = None,
+    fixed_principal_pmt: float | None = None,
+) -> dict[str, Any]:
+    """Exact month-by-month amortization simulator for equal_installment & equal_principal."""
+    if principal <= 1e-9 or months <= 0:
+        return {
+            "months": 0,
+            "first_payment_rmb": 0.0,
+            "last_payment_rmb": 0.0,
+            "monthly_decrease_rmb": 0.0,
+            "total_interest_rmb": 0.0,
+            "total_payment_rmb": 0.0,
+            "payment_pv_rmb": 0.0,
+        }
+    bal = float(principal)
+    total_int = 0.0
+    total_pmt = 0.0
+    pv = 0.0
+    first_pmt = 0.0
+    last_pmt = 0.0
+    actual_m = 0
+
+    if method == "equal_installment":
+        pmt_sched = (
+            float(fixed_payment)
+            if fixed_payment is not None
+            else (
+                bal * monthly_rate / (1.0 - (1.0 + monthly_rate) ** (-months))
+                if monthly_rate > 0.0
+                else bal / months
+            )
+        )
+        for m in range(1, months + 1):
+            if bal <= 1e-9:
+                break
+            interest = bal * monthly_rate
+            if fixed_payment is None and m == months:
+                prin_paid = bal
+            else:
+                prin_paid = min(bal, max(0.0, pmt_sched - interest))
+            actual_pmt = prin_paid + interest
+            bal = max(0.0, bal - prin_paid)
+            total_int += interest
+            total_pmt += actual_pmt
+            pv += actual_pmt / (discount_monthly ** m)
+            if m == 1:
+                first_pmt = actual_pmt
+            last_pmt = actual_pmt
+            actual_m = m
+            if bal <= 1e-9:
+                break
+        monthly_dec = 0.0
+    elif method == "equal_principal":
+        prin_sched = float(fixed_principal_pmt) if fixed_principal_pmt is not None else (bal / months)
+        for m in range(1, months + 1):
+            if bal <= 1e-9:
+                break
+            interest = bal * monthly_rate
+            prin_paid = bal if (fixed_principal_pmt is None and m == months) else min(bal, prin_sched)
+            actual_pmt = prin_paid + interest
+            bal = max(0.0, bal - prin_paid)
+            total_int += interest
+            total_pmt += actual_pmt
+            pv += actual_pmt / (discount_monthly ** m)
+            if m == 1:
+                first_pmt = actual_pmt
+            last_pmt = actual_pmt
+            actual_m = m
+            if bal <= 1e-9:
+                break
+        monthly_dec = prin_sched * monthly_rate
+    else:
+        raise ValueError(f"Unsupported repayment_method {method!r}; expected 'equal_installment' or 'equal_principal'")
+
+    return {
+        "months": actual_m,
+        "first_payment_rmb": non_equity_v2._round_half_up(first_pmt, 2),
+        "last_payment_rmb": non_equity_v2._round_half_up(last_pmt, 2),
+        "monthly_decrease_rmb": non_equity_v2._round_half_up(monthly_dec, 2),
+        "total_interest_rmb": non_equity_v2._round_half_up(total_int, 2),
+        "total_payment_rmb": non_equity_v2._round_half_up(total_pmt, 2),
+        "payment_pv_rmb": non_equity_v2._round_half_up(pv, 2),
+    }
+
+
+def compute_mortgage_comparison(
+    *,
+    mortgage_rate_pct: float = 3.05,
+    remaining_principal_rmb: float = 800000.0,
+    remaining_months: int = 240,
+    partial_prepayment_rmb: float = 200000.0,
+    candidate_after_tax_yield_pct: float = 1.70,
+    repayment_method: str = "equal_installment",
+    penalty_pct: float = 0.0,
+) -> dict[str, Any]:
+    """Compare Equal-Installment vs Equal-Principal AND Shorten-Term vs Reduce-Payment (`缩期 vs 减供`)."""
+    rate_pct = float(mortgage_rate_pct)
+    principal = float(remaining_principal_rmb)
+    months = int(remaining_months)
+    prepay = float(partial_prepayment_rmb)
+    alt_yield = float(candidate_after_tax_yield_pct)
+    pen_pct = float(penalty_pct)
+    if (
+        not math.isfinite(rate_pct) or not 0.0 <= rate_pct <= 100.0
+        or not math.isfinite(principal) or principal <= 0.0
+        or months < 1 or months > 600
+        or not math.isfinite(prepay) or prepay < 0.0 or prepay >= principal
+        or not math.isfinite(alt_yield) or not 0.0 <= alt_yield <= 100.0
+        or not math.isfinite(pen_pct) or not 0.0 <= pen_pct <= 100.0
+    ):
+        raise ValueError("Invalid mortgage comparison parameters")
+
+    r_m = rate_pct / 1200.0
+    disc_m = (1.0 + alt_yield / 100.0) ** (1.0 / 12.0)
+    penalty_rmb = prepay * pen_pct / 100.0
+    new_principal = principal - prepay
+
+    orig_eq_inst = _simulate_amortization(
+        principal=principal, monthly_rate=r_m, months=months, method="equal_installment", discount_monthly=disc_m
+    )
+    orig_eq_prin = _simulate_amortization(
+        principal=principal, monthly_rate=r_m, months=months, method="equal_principal", discount_monthly=disc_m
+    )
+    orig = orig_eq_inst if repayment_method == "equal_installment" else orig_eq_prin
+    if repayment_method not in ("equal_installment", "equal_principal"):
+        raise ValueError(f"Unsupported repayment_method {repayment_method!r}")
+
+    # Mode 1: Reduce payment (`减供`, keep term = months)
+    reduce_sim = _simulate_amortization(
+        principal=new_principal, monthly_rate=r_m, months=months, method=repayment_method, discount_monthly=disc_m
+    )
+    reduce_int_saved = non_equity_v2._round_half_up(orig["total_interest_rmb"] - reduce_sim["total_interest_rmb"], 2)
+    reduce_pv_saved = non_equity_v2._round_half_up(
+        orig["payment_pv_rmb"] - reduce_sim["payment_pv_rmb"] - prepay - penalty_rmb, 2
+    )
+
+    # Mode 2: Shorten term (`缩期`, keep original monthly payment or monthly principal)
+    if repayment_method == "equal_installment":
+        orig_pmt = (
+            principal * r_m / (1.0 - (1.0 + r_m) ** (-months)) if r_m > 0.0 else principal / months
+        )
+        shorten_sim = _simulate_amortization(
+            principal=new_principal,
+            monthly_rate=r_m,
+            months=months,
+            method="equal_installment",
+            discount_monthly=disc_m,
+            fixed_payment=orig_pmt,
+        )
+    else:
+        orig_prin_pmt = principal / months
+        shorten_sim = _simulate_amortization(
+            principal=new_principal,
+            monthly_rate=r_m,
+            months=months,
+            method="equal_principal",
+            discount_monthly=disc_m,
+            fixed_principal_pmt=orig_prin_pmt,
+        )
+
+    shorten_int_saved = non_equity_v2._round_half_up(orig["total_interest_rmb"] - shorten_sim["total_interest_rmb"], 2)
+    shorten_pv_saved = non_equity_v2._round_half_up(
+        orig["payment_pv_rmb"] - shorten_sim["payment_pv_rmb"] - prepay - penalty_rmb, 2
+    )
+    months_saved = months - shorten_sim["months"]
+    extra_int_saved = non_equity_v2._round_half_up(shorten_int_saved - reduce_int_saved, 2)
+
+    better_nom = (
+        "shorten_term"
+        if shorten_int_saved > reduce_int_saved + 1e-6
+        else ("reduce_payment" if reduce_int_saved > shorten_int_saved + 1e-6 else "tie")
+    )
+    better_pv = (
+        "shorten_term"
+        if shorten_pv_saved > reduce_pv_saved + 1e-6
+        else ("reduce_payment" if reduce_pv_saved > shorten_pv_saved + 1e-6 else "tie")
+    )
+
+    return {
+        "repayment_method": repayment_method,
+        "mortgage_rate_pct": non_equity_v2._round_half_up(rate_pct, 3),
+        "remaining_principal_rmb": non_equity_v2._round_half_up(principal, 2),
+        "partial_prepayment_rmb": non_equity_v2._round_half_up(prepay, 2),
+        "penalty_rmb": non_equity_v2._round_half_up(penalty_rmb, 2),
+        "original": orig,
+        "equal_installment_baseline": orig_eq_inst,
+        "equal_principal_baseline": orig_eq_prin,
+        "equal_principal_interest_saving_vs_installment_rmb": non_equity_v2._round_half_up(
+            orig_eq_inst["total_interest_rmb"] - orig_eq_prin["total_interest_rmb"], 2
+        ),
+        "reduce_payment": {
+            **reduce_sim,
+            "interest_saved_rmb": reduce_int_saved,
+            "pv_saving_rmb": reduce_pv_saved,
+            "monthly_payment_drop_rmb": non_equity_v2._round_half_up(
+                orig["first_payment_rmb"] - reduce_sim["first_payment_rmb"], 2
+            ),
+        },
+        "shorten_term": {
+            **shorten_sim,
+            "months_saved": months_saved,
+            "interest_saved_rmb": shorten_int_saved,
+            "pv_saving_rmb": shorten_pv_saved,
+        },
+        "extra_interest_saved_by_shorten_rmb": extra_int_saved,
+        "better_nominal_interest_mode": better_nom,
+        "better_pv_mode": better_pv,
+    }
+
+
+def optimal_mortgage_tail_principal(
+    *,
+    mortgage_rate_pct: float = 3.05,
+    remaining_principal_rmb: float = 800000.0,
+    remaining_months: int = 240,
+    candidate_after_tax_yield_pct: float = 1.70,
+    claim_first_mortgage_deduction: bool = True,
+    marginal_tax_pct: float = 20.0,
+    deductible_months: int = 120,
+    deduction_share_pct: int = 100,
+    annual_taxable_income_rmb: float | None = None,
+    repayment_method: str = "equal_installment",
+    penalty_pct: float = 0.0,
+    min_tail_principal_rmb: float = 10000.0,
+) -> dict[str, Any]:
+    """Dynamic PV-exact solver for optimal remaining mortgage tail principal under first-home IIT deduction."""
+    rate_pct = float(mortgage_rate_pct)
+    principal = float(remaining_principal_rmb)
+    months = int(remaining_months)
+    alt_yield = float(candidate_after_tax_yield_pct)
+    pen_pct = float(penalty_pct)
+    min_tail = max(0.0, float(min_tail_principal_rmb))
+    if (
+        not math.isfinite(rate_pct) or not 0.0 <= rate_pct <= 100.0
+        or not math.isfinite(principal) or principal <= 0.0
+        or months < 1 or months > 600
+        or not math.isfinite(alt_yield) or not 0.0 <= alt_yield <= 100.0
+        or not math.isfinite(pen_pct) or not 0.0 <= pen_pct <= 100.0
+        or deduction_share_pct not in (50, 100)
+        or not 0.0 <= marginal_tax_pct <= 45.0
+        or repayment_method not in ("equal_installment", "equal_principal")
+    ):
+        raise ValueError("Invalid optimal mortgage tail parameters")
+
+    r_m = rate_pct / 1200.0
+    disc_m = (1.0 + alt_yield / 100.0) ** (1.0 / 12.0)
+    ten_k_sim = _simulate_amortization(
+        principal=10000.0, monthly_rate=r_m, months=months, method=repayment_method, discount_monthly=disc_m
+    )
+    # Exact unrounded unit PV for precision
+    unit_pv = 0.0
+    if repayment_method == "equal_installment":
+        pmt_1 = r_m / (1.0 - (1.0 + r_m) ** (-months)) if r_m > 0.0 else 1.0 / months
+        unit_pv = sum(pmt_1 / (disc_m ** m) for m in range(1, months + 1))
+    else:
+        p_1 = 1.0 / months
+        unit_pv = sum((p_1 + (1.0 - (m - 1) / months) * r_m) / (disc_m ** m) for m in range(1, months + 1))
+
+    benefit_per_yuan = unit_pv - 1.0 - pen_pct / 100.0
+    monthly_ded = (
+        non_equity_v2.FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB * (deduction_share_pct / 100.0)
+        if claim_first_mortgage_deduction
+        else 0.0
+    )
+    eff_ded_months = min(max(0, int(deductible_months)), min(months, 240)) if monthly_ded > 0.0 else 0
+
+    def _tax_save(n_mo: int) -> float:
+        ded = monthly_ded * n_mo
+        if annual_taxable_income_rmb is None:
+            return ded * marginal_tax_pct / 100.0
+        return non_equity_v2.comprehensive_tax(annual_taxable_income_rmb) - non_equity_v2.comprehensive_tax(
+            max(0.0, annual_taxable_income_rmb - ded)
+        )
+
+    annual_tax_save = _tax_save(min(12, eff_ded_months))
+    tax_pv = sum(
+        _tax_save(min(12, eff_ded_months - i)) / (disc_m ** min(i + 12, months))
+        for i in range(0, eff_ded_months, 12)
+    )
+    static_zero_cost_tail = (annual_tax_save * 100.0 / rate_pct) if rate_pct > 0.0 else 0.0
+
+    if benefit_per_yuan <= 1e-12:
+        strategy = "keep_full_loan"
+        opt_tail = principal
+        pv_breakeven_tail = None
+    elif tax_pv <= 0.0:
+        strategy = "full_payoff"
+        opt_tail = 0.0
+        pv_breakeven_tail = 0.0
+    else:
+        pv_breakeven_tail = tax_pv / benefit_per_yuan
+        eff_min_tail = min(principal, min_tail)
+        if eff_min_tail * benefit_per_yuan < tax_pv:
+            strategy = "keep_min_tail_for_deduction"
+            opt_tail = eff_min_tail
+        else:
+            strategy = "full_payoff"
+            opt_tail = 0.0
+
+    rec_prepay = max(0.0, principal - opt_tail)
+    full_payoff_pv = principal * benefit_per_yuan - tax_pv
+    opt_pv_vs_no_prepay = (
+        0.0
+        if strategy == "keep_full_loan"
+        else (full_payoff_pv if strategy == "full_payoff" else rec_prepay * benefit_per_yuan)
+    )
+    net_pv_vs_full = opt_pv_vs_no_prepay - full_payoff_pv
+
+    note_map = {
+        "keep_full_loan": "参照税后收益率高于或等于房贷实际成本，建议保留全部贷款、不提前还款。",
+        "keep_min_tail_for_deduction": (
+            f"保留银行允许的最小尾款 ¥{opt_tail:,.0f}（并提前偿还 ¥{rec_prepay:,.0f}）可锁住约 "
+            f"¥{tax_pv:,.0f} 个税抵扣现值，较全部结清多省现值 ¥{net_pv_vs_full:,.0f}。"
+        ),
+        "full_payoff": "房贷利差显著高于剩余个税抵扣现值（或无首套扣除资格），建议直接全部结清。",
+    }
+    return {
+        "repayment_method": repayment_method,
+        "strategy": strategy,
+        "optimal_tail_principal_rmb": non_equity_v2._round_half_up(opt_tail, 2),
+        "recommended_prepayment_rmb": non_equity_v2._round_half_up(rec_prepay, 2),
+        "pv_breakeven_tail_principal_rmb": (
+            non_equity_v2._round_half_up(pv_breakeven_tail, 2) if pv_breakeven_tail is not None else None
+        ),
+        "static_zero_cost_tail_rmb": non_equity_v2._round_half_up(static_zero_cost_tail, 2),
+        "preserved_tax_pv_rmb": non_equity_v2._round_half_up(tax_pv, 2),
+        "net_pv_vs_full_payoff_rmb": non_equity_v2._round_half_up(net_pv_vs_full, 2),
+        "net_pv_vs_no_prepay_rmb": non_equity_v2._round_half_up(opt_pv_vs_no_prepay, 2),
+        "unit_debt_pv": non_equity_v2._round_half_up(unit_pv, 6),
+        "first_payment_per_10k_rmb": ten_k_sim["first_payment_rmb"],
+        "note_zh": note_map[strategy],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Channel Actuarial Upgrades (Reverse Repo, FX Dual-Track, CSRC T/A/C, Insurance 4-Scen/Annuity, Pension 6 Triggers)
+# ---------------------------------------------------------------------------
+
+REVERSE_REPO_STATUTORY_COMMISSION_PCT: dict[int, float] = {
+    1: 0.001,
+    2: 0.002,
+    3: 0.003,
+    4: 0.004,
+    7: 0.005,
+    14: 0.010,
+    28: 0.020,
+}
+
+
+def reverse_repo_holiday_arbitrage(
+    *,
+    principal_rmb: float = 100000.0,
+    tenors: Sequence[dict[str, Any]] | None = None,
+    holiday_days: int = 3,
+    mmf_yield_pct: float = 1.50,
+    commission_discount: float = 1.0,
+) -> dict[str, Any]:
+    """Multi-tenor GC001/R-001 reverse-repo holiday arbitrage calculator (actual occupied days)."""
+    principal = float(principal_rmb)
+    if not math.isfinite(principal) or principal <= 0.0:
+        raise ValueError("principal_rmb must be positive finite")
+    if not math.isfinite(commission_discount) or not 0.0 <= commission_discount <= 1.0:
+        raise ValueError("commission_discount must be in [0, 1]")
+    if not math.isfinite(mmf_yield_pct) or mmf_yield_pct < 0.0:
+        raise ValueError("mmf_yield_pct must be non-negative finite")
+    h_days = max(0, int(holiday_days))
+
+    if tenors is None:
+        tenors = (
+            {"code": "GC001", "tenor_days": 1, "rate_pct": 3.50, "actual_occupied_days": 1 + h_days},
+            {"code": "GC002", "tenor_days": 2, "rate_pct": 3.20, "actual_occupied_days": 2 + h_days},
+            {"code": "GC003", "tenor_days": 3, "rate_pct": 2.90, "actual_occupied_days": 3 + h_days},
+            {"code": "GC007", "tenor_days": 7, "rate_pct": 2.50, "actual_occupied_days": max(7, 1 + h_days)},
+        )
+
+    rows: list[dict[str, Any]] = []
+    for item in tenors:
+        t_days = int(item["tenor_days"])
+        r_pct = float(item["rate_pct"])
+        occ_days = int(item.get("actual_occupied_days", t_days))
+        if t_days < 1 or occ_days < 1 or not math.isfinite(r_pct) or r_pct < 0.0:
+            raise ValueError(f"Invalid reverse repo tenor specification: {item!r}")
+        base_comm = float(
+            item.get(
+                "commission_rate_pct",
+                REVERSE_REPO_STATUTORY_COMMISSION_PCT.get(t_days, 0.005),
+            )
+        )
+        eff_comm_pct = base_comm * float(commission_discount)
+        gross_int = principal * (r_pct / 100.0) * (occ_days / 365.0)
+        comm_rmb = principal * (eff_comm_pct / 100.0)
+        net_int = gross_int - comm_rmb
+        eff_ann_pct = (net_int / principal) * (365.0 / occ_days) * 100.0
+        mmf_equiv = principal * (mmf_yield_pct / 100.0) * (occ_days / 365.0)
+        spread_vs_mmf = net_int - mmf_equiv
+        rows.append(
+            {
+                "code": str(item.get("code") or f"GC{t_days:03d}"),
+                "tenor_days": t_days,
+                "actual_occupied_days": occ_days,
+                "rate_pct": non_equity_v2._round_half_up(r_pct, 3),
+                "commission_rate_pct": non_equity_v2._round_half_up(eff_comm_pct, 5),
+                "gross_interest_rmb": non_equity_v2._round_half_up(gross_int, 2),
+                "commission_rmb": non_equity_v2._round_half_up(comm_rmb, 2),
+                "net_interest_rmb": non_equity_v2._round_half_up(net_int, 2),
+                "effective_annualized_yield_pct": non_equity_v2._round_half_up(eff_ann_pct, 3),
+                "mmf_benchmark_interest_rmb": non_equity_v2._round_half_up(mmf_equiv, 2),
+                "net_spread_vs_mmf_rmb": non_equity_v2._round_half_up(spread_vs_mmf, 2),
+                "beats_mmf": net_int > mmf_equiv,
+            }
+        )
+
+    best_by_yield = max(rows, key=lambda x: (x["effective_annualized_yield_pct"], x["net_interest_rmb"]))
+    best_by_net = max(rows, key=lambda x: (x["net_interest_rmb"], x["effective_annualized_yield_pct"]))
+    return {
+        "principal_rmb": non_equity_v2._round_half_up(principal, 2),
+        "holiday_days": h_days,
+        "mmf_yield_pct": non_equity_v2._round_half_up(mmf_yield_pct, 3),
+        "best_by_yield_code": best_by_yield["code"],
+        "best_by_net_interest_code": best_by_net["code"],
+        "rows": rows,
+        "t_minus_2_window_note_zh": (
+            "节前逆回购须在放假前倒数第 2 个交易日（T-2）15:30 前下单，方可覆盖整个假期实际占款天数；"
+            "若拖至 T-1 下单，资金于节后首日交收，将错过全部假期计息天数。"
+        ),
+    }
+
+
+def fx_dual_track_pnl(
+    *,
+    principal_rmb: float = 100000.0,
+    fx_rate_pct: float = 4.20,
+    rmb_rate_pct: float = 1.65,
+    entry_spread_pct: float = 0.20,
+    exit_spread_pct: float = 0.20,
+    years: float = 1.0,
+    fx_change_pct: float = 0.0,
+    compound: bool = False,
+    spot_usd_cny: float | None = 7.20,
+) -> dict[str, Any]:
+    """Dual-track FX deposit PnL: Track 1 (Existing FX balance, no entry spread) vs Track 2 (New RMB conversion)."""
+    principal = float(principal_rmb)
+    yrs = float(years)
+    r_fx = float(fx_rate_pct) / 100.0
+    r_rmb = float(rmb_rate_pct) / 100.0
+    s_in = float(entry_spread_pct) / 100.0
+    s_out = float(exit_spread_pct) / 100.0
+    fx_chg = float(fx_change_pct) / 100.0
+    if (
+        not math.isfinite(principal) or principal <= 0.0
+        or not math.isfinite(yrs) or yrs <= 0.0
+        or not math.isfinite(r_fx) or r_fx <= -1.0
+        or not math.isfinite(r_rmb) or r_rmb <= -1.0
+        or not math.isfinite(s_in) or not 0.0 <= s_in < 1.0
+        or not math.isfinite(s_out) or not 0.0 <= s_out < 1.0
+        or not math.isfinite(fx_chg) or fx_chg <= -1.0
+    ):
+        raise ValueError("Invalid fx_dual_track_pnl parameters")
+
+    rmb_mult = ((1.0 + r_rmb) ** yrs) if compound else (1.0 + r_rmb * yrs)
+    fx_mult = ((1.0 + r_fx) ** yrs) if compound else (1.0 + r_fx * yrs)
+    rmb_terminal = principal * rmb_mult
+
+    def _eval_track(apply_entry_spread: bool) -> dict[str, Any]:
+        in_factor = (1.0 - s_in) if apply_entry_spread else 1.0
+        out_factor = 1.0 - s_out
+        # Flat FX terminal (fx_chg = 0)
+        flat_mult = in_factor * fx_mult * out_factor
+        actual_mult = flat_mult * (1.0 + fx_chg)
+        terminal_rmb = principal * actual_mult
+        pnl_rmb = terminal_rmb - principal
+        vs_rmb = terminal_rmb - rmb_terminal
+        # Breakeven FX depreciation threshold relative to RMB deposit (positive = max tolerable FX drop)
+        ratio = rmb_mult / flat_mult if flat_mult > 0.0 else math.inf
+        be_cum_dep = (1.0 - ratio) * 100.0 if math.isfinite(ratio) else -100.0
+        net_cagr = ((actual_mult ** (1.0 / yrs)) - 1.0) * 100.0 if actual_mult > 0.0 else -100.0
+        return {
+            "effective_spread_pct": non_equity_v2._round_half_up((1.0 - in_factor * out_factor) * 100.0, 4),
+            "terminal_rmb": non_equity_v2._round_half_up(terminal_rmb, 2),
+            "net_pnl_rmb": non_equity_v2._round_half_up(pnl_rmb, 2),
+            "spread_vs_rmb_deposit_rmb": non_equity_v2._round_half_up(vs_rmb, 2),
+            "net_cagr_pct": non_equity_v2._round_half_up(net_cagr, 3),
+            "breakeven_cum_depreciation_pct": non_equity_v2._round_half_up(be_cum_dep, 3),
+            "beats_rmb_deposit": terminal_rmb > rmb_terminal,
+        }
+
+    existing_track = _eval_track(apply_entry_spread=False)
+    new_conv_track = _eval_track(apply_entry_spread=True)
+    usd_equiv = (principal / spot_usd_cny) if (spot_usd_cny and spot_usd_cny > 0) else None
+    exceeds_safe_quota = bool(usd_equiv > SAFE_ANNUAL_FACILITATION_QUOTA_USD) if usd_equiv is not None else None
+
+    return {
+        "principal_rmb": non_equity_v2._round_half_up(principal, 2),
+        "years": non_equity_v2._round_half_up(yrs, 3),
+        "fx_change_pct": non_equity_v2._round_half_up(fx_change_pct, 3),
+        "rmb_deposit_terminal_rmb": non_equity_v2._round_half_up(rmb_terminal, 2),
+        "existing_fx_track": existing_track,
+        "new_conversion_track": new_conv_track,
+        "new_conversion_entry_drag_rmb": non_equity_v2._round_half_up(
+            existing_track["terminal_rmb"] - new_conv_track["terminal_rmb"], 2
+        ),
+        "safe_annual_quota_usd": SAFE_ANNUAL_FACILITATION_QUOTA_USD,
+        "usd_equivalent": non_equity_v2._round_half_up(usd_equiv, 2) if usd_equiv is not None else None,
+        "exceeds_safe_annual_quota": exceeds_safe_quota,
+        "safe_quota_notice_zh": SAFE_FACILITATION_QUOTA_NOTICE_ZH,
+    }
+
+
+def csrc_2026_share_class_compare(
+    *,
+    fund_type: str = "equity",
+    hold_days: int = 365,
+    amount_rmb: float = 100000.0,
+    a_front_fee_pct: float | None = None,
+    c_service_fee_pa_pct: float | None = None,
+    t_advisory_fee_pa_pct: float = 0.0,
+    redemp_fee_override_pct: float | None = None,
+    cap_c_service_at_1yr: bool = True,
+) -> dict[str, Any]:
+    """CSRC 2026 tiered redemption fee + T-share (direct/advisory zero-sales-fee) vs A/C share comparison."""
+    ftype = str(fund_type or "equity").strip().lower()
+    if ftype not in non_equity_v2.CSRC_2026_SALES_FEE_CAPS:
+        raise ValueError(f"Unsupported fund_type {fund_type!r}")
+    days = int(hold_days)
+    amt = float(amount_rmb)
+    if days < 1 or not math.isfinite(amt) or amt <= 0.0:
+        raise ValueError("Invalid hold_days or amount_rmb")
+    if not math.isfinite(t_advisory_fee_pa_pct) or t_advisory_fee_pa_pct < 0.0:
+        raise ValueError("t_advisory_fee_pa_pct must be non-negative finite")
+
+    caps = non_equity_v2.CSRC_2026_SALES_FEE_CAPS[ftype]
+    a_front = caps["a_front_cap_pct"] if a_front_fee_pct is None else float(a_front_fee_pct)
+    c_serv = caps["c_service_cap_pa_pct"] if c_service_fee_pa_pct is None else float(c_service_fee_pa_pct)
+    statutory_floor = non_equity_v2.redemption_floor_pct(ftype, days)
+    if statutory_floor is None and redemp_fee_override_pct is None:
+        eff_redemp = 0.0
+        redemp_pending = True
+    else:
+        eff_redemp = max(statutory_floor or 0.0, float(redemp_fee_override_pct or 0.0))
+        redemp_pending = False
+
+    if days < 7:
+        tier_label = "<7天（法定惩罚性赎回费下限 1.50%，全额计入基金财产）"
+    elif days < 30:
+        tier_label = "7–29天（普通权益/混合赎回费下限 1.00%，指数/债基另核合同）"
+    elif days < 180:
+        tier_label = "30–179天（普通权益/混合赎回费下限 0.50%，指数/债基另核合同）"
+    else:
+        tier_label = "≥180天（法定普通份额下限 0.00%）"
+
+    c_days = min(days, 365) if cap_c_service_at_1yr else days
+    a_total_pct = a_front + eff_redemp
+    c_total_pct = c_serv * (c_days / 365.0) + eff_redemp
+    t_total_pct = float(t_advisory_fee_pa_pct) * (days / 365.0) + eff_redemp
+
+    a_rmb = non_equity_v2._round_half_up(amt * a_total_pct / 100.0, 2)
+    c_rmb = non_equity_v2._round_half_up(amt * c_total_pct / 100.0, 2)
+    t_rmb = non_equity_v2._round_half_up(amt * t_total_pct / 100.0, 2)
+
+    fee_map = {"A": a_rmb, "C": c_rmb, "T": t_rmb}
+    min_fee = min(fee_map.values())
+    if redemp_pending:
+        winners: list[str] = []
+        cheapest: str | None = None
+        max_saving: float | None = None
+    else:
+        winners = [k for k, v in fee_map.items() if v == min_fee]
+        cheapest = winners[0] if len(winners) == 1 else "tie"
+        max_saving = non_equity_v2._round_half_up(max(fee_map.values()) - min_fee, 2)
+
+    return {
+        "fund_type": ftype,
+        "hold_days": days,
+        "amount_rmb": non_equity_v2._round_half_up(amt, 2),
+        "redemption_tier_label_zh": tier_label,
+        "statutory_redemption_floor_pct": statutory_floor,
+        "effective_redemption_fee_pct": non_equity_v2._round_half_up(eff_redemp, 4),
+        "redemption_pending": redemp_pending,
+        "a_share": {
+            "front_fee_pct": non_equity_v2._round_half_up(a_front, 4),
+            "total_fee_pct": non_equity_v2._round_half_up(a_total_pct, 4),
+            "total_fee_rmb": a_rmb,
+        },
+        "c_share": {
+            "service_fee_pa_pct": non_equity_v2._round_half_up(c_serv, 4),
+            "capped_at_1yr": cap_c_service_at_1yr,
+            "total_fee_pct": non_equity_v2._round_half_up(c_total_pct, 4),
+            "total_fee_rmb": c_rmb,
+        },
+        "t_share": {
+            "advisory_fee_pa_pct": non_equity_v2._round_half_up(t_advisory_fee_pa_pct, 4),
+            "total_fee_pct": non_equity_v2._round_half_up(t_total_pct, 4),
+            "total_fee_rmb": t_rmb,
+        },
+        "cheapest_share": cheapest,
+        "cheapest_shares_tied": winners,
+        "max_saving_rmb": max_saving,
+    }
+
+
+def solve_irr_newton_bisection(cashflows: Sequence[float], *, tol: float = 1e-9) -> float | None:
+    """Safeguarded Bisection + Newton-Raphson pure-stdlib IRR solver (exact parity with JS `solveIrr`)."""
+    if len(cashflows) < 2:
+        return None
+    cfs = [float(c) for c in cashflows]
+    if any(not math.isfinite(c) for c in cfs):
+        return None
+    if not (any(c < 0.0 for c in cfs) and any(c > 0.0 for c in cfs)):
+        return None
+
+    def _npv_and_deriv(r: float) -> tuple[float, float]:
+        val = 0.0
+        deriv = 0.0
+        base = 1.0 + r
+        for t, cf in enumerate(cfs):
+            if cf == 0.0:
+                continue
+            try:
+                denom = base ** t
+                val += cf / denom
+            except (ZeroDivisionError, OverflowError):
+                return math.nan, math.nan
+            if t > 0:
+                try:
+                    deriv -= (t * cf) / (denom * base)
+                except (ZeroDivisionError, OverflowError):
+                    deriv = math.nan
+        return val, deriv
+
+    lo, hi = -0.95, 5.0
+    f_lo, _ = _npv_and_deriv(lo)
+    f_hi, _ = _npv_and_deriv(hi)
+    if not math.isfinite(f_lo) or not math.isfinite(f_hi):
+        return None
+    if abs(f_lo) < tol:
+        return lo
+    if abs(f_hi) < tol:
+        return hi
+    if f_lo * f_hi > 0.0:
+        return None
+
+    x = 0.5 * (lo + hi)
+    for step in range(120):
+        val, deriv = _npv_and_deriv(x)
+        if not math.isfinite(val):
+            return None
+        if abs(val) < tol or (hi - lo) < tol:
+            return x
+        if f_lo * val <= 0.0:
+            hi = x
+        else:
+            lo = x
+            f_lo = val
+        mid = 0.5 * (lo + hi)
+        next_x = mid
+        if step >= 8 and math.isfinite(deriv) and abs(deriv) > 1e-12:
+            cand = x - val / deriv
+            if math.isfinite(cand) and lo < cand < hi:
+                next_x = cand
+        x = next_x
+    return 0.5 * (lo + hi)
+
+
+NFRA_374_DIVIDEND_SCENARIOS: tuple[tuple[float, str], ...] = (
+    (0.0, "0% 极端压力（纯保证利益底线）"),
+    (50.0, "50% 严峻下行（分红折半）"),
+    (70.0, "70% 审慎基准（低利率常态压测）"),
+    (100.0, "100% 计划书演示（上限参考，非保证）"),
+)
+
+
+def insurance_dividend_stress_4scenarios(
+    *,
+    annual_premium_rmb: float = 50000.0,
+    pay_years: int = 5,
+    hold_years: int = 20,
+    surrender_value_rmb: float = 360000.0,
+    guaranteed_surrender_rmb: float = 280000.0,
+) -> dict[str, Any]:
+    """NFRA-374 4-scenario savings insurance dividend realization stress test (0% / 50% / 70% / 100%)."""
+    actual_pay = min(max(1, int(pay_years)), max(1, int(hold_years)))
+    hold_n = max(1, int(hold_years))
+    prem = float(annual_premium_rmb)
+    surr = float(surrender_value_rmb)
+    guar = float(guaranteed_surrender_rmb)
+    if (
+        not math.isfinite(prem) or prem <= 0.0
+        or not math.isfinite(surr) or surr < 0.0
+        or not math.isfinite(guar) or not 0.0 <= guar <= surr
+    ):
+        raise ValueError("Invalid insurance stress test parameters (guaranteed must be in [0, surrender])")
+
+    total_paid = prem * actual_pay
+    guar_cfs = [-prem] * actual_pay + [0.0] * (hold_n - actual_pay) + [guar]
+    guar_irr = solve_irr_newton_bisection(guar_cfs)
+    guar_irr_pct = non_equity_v2._round_half_up(guar_irr * 100.0, 3) if guar_irr is not None else None
+
+    scenarios: list[dict[str, Any]] = []
+    for real_pct, label_zh in NFRA_374_DIVIDEND_SCENARIOS:
+        eff_surr = guar + (surr - guar) * (real_pct / 100.0)
+        cfs = [-prem] * actual_pay + [0.0] * (hold_n - actual_pay) + [eff_surr]
+        irr = solve_irr_newton_bisection(cfs)
+        irr_pct = non_equity_v2._round_half_up(irr * 100.0, 3) if irr is not None else None
+        spread_bp = (
+            non_equity_v2._round_half_up((irr_pct - guar_irr_pct) * 100.0, 1)
+            if (irr_pct is not None and guar_irr_pct is not None)
+            else None
+        )
+        scenarios.append(
+            {
+                "realize_pct": real_pct,
+                "label_zh": label_zh,
+                "effective_surrender_rmb": non_equity_v2._round_half_up(eff_surr, 2),
+                "net_profit_rmb": non_equity_v2._round_half_up(eff_surr - total_paid, 2),
+                "true_irr_pct": irr_pct,
+                "principal_loss": eff_surr < total_paid,
+                "spread_vs_guaranteed_bp": spread_bp,
+            }
+        )
+
+    return {
+        "annual_premium_rmb": non_equity_v2._round_half_up(prem, 2),
+        "pay_years": actual_pay,
+        "hold_years": hold_n,
+        "total_paid_rmb": non_equity_v2._round_half_up(total_paid, 2),
+        "guaranteed_surrender_rmb": non_equity_v2._round_half_up(guar, 2),
+        "illustrated_surrender_rmb": non_equity_v2._round_half_up(surr, 2),
+        "guaranteed_irr_pct": guar_irr_pct,
+        "illustrated_irr_pct": scenarios[-1]["true_irr_pct"],
+        "scenarios": scenarios,
+        "nfra_374_note_zh": (
+            "依据金融监管总局分红险限高与信息披露规范（NFRA-374 审慎压测口径），"
+            "分红部分属非保证利益；须以 0% 保证底线与 50%/70% 下行情景共同校验真实复利 IRR。"
+        ),
+    }
+
+
+def annuity_multi_cashflow_irr(
+    *,
+    cashflows: Sequence[float] | None = None,
+    annual_premium_rmb: float = 50000.0,
+    pay_years: int = 5,
+    payout_start_year: int = 10,
+    payout_end_year: int = 30,
+    annual_payout_rmb: float = 20000.0,
+    terminal_value_rmb: float = 0.0,
+) -> dict[str, Any]:
+    """Solve true annualized IRR for multi-cashflow annuities via safeguarded Newton/Bisection solver."""
+    if cashflows is not None:
+        cfs = [float(c) for c in cashflows]
+        if len(cfs) < 2 or any(not math.isfinite(c) for c in cfs):
+            raise ValueError("cashflows must contain at least 2 finite numbers")
+    else:
+        prem = float(annual_premium_rmb)
+        p_yrs = int(pay_years)
+        start_y = int(payout_start_year)
+        end_y = int(payout_end_year)
+        payout = float(annual_payout_rmb)
+        term_v = float(terminal_value_rmb)
+        if (
+            not math.isfinite(prem) or prem <= 0.0
+            or p_yrs < 1 or start_y < 1 or end_y < start_y
+            or not math.isfinite(payout) or payout < 0.0
+            or not math.isfinite(term_v) or term_v < 0.0
+        ):
+            raise ValueError("Invalid annuity schedule parameters")
+        horizon = max(p_yrs, end_y)
+        cfs = [0.0] * (horizon + 1)
+        for t in range(p_yrs):
+            cfs[t] -= prem
+        for t in range(start_y, end_y + 1):
+            cfs[t] += payout
+        cfs[horizon] += term_v
+
+    irr = solve_irr_newton_bisection(cfs, tol=1e-9)
+    total_paid = sum(-c for c in cfs if c < 0.0)
+    total_received = sum(c for c in cfs if c > 0.0)
+    cum = 0.0
+    payback_year: int | None = None
+    for t, cf in enumerate(cfs):
+        cum += cf
+        if t > 0 and cum >= 0.0 and payback_year is None:
+            payback_year = t
+
+    return {
+        "horizon_years": len(cfs) - 1,
+        "total_premium_paid_rmb": non_equity_v2._round_half_up(total_paid, 2),
+        "total_payout_received_rmb": non_equity_v2._round_half_up(total_received, 2),
+        "net_profit_rmb": non_equity_v2._round_half_up(total_received - total_paid, 2),
+        "payback_year": payback_year,
+        "irr_pct": non_equity_v2._round_half_up(irr * 100.0, 3) if irr is not None else None,
+        "cashflows": [non_equity_v2._round_half_up(c, 2) for c in cfs],
+    }
+
+
+PERSONAL_PENSION_EARLY_TRIGGERS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "statutory_retirement",
+        "title_zh": "达到领取基本养老金年龄（法定退休）",
+        "statutory_condition_zh": "参加人达到法定领取基本养老金年龄后，可按月、分次或一次性领取个人养老金。",
+        "is_early_before_retirement": False,
+        "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+        "id": "complete_loss_of_work_capacity",
+        "title_zh": "完全丧失劳动能力",
+        "statutory_condition_zh": "经法定劳动能力鉴定机构鉴定为完全丧失劳动能力，可申请提前领取。",
+        "is_early_before_retirement": True,
+        "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+        "id": "emigration_abroad",
+        "title_zh": "出国（境）定居",
+        "statutory_condition_zh": "参加人取得出国（境）定居资格并按规定办理核验，可申请提前领取。",
+        "is_early_before_retirement": True,
+        "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+        "id": "major_medical_expense",
+        "title_zh": "大病/大额自付医药费（人社部发〔2024〕87号新增）",
+        "statutory_condition_zh": "申请之日前 12 个月内，本人（或配偶、未成年子女）医保目录范围内自付医药费累计超过本省上一年度居民人均可支配收入。",
+        "is_early_before_retirement": True,
+        "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+        "id": "long_term_unemployment",
+        "title_zh": "长期失业领取失业金满 12 个月（人社部发〔2024〕87号新增）",
+        "statutory_condition_zh": "申请之日前 2 年内领取失业保险金累计达到 12 个月，可申请提前领取。",
+        "is_early_before_retirement": True,
+        "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+    {
+        "id": "minimum_living_allowance",
+        "title_zh": "正在领取城乡最低生活保障金（人社部发〔2024〕87号新增）",
+        "statutory_condition_zh": "参加人正在领取城乡最低生活保障金，经核验可申请提前领取。",
+        "is_early_before_retirement": True,
+        "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
+    },
+)
+
+
+def personal_pension_lifecycle_irr(
+    *,
+    marginal_tax_pct: float = 20,
+    years_to_retire: int = 20,
+    gross_return_pct: float = 4.0,
+    annual_contrib_rmb: float = 12000.0,
+    y_share_fee_saving_pct: float = 0.0,
+    annual_taxable_income_rmb: float | None = None,
+    sensitivity_horizons: Sequence[int] = (1, 5, 10, 15, 20, 30),
+) -> dict[str, Any]:
+    """Compute personal pension years-to-retirement tax-advantaged IRR & multi-horizon sensitivity curve."""
+    base = compute_pension_eet(
+        marginal_tax_pct=marginal_tax_pct,
+        annual_taxable_income_rmb=annual_taxable_income_rmb,
+        annual_contrib_rmb=annual_contrib_rmb,
+        years_to_retire=years_to_retire,
+        gross_return_pct=gross_return_pct,
+        y_share_fee_saving_pct=y_share_fee_saving_pct,
+    )
+    eff_irr = base["effective_after_tax_cagr_pct"]
+    irr_boost_bp = (
+        non_equity_v2._round_half_up((eff_irr - gross_return_pct) * 100.0, 1)
+        if eff_irr is not None
+        else None
+    )
+    curve: list[dict[str, Any]] = []
+    for h in sensitivity_horizons:
+        h_int = int(h)
+        if h_int < 1 or h_int > 130:
+            continue
+        sub = compute_pension_eet(
+            marginal_tax_pct=marginal_tax_pct,
+            annual_taxable_income_rmb=annual_taxable_income_rmb,
+            annual_contrib_rmb=annual_contrib_rmb,
+            years_to_retire=h_int,
+            gross_return_pct=gross_return_pct,
+            y_share_fee_saving_pct=y_share_fee_saving_pct,
+        )
+        sub_irr = sub["effective_after_tax_cagr_pct"]
+        curve.append(
+            {
+                "years_to_retire": h_int,
+                "effective_after_tax_irr_pct": sub_irr,
+                "irr_boost_over_gross_bp": (
+                    non_equity_v2._round_half_up((sub_irr - gross_return_pct) * 100.0, 1)
+                    if sub_irr is not None
+                    else None
+                ),
+                "pure_tax_arbitrage_advantage_pct": sub["pure_tax_arbitrage_advantage_pct"],
+            }
+        )
+    return {
+        **base,
+        "tax_arbitrage_irr_boost_bp": irr_boost_bp,
+        "horizon_sensitivity": curve,
+        "early_withdrawal_trigger_count": len(PERSONAL_PENSION_EARLY_TRIGGERS),
+        "early_withdrawal_triggers": list(PERSONAL_PENSION_EARLY_TRIGGERS),
     }
 
 
@@ -608,11 +1759,23 @@ def render_guide_calculators_hub() -> str:
 
 
 __all__ = [
+    "NFRA_374_DIVIDEND_SCENARIOS",
+    "PERSONAL_PENSION_EARLY_TRIGGERS",
+    "REVERSE_REPO_STATUTORY_COMMISSION_PCT",
+    "allocate_largest_remainder",
+    "annuity_multi_cashflow_irr",
     "compute_fund_ac",
     "compute_fx_deposit",
     "compute_insurance_irr",
+    "compute_mortgage_comparison",
     "compute_mortgage_tail",
     "compute_pension_eet",
+    "compute_wallet_five_bucket",
+    "csrc_2026_share_class_compare",
+    "fx_dual_track_pnl",
+    "insurance_dividend_stress_4scenarios",
+    "optimal_mortgage_tail_principal",
+    "personal_pension_lifecycle_irr",
     "render_channel_calculator",
     "render_fund_ac_calculator",
     "render_fx_deposit_calculator",
@@ -620,4 +1783,6 @@ __all__ = [
     "render_insurance_irr_calculator",
     "render_mortgage_tail_calculator",
     "render_pension_eet_calculator",
+    "reverse_repo_holiday_arbitrage",
+    "solve_irr_newton_bisection",
 ]

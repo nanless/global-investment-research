@@ -275,6 +275,52 @@ class ForwardTrialTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "分数"):
                 trial.verify_saved(root, now=SEEN)
 
+    def test_v1_archive_frozen_cli_refuses_new_register_and_shares_trial_clock(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from scripts.gir_core import trial_clock
+
+        # Shared trial clock helpers are directly wired into v1
+        self.assertTrue(trial.ARCHIVE_FROZEN_V1)
+        self.assertIs(trial.stamp, trial_clock.stamp)
+        self.assertIs(trial.next_session, trial_clock.next_session)
+        self.assertIs(trial.issue_deadline, trial_clock.issue_deadline)
+        self.assertIs(trial.settled_at, trial_clock.settled_at)
+
+        # CLI refuses live register by default and directs callers to equity_challenger_trials.py
+        err_buf = io.StringIO()
+        with patch.object(trial, "register") as mock_reg, redirect_stderr(err_buf):
+            with self.assertRaises(SystemExit) as cm:
+                trial.main(["register"])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(mock_reg.call_count, 0)
+        self.assertIn("equity_challenger_trials.py", err_buf.getvalue())
+
+        # Explicit --allow-legacy-v1-write permits legacy maintenance write
+        out_buf = io.StringIO()
+        stub_report = {"batches": [], "n_registered": 0, "n_resolved": 0, "n_scored": 0}
+        with patch.object(trial, "register") as mock_reg, patch.object(
+            trial, "verify_saved", return_value=stub_report
+        ), redirect_stdout(out_buf):
+            trial.main(["register", "--allow-legacy-v1-write"])
+        self.assertEqual(mock_reg.call_count, 1)
+
+        # Read-only verify works without any override flag
+        verify_buf = io.StringIO()
+        with patch.object(trial, "verify_saved", return_value=stub_report) as mock_ver, redirect_stdout(verify_buf):
+            trial.main(["verify"])
+        self.assertEqual(mock_ver.call_count, 1)
+        self.assertIn('"n_registered": 0', verify_buf.getvalue())
+
+        # --allow-legacy-v1-write is rejected on non-register subcommands
+        for action in ("settle", "verify"):
+            bad_err = io.StringIO()
+            with redirect_stderr(bad_err):
+                with self.assertRaises(SystemExit) as bad_cm:
+                    trial.main([action, "--allow-legacy-v1-write"])
+            self.assertEqual(bad_cm.exception.code, 2)
+            self.assertIn("--allow-legacy-v1-write", bad_err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
