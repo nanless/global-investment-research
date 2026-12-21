@@ -6,13 +6,16 @@ from functools import lru_cache
 import gzip
 from hashlib import sha256
 from html import escape
+import io
 import json
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+import zlib
 
 if __package__:
     from . import ah_quote_evidence, fund_execution_status, fund_observations, non_equity_funds
+    from .gir_core.correction_registry import MAX_TARGET_BYTES, load_correction_manifest
     from .gir_core.time_cst import parse_iso_aware
     from .models_v2.etf_inventory_helper import _verified_rows, load_enriched_etf_inventory
     from .providers import market_daily_evidence
@@ -22,96 +25,30 @@ else:
     import fund_execution_status
     import fund_observations
     import non_equity_funds
+    from gir_core.correction_registry import MAX_TARGET_BYTES, load_correction_manifest
     from gir_core.time_cst import parse_iso_aware
     from models_v2.etf_inventory_helper import _verified_rows, load_enriched_etf_inventory
     from providers import market_daily_evidence
     from source_links import is_https_source
 
-AUDIT_REL = Path("research/market-source-audits/2026-12-05-fund-and-site-evidence.json")
-VANGUARD_FOUR = ("VT", "VXUS", "VGK", "VWO")
-EXPECTED_HKEX_EXCERPT_SHA = "dcee59cc44f3e0bbbcd1d070dbf5525c66f1e3d71460928656032e40ef3d2dac"
-CHANNEL_ORDER = (
-    "境内场内",
-    "境内非QDII港股通",
-    "境内QDII",
-    "离岸港交所",
-    "离岸美股",
-    "爱尔兰UCITS",
-)
-CHANNEL_GAP_NOTES = {
-    "境内场内": "本轮所采上交所 12-04 PCF 按字段规则仅载前一交易日（12-03）净值、深交所 1785_child 抓取时未切至 12-04 行，尚未取得 12-04 同日原件，披露按管理人文件；已核 12-03/12-02 官净仅列历史参照，510300 等不做平价判定。",
-    "境内非QDII港股通": "沪深交易所已核 10/10 只 12-04 双源收盘与成交额；513980（景顺长城中证港股通科技ETF）已核景顺长城官网 12-04 同估值日净值 0.4585 元（配对收盘 0.452 元，折价 -1.42%），1/10 已核同日官净，其余 9 只尚未取得 12-04 同日原件，披露按管理人文件，仅列 12-03 历史净值参照。",
-    "境内QDII": "513970（景顺长城恒生消费 ETF（QDII），2026-11-27 招募说明书第 103 页约定 T+1 日内公告）已核收盘 0.807 元与管理人官网 12-04 同估值日净值 0.8137 元（折价 -0.82%）；其余 29 只中，159561 嘉实德国 DAX 招募说明书第 76 页约定最迟第 2 个工作日内公告，159509 官网仅核到 12-03 净值 2.0137 元（不与 12-04 收盘拼算当日溢价），其余尚未取得 12-04 同日原件，披露按管理人文件，均仅列 12-03/12-02 历史净值参照，159561 等不做低溢价断言。",
-    "离岸港交所": "港交所 d261204e.htm 官方报价区节选（0–2,559,999 字节，同一 ETag 14 段 HTTP 206 凭证）与腾讯双源已核 16/16 只 12-04 收盘与成交额；03152 已核博时香港官网 12-04 同日净值 1139.8329 港元（配对官收 1140.1 港元，+0.02%），其余 15 只尚未取得 12-04 同日原件，披露按管理人文件。",
-    "离岸美股": "纳斯达克与腾讯双源已核 39/39 只 12-04 收盘；SEC 规定依赖 Rule 6c-11 的 ETF 在网站披露以上一营业日收盘为准的数据（并非所有美股 ETF 都须当晚发布），本轮海外管理人站点（Vanguard/iShares/SSGA）连接超时，尚未取得 12-04 同日原件。VT/VXUS/VGK/VWO 的 12-02 净值属历史读数，0/4 计入 12-04 同日净值覆盖。",
-    "爱尔兰UCITS": "伦敦 LSE 柜台（FT/Yahoo）与海外管理人净值页连接超时，尚未取得 12-04 收盘与同日原件，披露按管理人文件，保留 12-02 历史读数备查且 0/10 计入 12-04 覆盖。",
-}
+_PAYLOAD = load_correction_manifest("post_edition_evidence")["payload"]
 
-RAW_ARCHIVE_SIDECAR_REL_PATH = "research/market-source-audits/2026-12-05-raw-archive-audit.json"
-MATERIALS_REL_DIR = "research/market-source-audits/materials"
-FUND_AND_SITE_MANIFEST_LOCKED_SHA256 = (
-    "15bfdc235f0a301fdfb1a37eb57efad2b27c6a06dff5a8f7ca65c48b154b7d94"
-)
-HKEX_QUOTATIONS_EXCERPT_SHA256 = EXPECTED_HKEX_EXCERPT_SHA
-VERIFIED_BACKFILLED_GZ_COUNT = 138
-DEFAULT_TOTAL_MATERIALS_GZ_COUNT = 593
+AUDIT_REL = Path(_PAYLOAD["audit_rel"])
+TARGET_SESSION_DATE: str = _PAYLOAD["target_session_date"]
+VANGUARD_FOUR: tuple[str, ...] = tuple(_PAYLOAD["vanguard_four"])
+EXPECTED_HKEX_EXCERPT_SHA: str = _PAYLOAD["expected_hkex_excerpt_sha"]
+CHANNEL_ORDER: tuple[str, ...] = tuple(_PAYLOAD["channel_order"])
+CHANNEL_GAP_NOTES: dict[str, str] = dict(_PAYLOAD["channel_gap_notes"])
 
-MISSING_RAW_BYTES_RECEIPTS: tuple[dict[str, str], ...] = (
-    {
-        "sha256": "4ca981fcab69a2bdb757fe6cb912241d6b9b8e6224630f44e9e02891e4fdd3d9",
-        "host": "www.chinamoney.com.cn",
-        "path": "/r/cms/www/chinamoney/data/fx/rfx-sp-quot.json",
-        "category": "site_fx_spot",
-        "symbol_or_series": "CFETS rfx-sp-quot.json",
-        "reference_date": "2026-12-04",
-        "status": "missing_raw_bytes",
-        "label_zh": "中国外汇交易中心人民币汇率即期报价 JSON（rfx-sp-quot.json）",
-        "impact_zh": "仅即期报价回执缺 .gz 原始字节；CFETS 人民币汇率中间价与 17:00 回购利率另有独立已归档 .gz 原件",
-    },
-    {
-        "sha256": "b59ac22fef3f17050188f617093b7fec85777d949c8dd972db64d196fbf5eb2b",
-        "host": "investor.vanguard.com",
-        "path": "/investment-products/etfs/profile/vxus",
-        "category": "fund_historical_nav_ref",
-        "symbol_or_series": "VXUS",
-        "reference_date": "2026-12-02",
-        "status": "missing_raw_bytes",
-        "label_zh": "Vanguard VXUS 产品页（2026-12-02 历史净值引用）",
-        "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件",
-    },
-    {
-        "sha256": "c1fa654fb91eed700c2ae03916b233eb9cb975b23cd1d96840fcf717a64139e4",
-        "host": "investor.vanguard.com",
-        "path": "/investment-products/etfs/profile/vwo",
-        "category": "fund_historical_nav_ref",
-        "symbol_or_series": "VWO",
-        "reference_date": "2026-12-02",
-        "status": "missing_raw_bytes",
-        "label_zh": "Vanguard VWO 产品页（2026-12-02 历史净值引用）",
-        "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件",
-    },
-    {
-        "sha256": "d53ff753ae26d067dabc719f13f518b484b32f4e216fa1127686b2fe361be79b",
-        "host": "investor.vanguard.com",
-        "path": "/investment-products/etfs/profile/vgk",
-        "category": "fund_historical_nav_ref",
-        "symbol_or_series": "VGK",
-        "reference_date": "2026-12-02",
-        "status": "missing_raw_bytes",
-        "label_zh": "Vanguard VGK 产品页（2026-12-02 历史净值引用）",
-        "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件",
-    },
-    {
-        "sha256": "f5b6062091ed34c22e98ba0952c59e99123d04793c61e9c5ed9816bc863564ef",
-        "host": "investor.vanguard.com",
-        "path": "/investment-products/etfs/profile/vt",
-        "category": "fund_historical_nav_ref",
-        "symbol_or_series": "VT",
-        "reference_date": "2026-12-02",
-        "status": "missing_raw_bytes",
-        "label_zh": "Vanguard VT 产品页（2026-12-02 历史净值引用）",
-        "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件",
-    },
+RAW_ARCHIVE_SIDECAR_REL_PATH: str = _PAYLOAD["raw_archive_sidecar_rel_path"]
+MATERIALS_REL_DIR: str = _PAYLOAD["materials_rel_dir"]
+FUND_AND_SITE_MANIFEST_LOCKED_SHA256: str = _PAYLOAD["fund_and_site_manifest_locked_sha256"]
+HKEX_QUOTATIONS_EXCERPT_SHA256: str = EXPECTED_HKEX_EXCERPT_SHA
+VERIFIED_BACKFILLED_GZ_COUNT: int = int(_PAYLOAD["verified_backfilled_gz_count"])
+DEFAULT_TOTAL_MATERIALS_GZ_COUNT: int = int(_PAYLOAD["default_total_materials_gz_count"])
+
+MISSING_RAW_BYTES_RECEIPTS: tuple[dict[str, str], ...] = tuple(
+    dict(item) for item in _PAYLOAD["missing_raw_bytes_receipts"]
 )
 MISSING_RAW_BYTES_FUND_SYMBOLS: frozenset[str] = frozenset(VANGUARD_FOUR)
 
@@ -224,9 +161,19 @@ def _read_verified_gz(root: Path, rel_or_sha: str, expected_sha: str | None = No
     for path in candidates:
         if path.is_file():
             try:
-                raw = gzip.decompress(path.read_bytes())
+                with path.open("rb") as fh:
+                    disk_bytes = fh.read(MAX_TARGET_BYTES + 1)
             except OSError:
                 return None
+            if len(disk_bytes) > MAX_TARGET_BYTES:
+                raise ValueError(f"Compressed archive {path.name} exceeds {MAX_TARGET_BYTES} byte limit")
+            try:
+                with gzip.GzipFile(fileobj=io.BytesIO(disk_bytes), mode="rb") as gzf:
+                    raw = gzf.read(MAX_TARGET_BYTES + 1)
+            except (OSError, EOFError, zlib.error):
+                return None
+            if len(raw) > MAX_TARGET_BYTES:
+                raise ValueError(f"Decompressed archive {path.name} exceeds {MAX_TARGET_BYTES} byte limit")
             return raw if sha256(raw).hexdigest() == sha_hex else None
     return None
 
@@ -242,7 +189,7 @@ def _cached_bundle(root_str: str, edition_id: str, mtime_ns: int) -> dict[str, A
     if (
         data.get("schema_version") != 1
         or data.get("base_edition_id") != edition_id
-        or data.get("target_session_date") != "2026-12-04"
+        or data.get("target_session_date") != TARGET_SESSION_DATE
     ):
         return None
     captured = parse_iso_aware(data["captured_at"])

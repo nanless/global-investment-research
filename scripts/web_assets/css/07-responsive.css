@@ -360,6 +360,16 @@
     background: var(--surface);
     box-shadow: 2px 0 8px rgba(0, 0, 0, 0.38);
   }
+  .dna-grid { grid-template-columns: 1fr; }
+  .wxray-drag-grid { grid-template-columns: 1fr; }
+  .nav-pill,
+  .subnav-link,
+  .home-jump-pill,
+  .kline-chip,
+  .kline-inst-select,
+  .kline-view-btn {
+    min-height: 40px;
+  }
 }
 @media (max-width: 767px) {
   .market-grid { grid-template-columns: 1fr; }
@@ -767,6 +777,10 @@
   [data-theme="dark"] .chart-box svg { filter: none !important; }
   .chart-box, .visual-chart-box, .verdict-card, .persona-card, .persona-lead, .callout, .cover-banner,
   .kanban-wrap, .short-table, .table-keep, .disclosure-inline, .prob-ribbon-card, .inline-flow-wrap, .mnews-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .dna-card, .dna-item {
     break-inside: avoid;
     page-break-inside: avoid;
   }

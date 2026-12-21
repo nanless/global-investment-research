@@ -25,6 +25,7 @@
     "tests/test_company_event_research.py": 2.55,
     "tests/test_compliance_firewall.py": 0.1,
     "tests/test_convertible_call_history.py": 0.98,
+    "tests/test_correction_registry.py": 0.5,
     "tests/test_cross_market_event_routing.py": 1.63,
     "tests/test_deposit_insurance_accounts.py": 3.33,
     "tests/test_dossier_cards.py": 5.43,

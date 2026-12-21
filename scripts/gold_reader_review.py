@@ -13,49 +13,45 @@ from zoneinfo import ZoneInfo
 
 if not __package__:  # scripts/build_site.py invoked directly
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from gir_core.correction_registry import load_correction_manifest
+    from gir_core.time_cst import EDITION_ID_RE, EDITION_REVISION_PATTERN
+else:
+    from .gir_core.correction_registry import load_correction_manifest
+    from .gir_core.time_cst import EDITION_ID_RE, EDITION_REVISION_PATTERN
 from gold.edition_validation import BEIJING, NEW_YORK, _load_default_exceptions, vix_quote_status
 from gold.entry_rules import rules_for_edition
 
 ROOT = Path(__file__).resolve().parents[1]
-REVIEW_EDITION = "2026-12-02_1800"
-GOLD_RALLY_SLUG = "gold-2026-12-03-1800"
-GOLD_RALLY_REVIEWED_TEXT_SHA256 = "e35319fa1014e4c565a632912c7f563e0c0302ad7b21f8c4161222def63e53f4"
-FIRST_PRINT = "https://github.com/nanless/global-investment-research/blob/50b6bb827fd64c17b1f7e315728ef0707fda6926/gold/"
-MASTER_TITLE = "黄金跨世纪周期与2026-2030终审研究报告.md"
-NY_FED = "https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates"
-LBMA = "https://www.lbma.org.uk/prices-and-data/about-lbma-dauly-auction-prices"
-CBOE = "https://cdn.cboe.com/resources/indices/Volatility_Index_Methodology_Cboe_Volatility_Index.pdf#page=8"
-SHFE = "https://www.shfe.com.cn/regulation/exchangerules/otherrules/202609/t20260914_833388.html"
+_PAYLOAD = load_correction_manifest("gold_reader_review")["payload"]
 
-_RALLY_LEAD = """\
-**最符合当时行情的解释是避险需求走强，美元回落也可能放大了金价涨幅。** 美国政府机构和八家科技公司分别呼吁加快升级加密系统。路透在北京时间 15:36 已报道加密资产遭到抛售，交易者担心相关技术会威胁加密资产的安全。美国政府机构当时评估，近期技术进展尚未构成即时、广泛的威胁。[美国政府联合声明](https://www.whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf) · [八家科技公司联署](https://openai.com/index/joint-statement-post-quantum-cryptography/) · [路透报道](https://www.streetinsider.com/Reuters/Crypto%2Bprices%2Bsink%2Bas%2BUS%2Btech%2Bcompanies%2Bsound%2Bquantum-security%2Balarm/27430181.html)
+REVIEW_EDITION: str = _PAYLOAD["review_edition"]
+GOLD_RALLY_SLUG: str = _PAYLOAD["gold_rally_slug"]
+GOLD_RALLY_REVIEWED_TEXT_SHA256: str = _PAYLOAD["gold_rally_reviewed_text_sha256"]
+FIRST_PRINT: str = _PAYLOAD["first_print"]
+MASTER_TITLE: str = _PAYLOAD["master_title"]
+NY_FED: str = _PAYLOAD["reference_urls"]["ny_fed"]
+LBMA: str = _PAYLOAD["reference_urls"]["lbma"]
+CBOE: str = _PAYLOAD["reference_urls"]["cboe"]
+SHFE: str = _PAYLOAD["reference_urls"]["shfe"]
 
-北京时间 17:33 至 18:03，国际现货黄金从 3,663.04 涨至 3,715.90 美元/盎司，半小时上涨 1.44%。同一窗口，现货白银涨 1.69%，纳指期货跌 0.65%，美元指数跌 0.17%。17:33 至 17:57，比特币跌 4.83%。金银上涨与风险资产回落同步，公开报价尚无法确认卖出比特币的资金具体去了哪里。分钟行情于当晚 22:48 至 22:54 核对。[跨市场分钟报价](../research/2026-12-03-gold-1800-intraday-news.html)
-
-21:12，现货金一度报 3,775.21 美元/盎司。21:30，美国劳工部才公布初请失业救济人数，从前一周修订后的 19.1 万人降至 18.1 万人。金价第一段拉升比初请数据早三个多小时。国内金银日盘也收涨。[美国劳工部公告](https://www.dol.gov/sites/dolgov/files/OPA/newsreleases/ui-claims/20261749.pdf)
-
-**对黄金估值的影响首先体现在市场价格。** 按当期已收资料重算，模型结构参考值是 3,846.33 美元/盎司。按这个参考值计算，现货金每盎司的价差从急涨前约 183 美元缩到晚报截点约 82 美元。此时综合估值为中性。加密安全消息提供了短线避险需求的解释。上调结构参考值还需要实际利率持续走低或中长期购金需求变化的证据。买金四关当时通过一项，新增黄金投资为 0 元。
-
-**这条新闻怎样影响后续判断？** 如果纽约完整收盘守住首轮急涨的终点，美元继续走低，实际利率随后回落，涨势延续的证据会增强。若美元和实际利率上行、金价跌回急涨起点附近，避险需求消退的解释会更有说服力。两种情况都用下一交易日的独立行情检验。晚报所用的 5 日模型区间起于 12 月 2 日完整收盘。分钟行情用于提出上述条件，数字预测需要登记后再用未来价格检验。
-
-12 月 4 日 11:33 查到的完整日线显示，12 月 3 日现货金收于 3,733.27 美元/盎司，较同源前收涨约 1.99%。当天美元指数日线从 104.84 升至 105.04，财政部十年实际利率从 2.91% 升至 2.95%。黄金保留了大部分涨幅，但前面半小时的美元走弱在收盘时已经反转。美元回落可以解释急涨早段的一部分，后续归因还要看黄金资金流及其他风险资产是否继续分化。[现货金同源日线](https://stock2.finance.sina.com.cn/futures/api/jsonp.php/x/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=XAU) · [美元指数日线](https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?range=5d&interval=1d) · [财政部实际利率官表](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-real-yield-curve-rates-2026.csv)
-
-**同一消息对金银和科技股的含义各有依据。** 白银跟涨，工业需求也会左右它此后的走势。美股科技板块短线要看风险溢价，盈利估值要等管理层披露投入和合同。12 月 4 日核对了三未信安的风险提示公告，公司称抗量子密码产品尚未形成规模化收入，短期对营收和利润贡献有限。股价上涨提高了需要兑现的盈利预期，此时上调盈利预测还要有订单和收入证据。[三未信安风险提示公告](https://static.cninfo.com.cn/finalpage/2026-12-04/1225706908.PDF#page=2)"""
+_RALLY_LEAD: str = _PAYLOAD["rally_lead"]
+_RALLY_FIXED_REPLACEMENTS: tuple[tuple[str, str], ...] = tuple(
+    (str(src), str(dst)) for src, dst in _PAYLOAD["rally_fixed_replacements"]
+)
+_RALLY_LEAD_SOURCE: str = _PAYLOAD["rally_lead_source"]
+_MASTER_STRESS_INTERVALS: tuple[tuple[int, int], ...] = tuple(
+    (int(lo), int(hi)) for lo, hi in _PAYLOAD["master_stress_intervals"]
+)
+_GOLD_DAILY_SLUG_RE = re.compile(
+    rf"\Agold-(\d{{4}}-\d{{2}}-\d{{2}})-(0730|1130|1800){EDITION_REVISION_PATTERN.replace('_r', '-r')}\Z"
+)
 
 
 def reviewed_daily_markdown(slug: str, manuscript: str) -> str:
     """Update the published lead for this edition while retaining the signed manuscript."""
     if slug != GOLD_RALLY_SLUG:
         return manuscript
-    changes = (
-        ("国内金银收涨，买金仍亮红灯", "现货金为何半小时涨 1.44%"),
-        ("国内金银日盘上涨，纽约现货金上一个完整收盘仍未越过同表前高。",
-         "国际现货金半小时涨 1.44%。加密资产与纳指期货下跌，美元回落，走势与避险需求走强相符。"),
-        ("第一部分｜先看盘面，再看家庭账户", "第一部分｜现货黄金为什么急涨"),
-        ("国内金银日盘收涨。今晚两条信号是国内现货反弹和美债实际利率上行，"
-         "两条噪音是把晚间报价当作纽约日收、把异时价格当作实时溢价。"
-         "买金四关只有一关过线，新增黄金投资仍为 0 元。", _RALLY_LEAD),
-    )
+    changes = (*_RALLY_FIXED_REPLACEMENTS, (_RALLY_LEAD_SOURCE, _RALLY_LEAD))
     normalized = json.dumps(changes, ensure_ascii=False, separators=(",", ":")).encode()
     if sha256(normalized).hexdigest() != GOLD_RALLY_REVIEWED_TEXT_SHA256:
         raise ValueError("12 月 3 日黄金行情说明的正文与独立复核版本不符")
@@ -67,7 +63,7 @@ def reviewed_daily_markdown(slug: str, manuscript: str) -> str:
 
 
 def render_gold_rule_summary(edition_id: str) -> str:
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r\d+)?", edition_id):
+    if not EDITION_ID_RE.fullmatch(edition_id):
         return ""
     rule = rules_for_edition(edition_id)
     items = "".join(f"<li>{escape(detail)}</li>" for detail in rule.descriptions())
@@ -133,7 +129,7 @@ def reviewed_master_markdown(manuscript: str, snapshot: dict) -> str:
         lambda m: f"{m[1]}（假设已持有 10 万元黄金，基准 {basis} 元/克）",
         manuscript,
     )
-    for low, high in ((711, 733), (660, 680)):
+    for low, high in _MASTER_STRESS_INTERVALS:
         smaller, larger = loss_range(Decimal(100_000), basis, low, high)
         manuscript = re.sub(
             rf"({low}–{high} 元/克[^\n]*?暂时浮亏 \*\*)[\d,]+ 到 [\d,]+( 元\*\*)",
@@ -152,9 +148,8 @@ def render_gold_master_review(snapshot: dict, manuscript: str = "") -> str:
         return rule_html
     # The first printing quotes the rounded whole-yuan domestic close in this example.
     basis = Decimal(str(snapshot["sge_au9999_day_rmb"])).quantize(Decimal(1), rounding=ROUND_HALF_UP)
-    intervals = ((711, 733), (660, 680))
     rows = []
-    for low, high in intervals:
+    for low, high in _MASTER_STRESS_INTERVALS:
         smaller, larger = loss_range(Decimal(100_000), basis, low, high)
         rows.append(f"<tr><td>{low}–{high}</td><td>{smaller:,}–{larger:,}</td></tr>")
     return (
@@ -204,10 +199,10 @@ def rank_changes(previous: dict, current: dict) -> tuple[int, int]:
 
 
 def render_gold_daily_review(slug: str, body: str) -> str:
-    match = re.fullmatch(r"gold-(\d{4}-\d{2}-\d{2})-(0730|1130|1800)(-r\d+)?", slug)
+    match = _GOLD_DAILY_SLUG_RE.fullmatch(slug)
     if not match:
         return body
-    edition = match[1] + "_" + match[2] + (match[3] or "").replace("-", "_")
+    edition = match[1] + "_" + match[2] + (f"_r{match[3]}" if match[3] else "")
     if edition != REVIEW_EDITION:
         return render_gold_rule_summary(edition) + body if edition > REVIEW_EDITION else body
     reviewed = json.loads((ROOT / "gold/reader_reviews" / f"{edition}.json").read_bytes())

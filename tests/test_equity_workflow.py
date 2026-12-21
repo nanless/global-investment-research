@@ -290,6 +290,12 @@ class EquityWorkflowTests(unittest.TestCase):
         def git(*args):
             subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
 
+        corr_dir = self.root / "equity/state/corrections"
+        corr_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(
+            ROOT / "equity/state/corrections/report_corrections.json",
+            corr_dir / "report_corrections.json",
+        )
         git("init", "-q")
         git("add", "equity/state/market_state.json", "gold/data_snapshot.json")
         git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",

@@ -717,6 +717,259 @@ class TestP3DomHooksNavTierAndPwaRegistration(unittest.TestCase):
         self.assertAlmostEqual(js["ins"]["true_irr_pct"], py_ins["true_irr_pct"], delta=0.01)
         self.assertAlmostEqual(js["fxd"]["breakeven_cum_depreciation_pct"], py_fxd["breakeven_cum_depreciation_pct"], delta=0.01)
 
+    def test_w5a_kline_institutional_overlays_and_wcag_helpers(self) -> None:
+        out = _run_node_json(
+            f"const kl = require({json.dumps(str(KLINE_JS_PATH))});\n"
+            "const num = [\n"
+            "  {t:'2026-12-01',o:40,h:41,l:39,c:40,v:100},\n"
+            "  {t:'2026-12-02',o:40,h:43,l:40,c:42,v:120},\n"
+            "  {t:'2026-12-03',o:42,h:45,l:41,c:44,v:150},\n"
+            "  {t:'2026-12-04',o:44,h:44,l:35,c:35.2,v:160},\n"
+            "  {t:'2026-12-05',o:35,h:46,l:35,c:45,v:200},\n"
+            "];\n"
+            "const den = [\n"
+            "  {t:'2026-12-01',c:200},\n"
+            "  {t:'2026-12-03',c:220},\n"
+            "  {t:'2026-12-05',c:225},\n"
+            "];\n"
+            "const ratio = kl.computeRatioSeries(num, den);\n"
+            "const ahConst = kl.computeAHPremiumSeries([{t:'2026-12-01',c:120},{t:'2026-12-02',c:100}], [{t:'2026-12-01',c:100},{t:'2026-12-02',c:100}], 0.80);\n"
+            "const ahFxSeries = kl.computeAHPremiumSeries([{t:'2026-12-01',c:120},{t:'2026-12-02',c:120}], [{t:'2026-12-01',c:100},{t:'2026-12-02',c:100}], [{t:'2026-12-01',c:0.80},{t:'2026-12-02',c:0.85}]);\n"
+            "const rebase = kl.computeViewportRebasedComparison(num, den, 2, 4);\n"
+            "const ddRec = kl.computeUnderwaterDrawdown(num);\n"
+            "const ddOpen = kl.computeUnderwaterDrawdown([{t:'d1',c:100},{t:'d2',c:80},{t:'d3',c:85}]);\n"
+            "console.log(JSON.stringify({presets: kl.RATIO_PRESETS.map(p => p.id), ratio, ahConst, ahFxSeries, rebase, ddRec, ddOpen}));\n"
+        )
+        assert isinstance(out, dict)
+        self.assertEqual(out["presets"], ["GDX/GLD", "XAU/XAG", "HG/XAU", "RSP/SPX", "HSI/CSI300"])
+        self.assertEqual(out["ratio"]["dates"], ["2026-12-01", "2026-12-03", "2026-12-05"])
+        self.assertAlmostEqual(out["ratio"]["values"][0], 0.2, places=6)
+        self.assertIsNone(out["ratio"]["aligned"][1])
+        self.assertAlmostEqual(out["ratio"]["aligned"][2], 0.2, places=6)
+        # A/H premium: (120 / (100 * 0.80) - 1) * 100 = 50.0%, (100 / 80 - 1) * 100 = 25.0%
+        self.assertAlmostEqual(out["ahConst"]["values"][0], 50.0, delta=0.001)
+        self.assertAlmostEqual(out["ahConst"]["values"][1], 25.0, delta=0.001)
+        self.assertAlmostEqual(out["ahFxSeries"]["values"][1], (120 / (100 * 0.85) - 1) * 100, delta=0.001)
+        # Viewport-rebased 0.0% at startIdx=2 (2026-12-03: target 44 -> 0%, den 220 -> 0%)
+        self.assertAlmostEqual(out["rebase"]["targetPct"][0], 0.0, delta=1e-6)
+        self.assertAlmostEqual(out["rebase"]["benchPct"][0], 0.0, delta=1e-6)
+        self.assertAlmostEqual(out["rebase"]["targetPct"][1], (35.2 / 44 - 1) * 100, delta=0.001)
+        self.assertAlmostEqual(out["rebase"]["latestBenchPct"], (225 / 220 - 1) * 100, delta=0.001)
+        # Underwater drawdown & recovery days
+        self.assertAlmostEqual(out["ddRec"]["maxDrawdownPct"], (35.2 / 44 - 1) * 100, delta=0.001)
+        self.assertTrue(out["ddRec"]["recovered"])
+        self.assertEqual(out["ddRec"]["recoveryDays"], 1)
+        self.assertEqual(out["ddRec"]["currentUnderwaterDays"], 0)
+        self.assertFalse(out["ddOpen"]["recovered"])
+        self.assertIsNone(out["ddOpen"]["recoveryDays"])
+        self.assertEqual(out["ddOpen"]["currentUnderwaterDays"], 2)
+
+        kline_src = KLINE_JS_PATH.read_text(encoding="utf-8")
+        for token in (
+            'tabindex="0"',
+            'aria-live="polite"',
+            'data-kl-view="toggle"',
+            '<caption class="sr-only"',
+            '<th scope="col">',
+            'e.key === "+"',
+            'e.key === "-"',
+        ):
+            self.assertIn(token, kline_src)
+
+    def test_w5a_watchlist_portfolio_xray_engine(self) -> None:
+        p3_block = _extract_p3c_iife(APP_JS_PATH.read_text(encoding="utf-8"))
+        out = _run_node_json(
+            "const globalThisObj = {};\n"
+            "const module = { exports: {} };\n"
+            + p3_block
+            + "\nconst xrFn = module.exports.computeWatchlistXRay;\n"
+            "const res = xrFn([\n"
+            "  { kind: 'etf', code: '518660', klineId: 'etf_518660', name: '黄金ETF', weight: 1 },\n"
+            "  { kind: 'etf', code: '517520', klineId: 'etf_517520', name: '黄金股ETF', weight: 1 },\n"
+            "  { kind: 'stock', code: 'MSTR', klineId: 'stk_MSTR', name: 'MSTR', weight: 1 },\n"
+            "  { kind: 'etf', code: '164824', klineId: 'etf_164824', name: '印度基金LOF', weight: 1, iopv_premium_pct: 3.8 },\n"
+            "  { kind: 'etf', code: '513500', klineId: 'etf_513500', name: '标普500ETF', weight: 1 },\n"
+            "  { kind: 'etf', code: '513800', klineId: 'etf_513800', name: '日经ETF', weight: 1 },\n"
+            "  { kind: 'etf', code: '159561', klineId: 'etf_159561', name: '德国ETF', weight: 1 },\n"
+            "  { kind: 'etf', code: '511360', klineId: 'etf_511360', name: '短融ETF', weight: 1 },\n"
+            "], {\n"
+            "  etf_513500: { ter_pct: 0.60, channel: '境内QDII' },\n"
+            "  etf_513800: { ter_pct: 0.25, channel: '境内QDII', region: 'jp' },\n"
+            "  etf_159561: { ter_pct: 0.30, channel: '境内QDII', region: 'eu' },\n"
+            "  etf_511360: { ter_pct: 0.20, asset_class: 'bond' },\n"
+            "}, {\n"
+            "  goldRedLight: true,\n"
+            "  goldPolicy: { right_locked: true, hard_halted: false, left_cap_pct: 3.24, left_codes: ['518660', '518850'] },\n"
+            "  horizonYears: 10, grossReturnPct: 6.0, principalRmb: 100000,\n"
+            "});\n"
+            "console.log(JSON.stringify(res));\n"
+        )
+        assert isinstance(out, dict)
+        self.assertEqual(out["itemCount"], 8)
+        self.assertAlmostEqual(sum(r["weightPct"] for r in out["regionBreakdown"]), 100.0, delta=0.1)
+        self.assertAlmostEqual(sum(c["weightPct"] for c in out["currencyExposure"]), 100.0, delta=0.1)
+        curr_keys = {c["key"] for c in out["currencyExposure"]}
+        self.assertTrue({"USD", "JPY", "EUR", "CNY", "GOLD"}.issubset(curr_keys), curr_keys)
+        flag_ids = {f["id"] for f in out["complianceFlags"]}
+        self.assertTrue(
+            {"pboc_doc42", "gold_dual_track_blocked", "gold_dual_track_left_cap", "iopv_premium", "lof_delisting"}.issubset(flag_ids),
+            flag_ids,
+        )
+        self.assertGreater(out["weightedTerPct"], 0.0)
+        self.assertGreater(out["feeAndTaxDrag"]["compoundDragRmb"], 0.0)
+        self.assertLess(out["feeAndTaxDrag"]["netTerminalRmb"], out["feeAndTaxDrag"]["grossTerminalRmb"])
+
+    def test_w5a_app_css_layer_assembly_and_wcag_rules(self) -> None:
+        from scripts.site_builder.shell import assemble_app_css
+
+        assembled = assemble_app_css(REPO_ROOT / "scripts" / "web_assets" / "css")
+        self.assertEqual(assembled, APP_CSS_PATH.read_text(encoding="utf-8"))
+        for token in (":focus-visible", "scroll-margin-top", ".sr-only", ".dna-card", ".wxray-panel", ".kline-inst-bar", ".dir-badge"):
+            self.assertIn(token, assembled)
+        # @media print protects .dna-card & .dna-item from page splits
+        m_print = re.search(r"@media\s+print\s*\{([\s\S]*)\n\}", assembled)
+        self.assertIsNotNone(m_print)
+        self.assertRegex(m_print.group(1), r"\.dna-card,\s*\.dna-item\s*\{[^}]*break-inside:\s*avoid")
+
+    def test_w5r2_watchlist_xray_strict_num_expiry_currency_benchmarks_and_miners(self) -> None:
+        p3_block = _extract_p3c_iife(APP_JS_PATH.read_text(encoding="utf-8"))
+        out = _run_node_json(
+            "const module = { exports: {} };\n"
+            + p3_block
+            + "\nconst xrFn = module.exports.computeWatchlistXRay;\n"
+            "// 1. null/empty iopv_premium_pct & ter_pct must NOT coerce to 0\n"
+            "const nullCase = xrFn(\n"
+            "  [{ kind: 'etf', code: '159509', klineId: 'etf_159509', iopv_premium_pct: null, ter_pct: null, weight: '' }],\n"
+            "  { etf_159509: { kind: 'etf', code: '159509', region: 'us', currency: 'CNY', iopv_premium_pct: 3.5, ter_pct: null } },\n"
+            "  { goldRedLight: false }\n"
+            ");\n"
+            "// 2. Expired Track A authorization must fail closed to stop (0%)\n"
+            "const expiredGold = xrFn(\n"
+            "  [{ kind: 'etf', code: '518660', klineId: 'etf_518660' }],\n"
+            "  {},\n"
+            "  { goldRedLight: false, nowMs: Date.parse('2026-12-20T12:00:00+08:00'), goldPolicy: { right_locked: true, hard_halted: false, left_cap_pct: 3.24, left_codes: ['518660', '518850'], expires_at: '2026-12-19T12:00:00+08:00' } }\n"
+            ");\n"
+            "// 3. Look-through foreign currency for onshore CNY-listed QDII/HK/JP/EU ETFs\n"
+            "const fxCase = xrFn(\n"
+            "  [\n"
+            "    { kind: 'etf', code: '159509', klineId: 'etf_159509' },\n"
+            "    { kind: 'etf', code: '513120', klineId: 'etf_513120' },\n"
+            "    { kind: 'etf', code: '513000', klineId: 'etf_513000' },\n"
+            "    { kind: 'etf', code: '513039', klineId: 'etf_513039' },\n"
+            "  ],\n"
+            "  {\n"
+            "    etf_159509: { kind: 'etf', region: 'us', currency: 'CNY' },\n"
+            "    etf_513120: { kind: 'etf', region: 'hk', currency: 'CNY' },\n"
+            "    etf_513000: { kind: 'etf', region: 'jp', currency: 'CNY' },\n"
+            "    etf_513039: { kind: 'etf', region: 'eu', currency: 'CNY' },\n"
+            "  },\n"
+            "  {}\n"
+            ");\n"
+            "// 4. Non-investable benchmarks excluded from weights/TER; crypto benchmark still flagged\n"
+            "const bmCase = xrFn(\n"
+            "  [\n"
+            "    { kind: 'etf', code: '510300', klineId: 'etf_510300', ter_pct: 0.20 },\n"
+            "    { kind: 'index', code: 'SPX', klineId: 'idx_SPX', name: '标普500' },\n"
+            "    { kind: 'index', code: 'XAU', klineId: 'cmd_XAU', name: '伦敦金' },\n"
+            "    { kind: 'index', code: 'BTC', klineId: 'crypto_BTC', name: '比特币' },\n"
+            "  ],\n"
+            "  {},\n"
+            "  {}\n"
+            ");\n"
+            "// 5. Expanded GOLD_MINER_CODES (GOLD_EXTRA_STOCK_CODES)\n"
+            "const extraMiners = xrFn(\n"
+            "  ['600988','000975','01818.HK','01787.HK','02099.HK','AEM','WPM','FNV','B'].map(c => ({ kind: 'stock', code: c, klineId: 'stk_' + c })),\n"
+            "  {},\n"
+            "  { goldRedLight: true, goldPolicy: { right_locked: true, hard_halted: false, left_cap_pct: 3.24 } }\n"
+            ");\n"
+            "// 6. Empty watchlist includes feeOnlyDragRmb & taxOnlyDragRmb = 0\n"
+            "const emptyCase = xrFn([], {}, {});\n"
+            "console.log(JSON.stringify({ nullCase, expiredGold, fxCase, bmCase, extraMiners, emptyCase }));\n"
+        )
+        assert isinstance(out, dict)
+        # 1. nullCase
+        null_flags = {f["id"] for f in out["nullCase"]["complianceFlags"]}
+        self.assertIn("iopv_premium", null_flags)
+        self.assertGreater(out["nullCase"]["weightedTerPct"], 0.0)
+        self.assertEqual(out["nullCase"]["currencyExposure"][0]["key"], "USD")
+        # 2. expiredGold
+        exp_flags = {f["id"]: f for f in out["expiredGold"]["complianceFlags"]}
+        self.assertIn("gold_dual_track_left_cap", exp_flags)
+        self.assertEqual(exp_flags["gold_dual_track_left_cap"]["severity"], "stop")
+        self.assertIn("全线暂停新增", exp_flags["gold_dual_track_left_cap"]["title"])
+        # 3. fxCase
+        fx_keys = {c["key"] for c in out["fxCase"]["currencyExposure"]}
+        self.assertEqual(fx_keys, {"USD", "HKD", "JPY", "EUR"})
+        # 4. bmCase
+        self.assertEqual(out["bmCase"]["itemCount"], 1)
+        self.assertEqual(out["bmCase"]["benchmarkCount"], 3)
+        self.assertEqual(len(out["bmCase"]["nonInvestableItems"]), 3)
+        self.assertAlmostEqual(out["bmCase"]["weightedTerPct"], 0.20, places=3)
+        self.assertEqual(out["bmCase"]["regionBreakdown"][0]["weightPct"], 100.0)
+        self.assertIn("pboc_doc42", {f["id"] for f in out["bmCase"]["complianceFlags"]})
+        # 5. extraMiners
+        miner_flag = next(f for f in out["extraMiners"]["complianceFlags"] if f["id"] == "gold_dual_track_blocked")
+        self.assertEqual(
+            set(miner_flag["codes"]),
+            {"600988", "000975", "01818.HK", "01787.HK", "02099.HK", "AEM", "WPM", "FNV", "B"},
+        )
+        # 6. emptyCase
+        self.assertEqual(out["emptyCase"]["feeAndTaxDrag"]["feeOnlyDragRmb"], 0)
+        self.assertEqual(out["emptyCase"]["feeAndTaxDrag"]["taxOnlyDragRmb"], 0)
+        self.assertEqual(out["emptyCase"]["benchmarkCount"], 0)
+        self.assertEqual(out["emptyCase"]["nonInvestableItems"], [])
+
+    def test_w5r2_kline_no_hardcoded_fx_common_date_rebase_chronological_sort_and_a11y(self) -> None:
+        kline_src = KLINE_JS_PATH.read_text(encoding="utf-8")
+        self.assertNotIn("0.85608", kline_src)
+        self.assertIn("汇率待核", kline_src)
+        self.assertIn("useRebaseBench: useRebaseBench", kline_src)
+        self.assertIn('uwDays > 0\n          ? "已水下 " + uwDays + " 日"', kline_src)
+        self.assertNotIn('readoutEl.setAttribute("aria-live"', kline_src)
+        self.assertIn("if (state.bars.length > 10)", kline_src)
+
+        out = _run_node_json(
+            f"const kl = require({json.dumps(str(KLINE_JS_PATH))});\n"
+            "// 1. Rebase anchors BOTH targetBase & benchBase on first COMMON date\n"
+            "const tBars = [\n"
+            "  {t:'2026-12-01',c:100},\n"
+            "  {t:'2026-12-02',c:110},\n"
+            "  {t:'2026-12-03',c:121},\n"
+            "];\n"
+            "const bBars = [\n"
+            "  {t:'2026-12-02',c:200},\n"
+            "  {t:'2026-12-03',c:210},\n"
+            "];\n"
+            "const rebase = kl.computeViewportRebasedComparison(tBars, bBars, 0, 2);\n"
+            "// 2. Chronological sorting on unsorted inputs\n"
+            "const ratioUnsorted = kl.computeRatioSeries(\n"
+            "  [{t:'2026-12-03',c:60},{t:'2026-12-01',c:40},{t:'2026-12-02',c:50}],\n"
+            "  [{t:'2026-12-02',c:100},{t:'2026-12-01',c:100},{t:'2026-12-03',c:100}]\n"
+            ");\n"
+            "const ahUnsorted = kl.computeAHPremiumSeries(\n"
+            "  [{t:'2026-12-02',c:100},{t:'2026-12-01',c:120}],\n"
+            "  [{t:'2026-12-01',c:100},{t:'2026-12-02',c:100}],\n"
+            "  0.80\n"
+            ");\n"
+            "// 3. Underwater drawdown returns maxDrawdownPct: null when all bars invalid / <= 0\n"
+            "const ddInvalid = kl.computeUnderwaterDrawdown([{t:'d1',c:0},{t:'d2',c:-5},{t:'d3',c:NaN}]);\n"
+            "console.log(JSON.stringify({ rebase, ratioUnsorted, ahUnsorted, ddInvalid }));\n"
+        )
+        assert isinstance(out, dict)
+        self.assertEqual(out["rebase"]["baseDate"], "2026-12-02")
+        self.assertEqual(out["rebase"]["targetBase"], 110)
+        self.assertEqual(out["rebase"]["benchBase"], 200)
+        self.assertAlmostEqual(out["rebase"]["targetPct"][1], 0.0, places=6)
+        self.assertAlmostEqual(out["rebase"]["benchPct"][1], 0.0, places=6)
+        self.assertAlmostEqual(out["rebase"]["latestTargetPct"], 10.0, places=4)
+        self.assertAlmostEqual(out["rebase"]["latestBenchPct"], 5.0, places=4)
+        self.assertEqual(out["ratioUnsorted"]["dates"], ["2026-12-01", "2026-12-02", "2026-12-03"])
+        self.assertAlmostEqual(out["ratioUnsorted"]["latest"], 0.6, places=6)
+        self.assertAlmostEqual(out["ratioUnsorted"]["pctChange"], 50.0, places=4)
+        self.assertEqual(out["ahUnsorted"]["dates"], ["2026-12-01", "2026-12-02"])
+        self.assertAlmostEqual(out["ahUnsorted"]["latest"], 25.0, places=4)
+        self.assertIsNone(out["ddInvalid"]["maxDrawdownPct"])
+
 
 if __name__ == "__main__":
     unittest.main()

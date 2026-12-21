@@ -60,8 +60,15 @@ def _new_object(root, writes, raw):
     return digest
 
 
-def _four_arm_baselines(inputs, code, captured, opening):
-    if code != canonical_bytes({"algorithm": "issuer-guidance-four-arm-v4", "prior": 10}):
+_SUPPORTED_FOUR_ARM_ALGORITHMS = {
+    "v4": canonical_bytes({"algorithm": "issuer-guidance-four-arm-v4", "prior": 10}),
+    "v5": canonical_bytes({"algorithm": study.PROTOCOL_V5, "prior": 10}),
+}
+
+
+def _four_arm_baselines(inputs, code, captured, opening, *, v5=False):
+    expected_code = _SUPPORTED_FOUR_ARM_ALGORITHMS["v5" if v5 else "v4"]
+    if code != expected_code:
         raise ValueError("Four-arm replay requires the supported model definition")
     features = inputs["features"]
     _fields(features, "price financial")
@@ -96,7 +103,9 @@ def _four_arm_baselines(inputs, code, captured, opening):
 def _pair(code, inputs_raw, forecasts_raw, registered):
     inputs, arms = json.loads(inputs_raw), json.loads(forecasts_raw)
     _fields(inputs, "target instrument origin_close target_close origin_value captured_at events features endpoint")
-    four_arm = inputs["target"].get("protocol") == study.FOUR_ARM_PROTOCOL
+    proto_name = inputs["target"].get("protocol")
+    v5 = study.is_v5_protocol(proto_name)
+    four_arm = proto_name == study.FOUR_ARM_PROTOCOL or v5
     _fields(arms, "model_sha256 input_sha256 computed_at without_news with_news uses_surprise"
             + (" price news surprise_event_ids" if four_arm else ""))
     _fields(inputs["target"], "asset_family market horizon_sessions target unit basis method protocol session_timezone")
@@ -124,17 +133,28 @@ def _pair(code, inputs_raw, forecasts_raw, registered):
     pair = study.Pair(spec, inputs["instrument"], origin, issued, _clock(inputs["target_close"]),
                       arms["without_news"], arms["with_news"], tuple(inputs["events"]),
                       origin_value=inputs["origin_value"], uses_surprise=arms["uses_surprise"])
-    closes, deadline = study.official_us_cash_window(pair)
+    if v5:
+        calendar_rules = study.default_cash_calendar_rules(spec.market)
+        closes, deadline = study.official_cash_window(pair, calendar_rules=calendar_rules)
+        window_mode = {
+            "us-stock": "official_us_cash",
+            "hk-stock": "official_hk_cash",
+            "a-share": "official_cn_cash",
+        }[spec.market]
+    else:
+        calendar_rules = ()
+        closes, deadline = study.official_us_cash_window(pair)
+        window_mode = "official_us_cash"
     if four_arm:
         if spec.target != "direction_up":
             raise ValueError("The reviewed four-arm producer forecasts cash price direction only")
         captured = _clock(inputs["captured_at"])
-        price, financial = _four_arm_baselines(inputs, code, captured, origin)
+        price, financial = _four_arm_baselines(inputs, code, captured, origin, v5=v5)
         if (arms["price"], arms["without_news"]) != (price, financial):
             raise ValueError("Four-arm baselines cannot be reproduced from frozen inputs")
         pair = replace(pair, arms=study.ArmForecasts(price, financial, arms["news"], arms["with_news"],
                                                     tuple(arms["surprise_event_ids"])),
-                       window=study.ForecastWindow("official_us_cash", captured, deadline, closes))
+                       window=study.ForecastWindow(window_mode, captured, deadline, closes, calendar_rules))
     study._validate(pair)
     return pair, _clock(inputs["captured_at"]), endpoint
 
@@ -146,8 +166,10 @@ def _validate_news(pair, captured, reader):
         return True
     if not study._verified_arms(pair, reader):
         return False
+    v5 = study.is_v5_protocol(pair.target.protocol)
     visible = study.stock_news_trial.eligible_events(
-        {"event_records": pair.events}, captured.isoformat(), require_material=True, material_reader=reader, four_arm=True,
+        {"event_records": pair.events}, captured.isoformat(), require_material=True,
+        material_reader=reader, four_arm=True, v5=v5,
     )
     row = {"key": pair.instrument, "horizon": pair.target.horizon_sessions, "target": "absolute",
            "probability": pair.baseline, "price_probability": pair.arms.price}

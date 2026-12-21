@@ -51,6 +51,7 @@ if __package__:
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
+        do_not_act_card,
         dual_track_panel,
         household_calculators,
         market_front_page,
@@ -133,6 +134,7 @@ else:
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
+        do_not_act_card,
         dual_track_panel,
         household_calculators,
         market_front_page,
@@ -3657,6 +3659,7 @@ def render_doc_with_toc(
     toc_items: list[tuple[int, str, str]],
     doc_kind: str = "daily",
     disclosure_html: str = "",
+    do_not_act_html: str = "",
     kline_strip_html: str = "",
     visual_cockpit_html: str = "",
     market_news_html: str = "",
@@ -3712,6 +3715,7 @@ def render_doc_with_toc(
         f"{citation_notice}"
         f"{visual_cockpit_html}"
         f"{disclosure_html}"
+        f"{do_not_act_html}"
         f"{kline_wrapped_html}"
         f'<div class="article-body">{body_html}{market_news_html}</div>'
         f"{footer_div}"
@@ -4958,8 +4962,9 @@ def build_channel_detail_page(
     prod_table_html = (
         '<div class="sec-head"><h2>代表标的、代码与实操明细</h2><span class="sec-sub">费率、门槛和产品状态</span></div>'
         '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整列 →</div>'
-        '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>代码/品种</th><th>代表标的与通道</th><th>核心收益/规模参考</th><th>费率/机制</th><th>实操要点与防坑</th></tr></thead>"
+        '<div class="table-wrap"><table class="data-table" aria-label="代表标的、代码与实操明细">'
+        '<caption class="sr-only">代表标的、代码与实操明细</caption>'
+        '<thead><tr><th scope="col">代码/品种</th><th scope="col">代表标的与通道</th><th scope="col">核心收益/规模参考</th><th scope="col">费率/机制</th><th scope="col">实操要点与防坑</th></tr></thead>'
         f"<tbody>{prod_rows}</tbody></table></div>"
         if prod_rows
         else ""
@@ -5064,8 +5069,9 @@ def build_channel_detail_page(
             '<div class="sec-head"><h2>关联重点 ETF 参数雷达</h2>'
             f'<a class="btn btn-sm" href="../etfs.html">{esc(all_etf_btn_lbl)}</a></div>'
             '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整列 →</div>'
-            '<div class="table-wrap etf-table-wrap"><table class="etf-table" id="ch-related-etf-table">'
-            "<thead><tr><th>ETF 名称与代码</th><th>通道与指数</th><th>年费率</th><th>规模与特征</th><th>折溢价状态</th><th>定位与 7 维拆解</th></tr></thead>"
+            '<div class="table-wrap etf-table-wrap"><table class="etf-table" id="ch-related-etf-table" aria-label="关联重点 ETF 参数雷达">'
+            '<caption class="sr-only">关联重点 ETF 参数雷达</caption>'
+            '<thead><tr><th scope="col">ETF 名称与代码</th><th scope="col">通道与指数</th><th scope="col">年费率</th><th scope="col">规模与特征</th><th scope="col">折溢价状态</th><th scope="col">定位与 7 维拆解</th></tr></thead>'
             f"<tbody>{etf_rows}</tbody></table></div>"
             '<div class="dossier-backdrop drawer-modal no-print" id="etf-modal" role="dialog" aria-modal="true" aria-label="ETF 深度拆解">'
             '<div class="dossier-dialog">'
@@ -7246,15 +7252,16 @@ def _render_qdii_comparison_section(
         '<span class="sec-sub">各渠道限额以基金公告为准。先确认申购是否开放，再比较可用额度与场内折溢价。</span>'
         "</div>"
         '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整对比 →</div>'
-        '<div class="table-wrap"><table class="data-table qdii-compare-table">'
+        '<div class="table-wrap"><table class="data-table qdii-compare-table" aria-label="QDII 场内溢价与场外限购渠道全景对比">'
+        '<caption class="sr-only">QDII 场内溢价与场外限购渠道全景对比</caption>'
         "<thead><tr>"
-        "<th>标的赛道 / 基金公司</th>"
-        "<th>场内代码 / 费率 / 溢价</th>"
-        "<th>场外联接代码 (A/C/I)</th>"
-        "<th>官方直销 App 限额</th>"
-        "<th>支付宝 / 天天限额</th>"
-        "<th>直销差异倍数</th>"
-        "<th>风控与退市提示</th>"
+        '<th scope="col">标的赛道 / 基金公司</th>'
+        '<th scope="col">场内代码 / 费率 / 溢价</th>'
+        '<th scope="col">场外联接代码 (A/C/I)</th>'
+        '<th scope="col">官方直销 App 限额</th>'
+        '<th scope="col">支付宝 / 天天限额</th>'
+        '<th scope="col">直销差异倍数</th>'
+        '<th scope="col">风控与退市提示</th>'
         "</tr></thead>"
         f'<tbody>{"".join(tr_html)}</tbody></table></div>'
         '<div class="qdii-calc-card" data-qdii-calc="1">'
@@ -7448,6 +7455,40 @@ def build_charts_page(
                 g_entry["anchor_low"] = min(fair, sma_lo)
                 g_entry["anchor_high"] = max(fair, sma_lo)
 
+    ah_bms = (
+        (eq_state.get("cross_market_linkages") or {})
+        .get("ah_premium_radar", {})
+        .get("benchmarks")
+        or []
+    )
+    manifest_ids = {
+        str(c.get("id") or "").strip()
+        for c in ((kline_manifest or {}).get("catalog") or [])
+        if isinstance(c, dict) and c.get("id")
+    }
+    meta_bridge["_ah_pairs"] = [
+        {
+            "name": str(b.get("name") or "").strip(),
+            "a": str(b.get("a") or "").strip(),
+            "h": str(b.get("h") or "").strip(),
+        }
+        for b in ah_bms
+        if isinstance(b, dict)
+        and b.get("a")
+        and b.get("h")
+        and (
+            not manifest_ids
+            or (
+                f"stk_{str(b['a']).strip()}" in manifest_ids
+                and f"stk_{str(b['h']).strip()}" in manifest_ids
+            )
+        )
+    ]
+    hkd_cny_mid_bridge = _safe_float(
+        ((eq_state.get("cross_market_linkages") or {}).get("rates_fx_chain") or {}).get("hkd_cny_mid")
+    )
+    if hkd_cny_mid_bridge is not None and hkd_cny_mid_bridge > 0:
+        meta_bridge["_hkd_cny_mid"] = hkd_cny_mid_bridge
     meta_bridge["_groups"] = {
         "non_us_global": [
             r["id"] for r in (multi_idx.get("non_us_global") or []) if r.get("id")
@@ -8390,7 +8431,8 @@ def _render_market_forward_calendar(
         )
     table = (
         '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整列 →</div>'
-        '<div class="table-wrap"><table class="data-table">'
+        '<div class="table-wrap"><table class="data-table" aria-label="未来 14 天财经与政策日历">'
+        '<caption class="sr-only">本班未来 14 天财经与政策日历</caption>'
         '<thead><tr><th scope="col">北京时间</th><th scope="col">事件与级别</th>'
         '<th scope="col">市场传导</th><th scope="col">事前纪律</th></tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table></div>'
@@ -10002,6 +10044,7 @@ def build_cockpit_page(
     jump_pills: list[str] = [
         ('<a class="home-jump-pill" href="#research-brief">最新市场</a>' if fresh_front else
          '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>'),
+        '<a class="home-jump-pill" href="#sec-do-not-act">⛔ 不动手护栏</a>',
         '<a class="home-jump-pill" href="#sec-dual-track-radar">🎯 左右双轨</a>',
         '<a class="home-jump-pill" href="#sec-four-buckets">钱包试算</a>',
     ]
@@ -10127,12 +10170,21 @@ def build_cockpit_page(
     hk_verdict_full = (f"{hk_dt_verdict} ｜ 何时切换：{hk_m.get('fomo_threshold', '')}" if hk_dt_verdict else str(hk_m.get("fomo_threshold", "")))
     us_verdict_full = (f"{us_dt_verdict} ｜ 何时切换：{us_m.get('fomo_threshold', '')}" if us_dt_verdict else str(us_m.get("fomo_threshold", "")))
 
+    do_not_act_html = do_not_act_card.render_do_not_act_card(
+        gold_snap,
+        eq_state,
+        gold_auth=_edition_gold_authorization(gold_snap, eq_state),
+        etf_data=etf_data,
+        compact=False,
+        base_prefix="",
+    )
     return f"""
     {'' if market_update_html else legacy_masthead}
     {market_update_html}
     {mode_switch}
     {jump_bar_html}
     {promotion_gold_strip_html}
+    {do_not_act_html}
     {home_watchlist_html}
     {crisis_ribbon_html}
     {model_start}
@@ -11614,8 +11666,9 @@ def build_channels_page(
         '<span class="sec-sub">点击渠道名称查看产品门槛、左右双轨用法、退出条件及依据。</span>'
         "</div>"
         '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整列 →</div>'
-        '<div class="table-wrap"><table class="data-table compare-table">'
-        "<thead><tr><th>编号与渠道</th><th>所属资金桶</th><th>左右双轨定位</th><th>本期模型状态</th><th>本期评估与资料缺口</th><th>风险星级</th></tr></thead>"
+        '<div class="table-wrap"><table class="data-table compare-table" aria-label="12 大渠道本期评估与左右双轨对照">'
+        '<caption class="sr-only">12 大渠道本期评估与左右双轨对照</caption>'
+        '<thead><tr><th scope="col">编号与渠道</th><th scope="col">所属资金桶</th><th scope="col">左右双轨定位</th><th scope="col">本期模型状态</th><th scope="col">本期评估与资料缺口</th><th scope="col">风险星级</th></tr></thead>'
         f'<tbody>{"".join(compare_rows)}</tbody></table></div>'
         if compare_rows
         else ""
@@ -12071,16 +12124,17 @@ def build_etfs_page(
     {qdii_summary_html}
 
     <div class="table-wrap etf-table-wrap">
-      <table class="etf-table">
+      <table class="etf-table" aria-label="全球 ETF 参数与折溢价雷达">
+        <caption class="sr-only">全球 ETF 参数与折溢价雷达</caption>
         <thead>
           <tr>
-            <th class="sortable" data-sort="code"><button type="button" disabled>ETF 名称与代码 ⇅</button></th>
-            <th class="sortable" data-sort="channel"><button type="button" disabled>市场与通道 ⇅</button></th>
-            <th class="sortable" data-sort="causal_mp"><button type="button" disabled>跟踪指数与因果估值 ⇅</button></th>
-            <th class="sortable" data-sort="fee_num"><button type="button" disabled>年费率 ⇅</button></th>
-            <th>收盘与成交金额</th>
-            <th>折溢价状态与风险</th>
-            <th class="sortable" data-sort="action_role"><button type="button" disabled>角色与深度拆解 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="code"><button type="button" disabled>ETF 名称与代码 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="channel"><button type="button" disabled>市场与通道 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="causal_mp"><button type="button" disabled>跟踪指数与因果估值 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="fee_num"><button type="button" disabled>年费率 ⇅</button></th>
+            <th scope="col">收盘与成交金额</th>
+            <th scope="col">折溢价状态与风险</th>
+            <th scope="col" class="sortable" data-sort="action_role"><button type="button" disabled>角色与深度拆解 ⇅</button></th>
           </tr>
         </thead>
         <tbody id="etf-tbody">{static_rows}</tbody>
@@ -12439,16 +12493,17 @@ def build_screener_page(
     </div>
 
     <div class="screener-table-wrap">
-      <table class="screener-table">
+      <table class="screener-table" aria-label="全球核心龙头股池 7 维筛选表">
+        <caption class="sr-only">全球核心龙头股池 7 维筛选表</caption>
         <thead>
           <tr>
-            <th class="sortable col-sticky" data-sort="market"><button type="button" disabled>市场 ⇅</button></th>
-            <th class="sortable" data-sort="name"><button type="button" disabled>公司与代码 ⇅</button></th>
-            <th class="sortable" data-sort="sector"><button type="button" disabled>赛道 ⇅</button></th>
-            <th class="sortable" data-sort="causal_mp"><button type="button" disabled>现价 / 因果估值 ⇅</button></th>
-            <th class="sortable" data-sort="div_pct"><button type="button" disabled>股息 / AH ⇅</button></th>
-            <th class="sortable" data-sort="color"><button type="button" disabled>同业估值 ⇅</button></th>
-            <th>核查依据与公司公告</th>
+            <th scope="col" class="sortable col-sticky" data-sort="market"><button type="button" disabled>市场 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="name"><button type="button" disabled>公司与代码 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="sector"><button type="button" disabled>赛道 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="causal_mp"><button type="button" disabled>现价 / 因果估值 ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="div_pct"><button type="button" disabled>股息 / AH ⇅</button></th>
+            <th scope="col" class="sortable" data-sort="color"><button type="button" disabled>同业估值 ⇅</button></th>
+            <th scope="col">核查依据与公司公告</th>
           </tr>
         </thead>
         <tbody id="scr-tbody">{static_rows}</tbody>
@@ -12485,15 +12540,16 @@ def build_screener_page(
         </div>
       </div>
       <div class="table-wrap">
-        <table class="data-table ah-matrix-table">
+        <table class="data-table ah-matrix-table" aria-label="A/H 孪生股溢价与税后股息比价矩阵">
+          <caption class="sr-only">A/H 孪生股溢价与税后股息比价矩阵</caption>
           <thead>
             <tr>
-              <th>公司与双地代码</th>
-              <th>A / H 参考价</th>
-              <th class="sortable" data-ah-sort="ah_premium_pct"><button type="button">A/H 溢价率 ⇅</button></th>
-              <th class="sortable" data-ah-sort="net_div_spread"><button type="button">A 股免税息 vs 港通税后息 ⇅</button></th>
-              <th>价格与股息提示</th>
-              <th>深度档案与 K 线</th>
+              <th scope="col">公司与双地代码</th>
+              <th scope="col">A / H 参考价</th>
+              <th scope="col" class="sortable" data-ah-sort="ah_premium_pct"><button type="button">A/H 溢价率 ⇅</button></th>
+              <th scope="col" class="sortable" data-ah-sort="net_div_spread"><button type="button">A 股免税息 vs 港通税后息 ⇅</button></th>
+              <th scope="col">价格与股息提示</th>
+              <th scope="col">深度档案与 K 线</th>
             </tr>
           </thead>
           <tbody id="ah-matrix-tbody">{"".join(ah_static_rows) or '<tr><td colspan="6" class="sec-sub">当前暂无 A/H 孪生股配对数据。</td></tr>'}</tbody>
@@ -13751,12 +13807,47 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
                 domicile = "IE"
             elif "美国设立" in str(fund.get("tax_and_rules", "")):
                 domicile = "US"
+        is_gold_sym = bool(
+            member.get("asset_class") == "gold" or member.get("is_gold_exposed")
+            or member.get("gold_locked") or member.get("is_gold_locked")
+            or symbol in {"cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"}
+        )
+        ter_val = (
+            _safe_float(fund.get("lookthrough_ter_pct")) or _safe_float(fund.get("fee_num"))
+            if fund
+            else (0.0 if stock else None)
+        )
+        prem_val = None
+        if fund:
+            p_note = str(fund.get("premium_note") or "")
+            if "不能据此计算" not in p_note and "不同日" not in p_note:
+                m_prem = re.search(r"(?:溢价|价差为)\s*([+-]?\d+(?:\.\d+)?)%", p_note)
+                if m_prem:
+                    prem_val = _safe_float(m_prem.group(1))
+        gold_sub_type = ""
+        if is_gold_sym:
+            code_u = str(member.get("code") or item.get("code") or "").upper()
+            if code_u in {"518660", "518850", "518880", "159934", "159937", "518800", "02840", "02840.HK", "03081", "03081.HK", "GLD", "IAU", "IAUM", "GLDM", "IGLN"}:
+                gold_sub_type = "physical"
+            elif symbol.startswith("cmd_"):
+                gold_sub_type = "benchmark"
+            else:
+                gold_sub_type = "miner"
         watch_catalog[symbol] = {
             **(non_equity_funds.listing_metadata(fund) if fund else {}),
             "kind": "stock" if stock else "etf" if fund else "index",
-            "gold": bool(member.get("asset_class") == "gold" or member.get("is_gold_exposed")
-                         or member.get("gold_locked") or member.get("is_gold_locked")
-                         or symbol in {"cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"}),
+            "code": str(member.get("code") or item.get("code") or ""),
+            "name": str(member.get("name") or item.get("name") or ""),
+            "market": str(member.get("market") or item.get("market") or ""),
+            "region": str(member.get("region") or ""),
+            "currency": "GOLD" if is_gold_sym else str(item.get("currency") or ""),
+            "asset_class": str(member.get("asset_class") or ("gold" if is_gold_sym else "")),
+            "channel": str(member.get("channel") or ""),
+            "gold": is_gold_sym,
+            "gold_sub_type": gold_sub_type,
+            "ter_pct": ter_val,
+            "iopv_premium_pct": prem_val,
+            "risk_flags": list(fund.get("risk_flags") or []) if fund else [],
             "domicile": domicile,
             "us_listing": member.get("channel") == "离岸美股" if fund else member.get("market") == "us-stock",
         }
@@ -14285,6 +14376,19 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
                 report_cover = report_corrections.correct_report_labels(item.slug, item.cover_html)
                 if market_update:
                     report_cover = re.sub(r"(<\/?h)1\b", r"\g<1>2", report_cover, flags=re.IGNORECASE)
+                daily_dna_html = (
+                    do_not_act_card.render_do_not_act_card(
+                        gold_snap,
+                        eq_state,
+                        gold_auth=_edition_gold_authorization(gold_snap, eq_state),
+                        etf_data=etf_data,
+                        compact=True,
+                        base_prefix="../",
+                        market_slug=item.market,
+                    )
+                    if apply_live_overlays
+                    else ""
+                )
                 doc_html = render_doc_with_toc(
                     toolbar_html=tb_html,
                     cover_html=report_cover,
@@ -14293,6 +14397,7 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
                     toc_items=p_toc,
                     doc_kind="daily",
                     disclosure_html=disc_inline,
+                    do_not_act_html=daily_dna_html,
                     kline_strip_html=daily_kline_strip if apply_live_overlays else "",
                     visual_cockpit_html=v_cockpit,
                     market_news_html=m_news_html,

@@ -87,14 +87,17 @@ class L1AndL4RegistryTests(unittest.TestCase):
             "bis_sdmx_v2",
             "boj_stat_api",
             "safe_gold_reserves",
+            "imf_datamapper",
+            "pboc_tsf_m2",
+            "amfi_india_nav",
         }
         self.assertEqual(set(l1_registry.L1_EXTENDED_OFFICIAL_SOURCES.keys()), expected_ext)
         summary = l1_registry.registry_summary()
         self.assertEqual(summary["l1_official_count"], 12)
-        self.assertEqual(summary["l1_extended_count"], 5)
-        self.assertEqual(summary["l1_total_official_count"], 17)
+        self.assertEqual(summary["l1_extended_count"], 8)
+        self.assertEqual(summary["l1_total_official_count"], 20)
         all_l1 = l1_registry.all_l1_official_sources()
-        self.assertEqual(len(all_l1), 17)
+        self.assertEqual(len(all_l1), 20)
         for sid in expected_ext:
             with self.subTest(extended_id=sid):
                 spec = l1_registry.get_l1_source(sid)
@@ -104,13 +107,19 @@ class L1AndL4RegistryTests(unittest.TestCase):
                 self.assertTrue(spec["pit_release_clock"])
                 self.assertIsInstance(spec["pit_lag_days"], int)
 
-        # Verify Wave 2 Round 2 extended parsers are explicitly bound and exported
+        # Verify ALL 8 extended sources bind to real exported parsers in l1_official_pack
         expected_bindings = {
+            "treasury_dts_tga": "parse_treasury_dts_tga_json",
             "cftc_disaggregated_cot": "parse_cftc_disaggregated_cot_json",
             "bis_sdmx_v2": "parse_bis_sdmx_v2_series",
             "boj_stat_api": "parse_boj_stat_series",
+            "safe_gold_reserves": "parse_safe_gold_reserves",
+            "imf_datamapper": "parse_imf_datamapper_json",
+            "pboc_tsf_m2": "parse_pboc_tsf_m2",
+            "amfi_india_nav": "parse_amfi_india_nav_txt",
         }
         for sid, fn_name in expected_bindings.items():
+            self.assertEqual(l1_registry.L1_EXTENDED_OFFICIAL_SOURCES[sid]["parser_module"], "scripts.providers.l1_official_pack")
             self.assertEqual(l1_registry.L1_EXTENDED_OFFICIAL_SOURCES[sid]["parser_fn"], fn_name)
             self.assertIn(fn_name, l1_official_pack.__all__)
             self.assertTrue(callable(getattr(l1_official_pack, fn_name)))
@@ -1080,6 +1089,479 @@ class EiaFallbackCleanupAndCrackTests(unittest.TestCase):
             self.assertNotIn(secret, fb_dumped)
             self.assertNotIn(encoded, fb_dumped)
             self.assertIn("REDACTED", fb_res["issue"])
+
+
+class Wave5OfficialProvidersTests(unittest.TestCase):
+    def test_treasury_dts_tga_parser_liquidity_deltas_and_fetcher(self) -> None:
+        # 21 consecutive trading days so 1d, 5d, and 20d deltas are all populated
+        rows = []
+        base_day = 1
+        for i in range(21):
+            day = f"2026-11-{base_day + i:02d}"
+            # Opening balance row must be ignored; Closing balance row carries balance in open_today_bal
+            rows.append({
+                "record_date": day,
+                "account_type": "Treasury General Account (TGA) Opening Balance",
+                "open_today_bal": str(700_000 + i * 5000),
+                "close_today_bal": "null",
+            })
+            rows.append({
+                "record_date": day,
+                "account_type": "Treasury General Account (TGA) Closing Balance",
+                "open_today_bal": str(750_000 + i * 2_000),
+                "close_today_bal": "null",
+            })
+        payload = {"data": rows}
+        parsed = l1_official_pack.parse_treasury_dts_tga_json(payload)
+        self.assertEqual(parsed["source"], "treasury_dts_tga")
+        self.assertEqual(parsed["pit_lag_days"], 1)
+        self.assertEqual(parsed["record_date"], "2026-11-21")
+        # 2026-11-21 is Saturday -> advances to next US federal business day Monday 2026-11-23
+        self.assertEqual(parsed["earliest_pit_available_date"], "2026-11-23")
+        self.assertEqual(parsed["observations"], 21)
+        self.assertAlmostEqual(parsed["tga_closing_balance_usd_m"], 790_000.0)
+        self.assertAlmostEqual(parsed["tga_closing_balance_usd_b"], 790.0)
+        # TGA rose +2B over 1d, +10B over 5d, +40B over 20d -> liquidity impact = -delta_TGA
+        self.assertAlmostEqual(parsed["delta_1d_usd_m"], 2_000.0)
+        self.assertAlmostEqual(parsed["liquidity_impact_1d_usd_m"], -2_000.0)
+        self.assertAlmostEqual(parsed["liquidity_impact_5d_usd_b"], -10.0)
+        self.assertAlmostEqual(parsed["liquidity_impact_20d_usd_b"], -40.0)
+
+        raw = json.dumps(payload).encode()
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(raw, _fake_receipt(l1_official_pack.TREASURY_DTS_TGA_URL, raw)),
+        ) as m_fetch:
+            fetched, rec = l1_official_pack.fetch_treasury_dts_tga(since="2026-11-01", page_size=60)
+        self.assertIn("record_date%3Agte%3A2026-11-01", m_fetch.call_args.args[0])
+        self.assertEqual(fetched["observations"], 21)
+        self.assertEqual(rec.byte_length, len(raw))
+
+        for bad in (b"not-json", {"data": "not-a-list"}, []):
+            with self.assertRaises(ValueError):
+                l1_official_pack.parse_treasury_dts_tga_json(bad)
+
+    def test_cftc_disaggregated_cot_bis_sdmx_v2_and_boj_live_fetchers(self) -> None:
+        # 1. CFTC Disaggregated COT fetcher with Friday 15:30 ET PIT metadata
+        cot_raw = json.dumps([
+            {
+                "report_date_as_yyyy_mm_dd": "2026-12-01T00:00:00.000",
+                "cftc_contract_market_code": "088691",
+                "market_and_exchange_names": "GOLD - COMMODITY EXCHANGE INC.",
+                "open_interest_all": "510000",
+                "m_money_positions_long_all": "220000",
+                "m_money_positions_short_all": "30000",
+            }
+        ]).encode()
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(cot_raw, _fake_receipt(l1_official_pack.CFTC_DISAGGREGATED_COT_API_URL, cot_raw)),
+        ) as m_cot:
+            cot_res, _ = l1_official_pack.fetch_cftc_disaggregated_cot(limit=50, contract_codes=["088691"])
+        self.assertIn("088691", m_cot.call_args.args[0])
+        self.assertEqual(cot_res["lag_days"], 3)
+        self.assertIn("Friday 15:30 ET", cot_res["pit_release_clock"])
+        self.assertEqual(cot_res["contracts"]["088691"]["m_money_net"], 190_000)
+        with self.assertRaises(ValueError):
+            l1_official_pack.fetch_cftc_disaggregated_cot(contract_codes=["BAD;DROP TABLE"])
+
+        # 2. BIS SDMX v2 fetcher
+        bis_raw = (
+            "DATAFLOW,FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\n"
+            "BIS:WS_CREDIT_GAP(1.0),Q,US,2026-Q2,-2.1\n"
+            "BIS:WS_CREDIT_GAP(1.0),Q,CN,2026-Q2,6.4\n"
+        ).encode()
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(bis_raw, _fake_receipt("https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CREDIT_GAP/1.0/Q.US+CN", bis_raw)),
+        ) as m_bis:
+            bis_res, _ = l1_official_pack.fetch_bis_sdmx_v2("WS_CREDIT_GAP", "Q.US+CN", fmt="csv")
+        self.assertIn("WS_CREDIT_GAP/1.0/Q.US+CN", m_bis.call_args.args[0])
+        self.assertEqual(bis_res["dataflow"], "WS_CREDIT_GAP")
+        self.assertEqual(bis_res["series_count"], 2)
+        with self.assertRaises(ValueError):
+            l1_official_pack.fetch_bis_sdmx_v2("../evil", "Q.US")
+
+        # 3. BOJ Stat API fetcher
+        boj_raw = b"Date,Policy Rate (%)\n2026/11,0.50\n2026/12,0.75\n"
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(boj_raw, _fake_receipt(l1_official_pack.BOJ_STAT_URLS["policy_rate"], boj_raw)),
+        ):
+            boj_res, _ = l1_official_pack.fetch_boj_stat_series("policy_rate")
+        self.assertEqual(boj_res["series_id"], "policy_rate")
+        self.assertEqual(boj_res["latest_by_series"]["Policy Rate (%)"], ("2026-12", 0.75))
+        with self.assertRaises(ValueError):
+            l1_official_pack.fetch_boj_stat_series(url="https://evil.example/boj.csv")
+
+    def test_imf_datamapper_v1_parser_and_fetcher(self) -> None:
+        imf_payload = {
+            "values": {
+                "NGDP_RPCH": {
+                    "USA": {"2024": 2.8, "2025": 2.1, "2026": 2.0},
+                    "CHN": {"2024": 4.8, "2025": 4.5, "2026": 4.2},
+                    "IND": {"2025": 6.5, "2026": 6.4},
+                }
+            },
+            "api": {"version": "1", "output-method": "json"},
+        }
+        parsed = l1_official_pack.parse_imf_datamapper_json(imf_payload, indicator="NGDP_RPCH")
+        self.assertEqual(parsed["source"], "imf_datamapper")
+        self.assertEqual(parsed["series_count"], 3)
+        self.assertEqual(parsed["latest_by_iso3"]["USA"], ("2026", 2.0))
+        self.assertEqual(parsed["latest_by_iso3"]["CHN"], ("2026", 4.2))
+        self.assertEqual(parsed["values"]["NGDP_RPCH"]["IND"], [("2025", 6.5), ("2026", 6.4)])
+
+        raw = json.dumps(imf_payload).encode()
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(raw, _fake_receipt("https://www.imf.org/external/datamapper/api/v1/NGDP_RPCH/USA/CHN/IND", raw)),
+        ) as m_imf:
+            fetched, _ = l1_official_pack.fetch_imf_datamapper("NGDP_RPCH", ("USA", "CHN", "IND"))
+        self.assertTrue(m_imf.call_args.args[0].endswith("/NGDP_RPCH/USA/CHN/IND"))
+        self.assertEqual(fetched["series_count"], 3)
+
+        for bad in (b"{}", {"values": {}}, {"values": {"NGDP_RPCH": "bad"}}):
+            with self.assertRaises(ValueError):
+                l1_official_pack.parse_imf_datamapper_json(bad)
+
+    def test_safe_gold_reserves_parser_tonnes_and_fetcher(self) -> None:
+        # 1. HTML horizontal table (official SAFE reserve assets layout)
+        html_tbl = """
+        <table>
+          <tr><th>项目</th><th>2026年9月</th><th>2026年10月</th><th>2026年11月</th></tr>
+          <tr><td>黄金(万盎司)</td><td>7400</td><td>7410</td><td>7426</td></tr>
+        </table>
+        """
+        parsed_html = l1_official_pack.parse_safe_gold_reserves(html_tbl)
+        self.assertEqual(parsed_html["source"], "safe_gold_reserves")
+        self.assertEqual(parsed_html["latest_period"], "2026-11")
+        self.assertAlmostEqual(parsed_html["latest_gold_10k_troy_oz"], 7426.0)
+        self.assertAlmostEqual(parsed_html["mom_delta_10k_troy_oz"], 16.0)
+        self.assertAlmostEqual(
+            parsed_html["mom_delta_tonnes"],
+            round(16.0 * l1_official_pack.TEN_K_TROY_OZ_TO_TONNES, 3),
+            places=3,
+        )
+        self.assertEqual(parsed_html["buying_streak_months"], 2)
+
+        # 2. JSON payload + live fetcher
+        json_rows = [
+            {"period": "2026-10", "黄金储备": 7410.0, "亿美元": 2010.5},
+            {"period": "2026-11", "黄金储备": 7426.0, "亿美元": 2055.2},
+        ]
+        raw = json.dumps({"data": json_rows}).encode()
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(raw, _fake_receipt(l1_official_pack.SAFE_GOLD_RESERVES_URL, raw)),
+        ):
+            fetched, _ = l1_official_pack.fetch_safe_gold_reserves()
+        self.assertEqual(fetched["observations"], 2)
+        self.assertAlmostEqual(fetched["latest_gold_tonnes"], round(7426.0 * l1_official_pack.TEN_K_TROY_OZ_TO_TONNES, 3))
+
+        with self.assertRaises(ValueError):
+            l1_official_pack.parse_safe_gold_reserves("<html><body>No reserves table</body></html>")
+
+    def test_pboc_tsf_m2_parser_scissor_and_fetcher(self) -> None:
+        # 1. Official PBOC Chinese narrative press release
+        narrative = (
+            "2026年11月末，广义货币(M2)余额312.5万亿元，同比增长7.4%。"
+            "狭义货币(M1)余额65.1万亿元，同比下降1.2%。"
+            "2026年11月末，社会融资规模存量为408.2万亿元，同比增长8.2%。"
+            "11月新增社会融资规模为2.45万亿元。"
+        )
+        parsed_txt = l1_official_pack.parse_pboc_tsf_m2(narrative)
+        self.assertEqual(parsed_txt["source"], "pboc_tsf_m2")
+        self.assertEqual(parsed_txt["latest_period"], "2026-11")
+        self.assertAlmostEqual(parsed_txt["tsf_stock_yoy_pct"], 8.2)
+        self.assertAlmostEqual(parsed_txt["tsf_new_100m_cny"], 24_500.0)
+        self.assertAlmostEqual(parsed_txt["m2_yoy_pct"], 7.4)
+        self.assertAlmostEqual(parsed_txt["m1_yoy_pct"], -1.2)
+        self.assertAlmostEqual(parsed_txt["m1_minus_m2_scissor_pp"], -8.6)
+        self.assertEqual(parsed_txt["scissor_regime"], "deep_negative_deposit_regularization")
+
+        # 2. Structured JSON & fetcher
+        raw = json.dumps([
+            {"period": "2026-10", "社融存量同比": 8.0, "新增社融": 14000, "M2同比": 7.5, "M1同比": -3.1},
+            {"period": "2026-11", "社融存量同比": 8.3, "新增社融": 24500, "M2同比": 7.4, "M1同比": 8.0},
+        ]).encode()
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(raw, _fake_receipt(l1_official_pack.PBOC_TSF_M2_URL, raw)),
+        ):
+            fetched, _ = l1_official_pack.fetch_pboc_tsf_m2()
+        self.assertEqual(fetched["observations"], 2)
+        self.assertAlmostEqual(fetched["m1_minus_m2_scissor_pp"], 0.6)
+        self.assertEqual(fetched["scissor_regime"], "positive_active_money")
+
+        with self.assertRaises(ValueError):
+            l1_official_pack.parse_pboc_tsf_m2("No PBOC financial stats here")
+
+    def test_amfi_india_nav_txt_parser_and_fetcher(self) -> None:
+        nav_txt = (
+            "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n"
+            "\n"
+            "Open Ended Schemes(Equity Scheme - Large Cap Fund)\n"
+            "Nippon India Mutual Fund\n"
+            "118632;INF204K01XI3;-;Nippon India Large Cap Fund - Direct Plan Growth Plan;92.4510;04-Dec-2026\n"
+            "118633;INF204K01XJ1;INF204K01XK9;Nippon India Large Cap Fund - Direct IDCW;31.8800;04-Dec-2026\n"
+            "118634;INF204K01XL7;-;Suspended Scheme;N.A.;04-Dec-2026\n"
+        )
+        parsed = l1_official_pack.parse_amfi_india_nav_txt(nav_txt)
+        self.assertEqual(parsed["source"], "amfi_india_nav")
+        self.assertEqual(parsed["latest_date"], "2026-12-04")
+        self.assertEqual(parsed["scheme_count"], 2)
+        rec = parsed["by_scheme_code"]["118632"]
+        self.assertEqual(rec["isin_growth"], "INF204K01XI3")
+        self.assertAlmostEqual(rec["nav_inr"], 92.4510)
+        self.assertEqual(rec["amc"], "Nippon India Mutual Fund")
+        self.assertIn("INF204K01XK9", parsed["by_isin"])
+
+        # Filtered fetch test
+        raw = nav_txt.encode("utf-8")
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(raw, _fake_receipt(l1_official_pack.AMFI_INDIA_NAV_URL, raw)),
+        ):
+            filtered, _ = l1_official_pack.fetch_amfi_india_nav(isins=["INF204K01XI3"])
+        self.assertEqual(filtered["scheme_count"], 1)
+        self.assertIn("118632", filtered["by_scheme_code"])
+
+        for bad in ("", "Not an AMFI file\nfoo;bar;baz", "Scheme Code;ISIN;ISIN2;Scheme Name;Net Asset Value;Date\n123;-;-;Bad;N.A.;04-Dec-2026"):
+            with self.assertRaises(ValueError):
+                l1_official_pack.parse_amfi_india_nav_txt(bad)
+
+    def test_wave5_r2_ssrf_url_validation_and_pin_public_ip(self) -> None:
+        # 1. Direct _validate_official_https_url checks
+        valid_url = l1_official_pack._validate_official_https_url(
+            "https://www.stat-search.boj.or.jp:443/ssi/mtshtml/ir01_m_1_en.html",
+            ("boj.or.jp",),
+        )
+        self.assertTrue(valid_url.startswith("https://"))
+
+        spoofed_urls = (
+            "http://www.boj.or.jp/en/statistics/index.htm",           # non-HTTPS
+            "https://evil.example/boj.or.jp/data.csv",                # path spoof
+            "https://evilboj.or.jp/data.csv",                         # suffix spoof without dot
+            "https://boj.or.jp@evil.example/data.csv",                # userinfo SSRF
+            "https://user:pass@www.boj.or.jp/data.csv",               # credentials in URL
+            "https://www.boj.or.jp:8443/data.csv",                    # non-default port
+            "https://127.0.0.1/boj.or.jp/data.csv",                   # loopback IP
+            "https://www.boj.or.jp/data.csv\nX-Injected: 1",          # control char
+        )
+        for bad_url in spoofed_urls:
+            with self.subTest(bad_url=bad_url):
+                with self.assertRaises(ValueError):
+                    l1_official_pack._validate_official_https_url(bad_url, ("boj.or.jp",))
+
+        # 2. Live fetchers reject spoofed URLs before calling http_transport
+        with mock.patch.object(http_transport, "fetch_with_receipt") as m_never:
+            for bad_url in (
+                "https://evil.example/boj.or.jp/ir01.html",
+                "https://boj.or.jp@evil.example/ir01.html",
+                "https://www.boj.or.jp:8443/ir01.html",
+            ):
+                with self.assertRaises(ValueError):
+                    l1_official_pack.fetch_boj_stat_series(url=bad_url)
+            for bad_url in (
+                "https://evil.example/safe.gov.cn/gold.html",
+                "https://safe.gov.cn@evil.example/gold.html",
+                "https://www.safe.gov.cn:8443/gold.html",
+                "http://www.safe.gov.cn/safe/2020/1204/17772.html",
+            ):
+                with self.assertRaises(ValueError):
+                    l1_official_pack.fetch_safe_gold_reserves(url=bad_url)
+            for bad_url in (
+                "https://evil.example/pbc.gov.cn/tsf.html",
+                "https://pbc.gov.cn@evil.example/tsf.html",
+                "https://www.pbc.gov.cn:8443/tsf.html",
+                "http://www.pbc.gov.cn/index.html",
+            ):
+                with self.assertRaises(ValueError):
+                    l1_official_pack.fetch_pboc_tsf_m2(url=bad_url)
+            m_never.assert_not_called()
+
+        # 3. Verify pin_public_ip=True on all 8 Wave 5 live fetchers
+        tga_raw = json.dumps({
+            "data": [{
+                "record_date": "2026-12-04",
+                "account_type": "Treasury General Account (TGA) Closing Balance",
+                "open_today_bal": "750000",
+            }]
+        }).encode()
+        cot_raw = json.dumps([{
+            "report_date_as_yyyy_mm_dd": "2026-12-01",
+            "cftc_contract_market_code": "088691",
+            "open_interest_all": "500000",
+            "m_money_positions_long_all": "200000",
+            "m_money_positions_short_all": "50000",
+        }]).encode()
+        bis_raw = b"DATAFLOW,FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nBIS:WS_CREDIT_GAP(1.0),Q,US,2026-Q2,-2.0\n"
+        boj_raw = b"Date,Policy Rate (%)\n2026/12,0.75\n"
+        imf_raw = json.dumps({"values": {"NGDP_RPCH": {"USA": {"2026": 2.0}}}}).encode()
+        safe_raw = json.dumps({"data": [{"period": "2026-11", "黄金储备": 7426.0}]}).encode()
+        pboc_raw = json.dumps([{"period": "2026-11", "M2同比": 7.4, "M1同比": -1.2}]).encode()
+        amfi_raw = (
+            b"Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n"
+            b"118632;INF204K01XI3;-;Test Fund;92.45;04-Dec-2026\n"
+        )
+        fetch_calls = (
+            ("treasury_dts_tga", lambda: l1_official_pack.fetch_treasury_dts_tga(), tga_raw),
+            ("cftc_disagg", lambda: l1_official_pack.fetch_cftc_disaggregated_cot(), cot_raw),
+            ("bis_sdmx_v2", lambda: l1_official_pack.fetch_bis_sdmx_v2("WS_CREDIT_GAP", "Q.US", fmt="csv"), bis_raw),
+            ("boj_stat", lambda: l1_official_pack.fetch_boj_stat_series("policy_rate"), boj_raw),
+            ("imf_datamapper", lambda: l1_official_pack.fetch_imf_datamapper("NGDP_RPCH", ("USA",)), imf_raw),
+            ("safe_gold", lambda: l1_official_pack.fetch_safe_gold_reserves(), safe_raw),
+            ("pboc_tsf_m2", lambda: l1_official_pack.fetch_pboc_tsf_m2(), pboc_raw),
+            ("amfi_nav", lambda: l1_official_pack.fetch_amfi_india_nav(), amfi_raw),
+        )
+        for label, fn, payload_bytes in fetch_calls:
+            with self.subTest(fetcher=label):
+                with mock.patch.object(
+                    http_transport,
+                    "fetch_with_receipt",
+                    return_value=(payload_bytes, _fake_receipt("https://example.gov/ok", payload_bytes)),
+                ) as m_fetch:
+                    fn()
+                self.assertTrue(
+                    m_fetch.call_args.kwargs.get("pin_public_ip"),
+                    f"{label} must pass pin_public_ip=True to http_transport.fetch_with_receipt",
+                )
+
+    def test_wave5_r2_parsers_pit_and_edge_case_fixes(self) -> None:
+        # 1. SAFE gold reserves skips USD / SDR valuation rows before numeric >1000 fallback
+        safe_html_with_usd_sdr = """
+        <table>
+          <tr><th>项目</th><th>2026年10月</th><th>2026年11月</th></tr>
+          <tr><td>黄金(万盎司)</td><td>7410</td><td>7426</td></tr>
+          <tr><td>黄金(亿美元)</td><td>2010</td><td>2055</td></tr>
+          <tr><td>黄金(亿SDR)</td><td>1510</td><td>1540</td></tr>
+          <tr><td>黄金(特别提款权)</td><td>1510</td><td>1540</td></tr>
+          <tr><td>Gold (USD 100m)</td><td>2010</td><td>2055</td></tr>
+        </table>
+        """
+        parsed_safe = l1_official_pack.parse_safe_gold_reserves(safe_html_with_usd_sdr)
+        self.assertAlmostEqual(parsed_safe["latest_gold_10k_troy_oz"], 7426.0)
+        self.assertAlmostEqual(parsed_safe["mom_delta_10k_troy_oz"], 16.0)
+        with self.assertRaises(ValueError):
+            l1_official_pack.parse_safe_gold_reserves(
+                "<table><tr><th>项目</th><th>2026年10月</th><th>2026年11月</th></tr>"
+                "<tr><td>黄金(亿美元)</td><td>2010</td><td>2055</td></tr></table>"
+            )
+
+        # 2. AMFI India NAV symmetric OR filter (scheme_codes OR isins) + locale-independent month parsing
+        nav_txt = (
+            "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n"
+            "118632;INF204K01XI3;-;Fund A;92.4510;04-Dec-2026\n"
+            "118633;INF204K01XJ1;INF204K01XK9;Fund B;31.8800;04-Dec-2026\n"
+            "118635;INF204K01XM5;-;Fund C;55.1000;04-Dec-2026\n"
+        )
+        both_filtered = l1_official_pack.parse_amfi_india_nav_txt(
+            nav_txt, scheme_codes=["118632"], isins=["INF204K01XJ1"],
+        )
+        self.assertEqual(set(both_filtered["by_scheme_code"].keys()), {"118632", "118633"})
+        # Verify explicit English month map does NOT depend on locale-sensitive strptime("%d-%b-%Y")
+        with mock.patch.object(l1_official_pack, "datetime") as m_dt:
+            m_dt.strptime.side_effect = AssertionError("strptime must not be called for DD-Mon-YYYY")
+            self.assertEqual(l1_official_pack._parse_iso_date("04-Dec-2026"), "2026-12-04")
+            self.assertEqual(l1_official_pack._parse_iso_date("04 Dec 2026"), "2026-12-04")
+            self.assertEqual(l1_official_pack._parse_iso_date("Dec 04, 2026"), "2026-12-04")
+            self.assertEqual(l1_official_pack._parse_boj_period("Dec. 2026"), "2026-12")
+
+        # 3. IMF DataMapper & BIS SDMX v2 reject ".." and leading/trailing dots
+        for bad_ind in ("..secret", "NGDP..RPCH", ".NGDP", "NGDP."):
+            with self.assertRaises(ValueError):
+                l1_official_pack.fetch_imf_datamapper(bad_ind, ("USA",))
+        for bad_key in ("Q..US", ".Q.US", "Q.US.", ".."):
+            with self.assertRaises(ValueError):
+                l1_official_pack.fetch_bis_sdmx_v2("WS_CREDIT_GAP", bad_key)
+
+        # 4. Treasury DTS TGA advances Friday -> Monday (and skips federal holidays) & fails closed on empty
+        fri_payload = {
+            "data": [{
+                "record_date": "2026-12-04",  # Friday
+                "account_type": "Treasury General Account (TGA) Closing Balance",
+                "open_today_bal": "780000",
+            }]
+        }
+        parsed_fri = l1_official_pack.parse_treasury_dts_tga_json(fri_payload)
+        self.assertEqual(parsed_fri["earliest_pit_available_date"], "2026-12-07")  # Monday
+        memorial_fri_payload = {
+            "data": [{
+                "record_date": "2026-05-22",  # Friday before Memorial Day (2026-05-25)
+                "account_type": "Treasury General Account (TGA) Closing Balance",
+                "open_today_bal": "780000",
+            }]
+        }
+        parsed_mem = l1_official_pack.parse_treasury_dts_tga_json(memorial_fri_payload)
+        self.assertEqual(parsed_mem["earliest_pit_available_date"], "2026-05-26")  # Tuesday
+        with self.assertRaises(ValueError):
+            l1_official_pack.parse_treasury_dts_tga_json({"data": []})
+
+        # 5. CFTC Disaggregated COT deduplicates (cftc_code, report_date) keeping latest & fails closed on empty
+        dup_cot = [
+            {
+                "report_date_as_yyyy_mm_dd": "2026-11-24",
+                "cftc_contract_market_code": "088691",
+                "open_interest_all": "500000",
+                "m_money_positions_long_all": "200000",
+                "m_money_positions_short_all": "40000",
+            },
+            {
+                "report_date_as_yyyy_mm_dd": "2026-12-01",
+                "cftc_contract_market_code": "088691",
+                "open_interest_all": "510000",
+                "m_money_positions_long_all": "210000",
+                "m_money_positions_short_all": "30000",
+            },
+            {
+                "report_date_as_yyyy_mm_dd": "2026-12-01",  # duplicate revised row -> must overwrite previous
+                "cftc_contract_market_code": "088691",
+                "open_interest_all": "510000",
+                "m_money_positions_long_all": "220000",
+                "m_money_positions_short_all": "30000",
+            },
+        ]
+        parsed_cot = l1_official_pack.parse_cftc_disaggregated_cot_json(dup_cot)
+        gold_cot = parsed_cot["contracts"]["088691"]
+        self.assertEqual(gold_cot["history_weeks"], 2)
+        self.assertEqual(gold_cot["m_money_net"], 190_000)
+        self.assertEqual(gold_cot["m_money_net_wow"], 30_000)
+        for empty_cot in ([], {"data": []}):
+            with self.assertRaises(ValueError):
+                l1_official_pack.parse_cftc_disaggregated_cot_json(empty_cot)
+
+        # 6. PBOC TSF/M2 excludes YTD "累计为" phrasing and matches YoY % columns specifically in CSV
+        ytd_only = (
+            "2026年11月末，广义货币(M2)余额312.5万亿元，同比增长7.4%。"
+            "狭义货币(M1)余额65.1万亿元，同比下降1.2%。"
+            "2026年前11个月社会融资规模增量累计为31.5万亿元。"
+        )
+        parsed_ytd = l1_official_pack.parse_pboc_tsf_m2(ytd_only)
+        self.assertIsNone(parsed_ytd["tsf_new_100m_cny"])
+        self.assertAlmostEqual(parsed_ytd["m2_yoy_pct"], 7.4)
+
+        ytd_plus_monthly = ytd_only + "11月新增社会融资规模为2.45万亿元。"
+        parsed_both = l1_official_pack.parse_pboc_tsf_m2(ytd_plus_monthly)
+        self.assertAlmostEqual(parsed_both["tsf_new_100m_cny"], 24_500.0)
+
+        pboc_csv = (
+            "period,m2_balance_tril,m2_yoy_pct,m1_balance_tril,m1_yoy_pct,tsf_stock_tril,tsf_stock_yoy_pct\n"
+            "2026-11,312.5,7.4,65.1,-1.2,408.2,8.2\n"
+        )
+        parsed_csv = l1_official_pack.parse_pboc_tsf_m2(pboc_csv)
+        self.assertAlmostEqual(parsed_csv["m2_yoy_pct"], 7.4)
+        self.assertAlmostEqual(parsed_csv["m1_yoy_pct"], -1.2)
+        self.assertAlmostEqual(parsed_csv["tsf_stock_yoy_pct"], 8.2)
+        self.assertAlmostEqual(parsed_csv["m1_minus_m2_scissor_pp"], -8.6)
 
 
 if __name__ == "__main__":

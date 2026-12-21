@@ -12,8 +12,11 @@
 
   const goldBenchmark = /^cmd_(?:XAU|GC|AU0|Au9999)$/i;
   const goldPolicy = (function () {
-    try { return JSON.parse(document.getElementById("gold-policy").textContent); }
-    catch (_) { return {}; }
+    try {
+      if (typeof document === "undefined") return {};
+      const el = document.getElementById("gold-policy");
+      return el ? JSON.parse(el.textContent || "{}") : {};
+    } catch (_) { return {}; }
   })();
 
   function eligiblePhysicalGold(symbolId, dt) {
@@ -556,6 +559,367 @@
     return out;
   }
 
+  /* ------------------------------------------------------------------------
+     2B. Institutional Overlays: Ratio, 27-Pair A/H Premium, Viewport 0% Rebase & Drawdown
+     ------------------------------------------------------------------------ */
+  const RATIO_PRESETS = [
+    { id: "GDX/GLD", label: "GDX/GLD（金矿/实物金）", numId: "etf_GDX", denId: "etf_GLD" },
+    { id: "XAU/XAG", label: "XAU/XAG（金银比）", numId: "cmd_XAU", denId: "cmd_XAG" },
+    { id: "HG/XAU", label: "HG/XAU（铜金比）", numId: "cmd_HG", denId: "cmd_XAU" },
+    { id: "RSP/SPX", label: "RSP/SPX（标普等权/标普）", numId: "etf_RSP", denId: "idx_SPX" },
+    { id: "HSI/CSI300", label: "HSI/CSI300（恒指/沪深300）", numId: "idx_hkHSI", denId: "idx_sh000300" },
+  ];
+
+  const REBASE_BENCHMARKS = [
+    { id: "idx_sh000001", label: "上证指数" },
+    { id: "idx_sh000300", label: "沪深300" },
+    { id: "idx_hkHSI", label: "恒生指数" },
+    { id: "idx_SPX", label: "标普500" },
+    { id: "idx_NDX", label: "纳指100" },
+    { id: "cmd_XAU", label: "伦敦现货黄金" },
+  ];
+
+  function _barDateAndClose(b) {
+    if (!b) return null;
+    if (Array.isArray(b)) {
+      const dt = String(b[0] || "").trim();
+      const c = Number(b[4]);
+      return dt && Number.isFinite(c) ? { t: dt, c: c } : null;
+    }
+    if (typeof b === "object") {
+      const dt = String(b.t || b.date || "").trim();
+      const c = Number(b.c != null ? b.c : b.close);
+      return dt && Number.isFinite(c) ? { t: dt, c: c } : null;
+    }
+    return null;
+  }
+
+  function computeRatioSeries(numBars, denBars, alignBars) {
+    const numList = Array.isArray(numBars) ? numBars : [];
+    const denList = Array.isArray(denBars) ? denBars : [];
+    const denMap = new Map();
+    for (let i = 0; i < denList.length; i++) {
+      const row = _barDateAndClose(denList[i]);
+      if (row && row.c > 0) denMap.set(row.t, row.c);
+    }
+    const pointByDate = new Map();
+    for (let i = 0; i < numList.length; i++) {
+      const row = _barDateAndClose(numList[i]);
+      if (!row || !(row.c > 0)) continue;
+      const denC = denMap.get(row.t);
+      if (!isFiniteNum(denC) || !(denC > 0)) continue;
+      const ratio = row.c / denC;
+      if (!Number.isFinite(ratio)) continue;
+      pointByDate.set(row.t, { t: row.t, num: row.c, den: denC, ratio: ratio });
+    }
+    const points = Array.from(pointByDate.values()).sort(function (a, b) {
+      return a.t < b.t ? -1 : (a.t > b.t ? 1 : 0);
+    });
+    const byDate = new Map();
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      byDate.set(pt.t, pt.ratio);
+      if (pt.ratio < minVal) minVal = pt.ratio;
+      if (pt.ratio > maxVal) maxVal = pt.ratio;
+    }
+    const refList = Array.isArray(alignBars) ? alignBars : numList;
+    const aligned = new Array(refList.length).fill(null);
+    for (let i = 0; i < refList.length; i++) {
+      const row = _barDateAndClose(refList[i]);
+      if (row && byDate.has(row.t)) aligned[i] = byDate.get(row.t);
+    }
+    const first = points.length ? points[0].ratio : null;
+    const latest = points.length ? points[points.length - 1].ratio : null;
+    const pctChange =
+      isFiniteNum(first) && first > 0 && isFiniteNum(latest)
+        ? ((latest / first) - 1) * 100
+        : null;
+    return {
+      points: points,
+      dates: points.map(function (p) { return p.t; }),
+      values: points.map(function (p) { return p.ratio; }),
+      aligned: aligned,
+      latest: latest,
+      latestDate: points.length ? points[points.length - 1].t : null,
+      min: points.length ? minVal : null,
+      max: points.length ? maxVal : null,
+      pctChange: pctChange,
+    };
+  }
+
+  function computeAHPremiumSeries(aBars, hBars, hkdCnyInput, alignBars) {
+    const aList = Array.isArray(aBars) ? aBars : [];
+    const hList = Array.isArray(hBars) ? hBars : [];
+    const hMap = new Map();
+    for (let i = 0; i < hList.length; i++) {
+      const row = _barDateAndClose(hList[i]);
+      if (row && row.c > 0) hMap.set(row.t, row.c);
+    }
+    let fxConst = null;
+    const fxMap = new Map();
+    const fxDates = [];
+    if (isFiniteNum(hkdCnyInput) && hkdCnyInput > 0) {
+      fxConst = hkdCnyInput;
+    } else if (Array.isArray(hkdCnyInput)) {
+      for (let i = 0; i < hkdCnyInput.length; i++) {
+        const row = _barDateAndClose(hkdCnyInput[i]);
+        if (row && row.c > 0) {
+          fxMap.set(row.t, row.c);
+          fxDates.push(row.t);
+        }
+      }
+      fxDates.sort();
+    } else if (hkdCnyInput && typeof hkdCnyInput === "object" && !(hkdCnyInput instanceof Map)) {
+      Object.keys(hkdCnyInput).sort().forEach(function (k) {
+        const v = Number(hkdCnyInput[k]);
+        if (Number.isFinite(v) && v > 0) {
+          fxMap.set(k, v);
+          fxDates.push(k);
+        }
+      });
+    } else if (hkdCnyInput instanceof Map) {
+      Array.from(hkdCnyInput.keys()).sort().forEach(function (k) {
+        const v = Number(hkdCnyInput.get(k));
+        if (Number.isFinite(v) && v > 0) {
+          fxMap.set(k, v);
+          fxDates.push(k);
+        }
+      });
+    }
+
+    function resolveFx(dt) {
+      if (isFiniteNum(fxConst)) return fxConst;
+      if (typeof hkdCnyInput === "function") {
+        const v = Number(hkdCnyInput(dt));
+        return Number.isFinite(v) && v > 0 ? v : null;
+      }
+      if (fxMap.has(dt)) return fxMap.get(dt);
+      // Latest prior FX date <= dt
+      for (let k = fxDates.length - 1; k >= 0; k--) {
+        if (fxDates[k] <= dt) return fxMap.get(fxDates[k]);
+      }
+      return fxDates.length ? fxMap.get(fxDates[0]) : null;
+    }
+
+    const pointByDate = new Map();
+    for (let i = 0; i < aList.length; i++) {
+      const row = _barDateAndClose(aList[i]);
+      if (!row || !(row.c > 0)) continue;
+      const hC = hMap.get(row.t);
+      if (!isFiniteNum(hC) || !(hC > 0)) continue;
+      const fx = resolveFx(row.t);
+      if (!isFiniteNum(fx) || !(fx > 0)) continue;
+      const premiumPct = ((row.c / (hC * fx)) - 1) * 100;
+      if (!Number.isFinite(premiumPct)) continue;
+      pointByDate.set(row.t, { t: row.t, aClose: row.c, hClose: hC, hkdCny: fx, premiumPct: premiumPct });
+    }
+    const points = Array.from(pointByDate.values()).sort(function (a, b) {
+      return a.t < b.t ? -1 : (a.t > b.t ? 1 : 0);
+    });
+    const byDate = new Map();
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    let sumVal = 0;
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i];
+      byDate.set(pt.t, pt.premiumPct);
+      if (pt.premiumPct < minVal) minVal = pt.premiumPct;
+      if (pt.premiumPct > maxVal) maxVal = pt.premiumPct;
+      sumVal += pt.premiumPct;
+    }
+    const refList = Array.isArray(alignBars) ? alignBars : aList;
+    const aligned = new Array(refList.length).fill(null);
+    for (let i = 0; i < refList.length; i++) {
+      const row = _barDateAndClose(refList[i]);
+      if (row && byDate.has(row.t)) aligned[i] = byDate.get(row.t);
+    }
+    return {
+      points: points,
+      dates: points.map(function (p) { return p.t; }),
+      values: points.map(function (p) { return p.premiumPct; }),
+      aligned: aligned,
+      latest: points.length ? points[points.length - 1].premiumPct : null,
+      latestDate: points.length ? points[points.length - 1].t : null,
+      min: points.length ? minVal : null,
+      max: points.length ? maxVal : null,
+      avg: points.length ? sumVal / points.length : null,
+    };
+  }
+
+  function computeViewportRebasedComparison(targetBars, benchBars, startIdx, endIdx) {
+    const tList = Array.isArray(targetBars) ? targetBars : [];
+    const bList = Array.isArray(benchBars) ? benchBars : [];
+    const n = tList.length;
+    if (n === 0) {
+      return {
+        startIdx: 0,
+        endIdx: -1,
+        baseDate: null,
+        targetBase: null,
+        benchBase: null,
+        targetPct: [],
+        benchPct: [],
+        spreadPct: [],
+        alignedTarget: [],
+        alignedBench: [],
+        latestTargetPct: null,
+        latestBenchPct: null,
+        latestSpreadPct: null,
+      };
+    }
+    const s = Math.max(0, Math.min(n - 1, Math.floor(isFiniteNum(startIdx) ? startIdx : 0)));
+    const e = Math.max(s, Math.min(n - 1, Math.floor(isFiniteNum(endIdx) ? endIdx : n - 1)));
+    const bMap = new Map();
+    for (let i = 0; i < bList.length; i++) {
+      const row = _barDateAndClose(bList[i]);
+      if (row && row.c > 0) bMap.set(row.t, row.c);
+    }
+    let targetBase = null;
+    let baseDate = null;
+    let benchBase = null;
+    // Anchor BOTH targetBase and benchBase on the first COMMON valid date in [s, e]
+    for (let i = s; i <= e; i++) {
+      const row = _barDateAndClose(tList[i]);
+      if (row && row.c > 0 && bMap.has(row.t)) {
+        targetBase = row.c;
+        benchBase = bMap.get(row.t);
+        baseDate = row.t;
+        break;
+      }
+    }
+    // Fallback if zero overlapping dates exist in [s, e]: anchor target only, leave benchBase null
+    if (targetBase === null) {
+      for (let i = s; i <= e; i++) {
+        const row = _barDateAndClose(tList[i]);
+        if (row && row.c > 0) {
+          targetBase = row.c;
+          baseDate = row.t;
+          break;
+        }
+      }
+    }
+    const alignedTarget = new Array(n).fill(null);
+    const alignedBench = new Array(n).fill(null);
+    const targetPct = [];
+    const benchPct = [];
+    const spreadPct = [];
+    let latestTargetPct = null;
+    let latestBenchPct = null;
+    let latestSpreadPct = null;
+    for (let i = s; i <= e; i++) {
+      const row = _barDateAndClose(tList[i]);
+      let tp = null;
+      let bp = null;
+      if (row && row.c > 0 && isFiniteNum(targetBase) && targetBase > 0) {
+        tp = ((row.c / targetBase) - 1) * 100;
+        alignedTarget[i] = tp;
+        latestTargetPct = tp;
+      }
+      if (row && bMap.has(row.t) && isFiniteNum(benchBase) && benchBase > 0) {
+        bp = ((bMap.get(row.t) / benchBase) - 1) * 100;
+        alignedBench[i] = bp;
+        latestBenchPct = bp;
+      }
+      const sp = isFiniteNum(tp) && isFiniteNum(bp) ? tp - bp : null;
+      if (isFiniteNum(sp)) latestSpreadPct = sp;
+      targetPct.push(tp);
+      benchPct.push(bp);
+      spreadPct.push(sp);
+    }
+    return {
+      startIdx: s,
+      endIdx: e,
+      baseDate: baseDate,
+      targetBase: targetBase,
+      benchBase: benchBase,
+      targetPct: targetPct,
+      benchPct: benchPct,
+      spreadPct: spreadPct,
+      alignedTarget: alignedTarget,
+      alignedBench: alignedBench,
+      latestTargetPct: latestTargetPct,
+      latestBenchPct: latestBenchPct,
+      latestSpreadPct: latestSpreadPct,
+    };
+  }
+
+  function computeUnderwaterDrawdown(bars) {
+    const list = Array.isArray(bars) ? bars : [];
+    const n = list.length;
+    const drawdownPct = new Array(n).fill(null);
+    const daysUnderwater = new Array(n).fill(0);
+    const runningPeak = new Array(n).fill(null);
+    let validCount = 0;
+    let peak = -Infinity;
+    let peakIdx = -1;
+    let curUnderwater = 0;
+    let maxUnderwaterDays = 0;
+    let maxDrawdownPct = 0;
+    let maxDrawdownIdx = -1;
+    let maxDrawdownDate = null;
+    let peakBeforeMaxDdIdx = -1;
+    let peakBeforeMaxDdDate = null;
+    let recoveryDays = null;
+    let recovered = true;
+
+    for (let i = 0; i < n; i++) {
+      const row = _barDateAndClose(list[i]);
+      if (!row || !(row.c > 0)) continue;
+      validCount += 1;
+      if (row.c >= peak) {
+        peak = row.c;
+        peakIdx = i;
+        curUnderwater = 0;
+      } else {
+        curUnderwater += 1;
+        if (curUnderwater > maxUnderwaterDays) maxUnderwaterDays = curUnderwater;
+      }
+      runningPeak[i] = peak;
+      const dd = peak > 0 ? ((row.c / peak) - 1) * 100 : 0;
+      drawdownPct[i] = dd;
+      daysUnderwater[i] = curUnderwater;
+      if (dd < maxDrawdownPct) {
+        maxDrawdownPct = dd;
+        maxDrawdownIdx = i;
+        maxDrawdownDate = row.t;
+        peakBeforeMaxDdIdx = peakIdx;
+        const pkRow = peakIdx >= 0 ? _barDateAndClose(list[peakIdx]) : null;
+        peakBeforeMaxDdDate = pkRow ? pkRow.t : null;
+      }
+    }
+
+    if (maxDrawdownIdx >= 0 && peakBeforeMaxDdIdx >= 0) {
+      const peakVal = runningPeak[peakBeforeMaxDdIdx];
+      recovered = false;
+      for (let j = maxDrawdownIdx + 1; j < n; j++) {
+        const row = _barDateAndClose(list[j]);
+        if (row && row.c >= peakVal) {
+          recoveryDays = j - maxDrawdownIdx;
+          recovered = true;
+          break;
+        }
+      }
+    }
+
+    const lastIdx = n - 1;
+    return {
+      drawdownPct: drawdownPct,
+      daysUnderwater: daysUnderwater,
+      runningPeak: runningPeak,
+      maxDrawdownPct: validCount > 0 ? maxDrawdownPct : null,
+      maxDrawdownIdx: maxDrawdownIdx,
+      maxDrawdownDate: maxDrawdownDate,
+      peakBeforeMaxDdDate: peakBeforeMaxDdDate,
+      currentDrawdownPct: lastIdx >= 0 ? drawdownPct[lastIdx] : null,
+      currentUnderwaterDays: lastIdx >= 0 ? daysUnderwater[lastIdx] : 0,
+      maxUnderwaterDays: maxUnderwaterDays,
+      recoveryDays: recoveryDays,
+      recovered: recovered,
+    };
+  }
+
   function computeIndicators(bars) {
     const closes = bars.map(function (b) { return b.c; });
     const vols = bars.map(function (b) { return b.v; });
@@ -574,6 +938,7 @@
     const bias20 = calcBIAS(closes, ma20);
     const mavol5 = calcSMA(vols, 5);
     const mavol10 = calcSMA(vols, 10);
+    const drawdown = computeUnderwaterDrawdown(bars);
     const volNonZero = vols.filter(function (v) { return isFiniteNum(v) && v > 0; }).length;
     const hasVol = bars.length > 0 && volNonZero / bars.length >= 0.2;
     return {
@@ -594,6 +959,7 @@
       bias20: bias20,
       mavol5: mavol5,
       mavol10: mavol10,
+      drawdown: drawdown,
       hasVol: hasVol,
     };
   }
@@ -969,12 +1335,59 @@
       hoverIdx: -1,
       hoverY: -1,
       hoverLocked: false,
+      viewMode: "chart", // "chart" | "table"
+      ratioPresetId: "",
+      ratioData: null,
+      ratioRawPair: null,
+      ratioError: "",
+      ratioReq: 0,
+      benchSymId: "",
+      benchLabel: "",
+      benchBars: null,
+      benchReq: 0,
+      ahPairKey: "",
+      ahPairLabel: "",
+      ahData: null,
+      ahRawPair: null,
+      ahError: "",
+      ahReq: 0,
       loading: false,
       loadRequest: 0,
       errorMsg: "",
       destroyed: false,
       layout: null,
     };
+
+    const metaBridgeForInst = readMetaBridge();
+    const ahPairs = Array.isArray(metaBridgeForInst._ah_pairs) && metaBridgeForInst._ah_pairs.length
+      ? metaBridgeForInst._ah_pairs
+      : [
+          { name: "中芯国际", a: "688981", h: "00981.HK" },
+          { name: "中国神华", a: "601088", h: "01088.HK" },
+          { name: "紫金矿业", a: "601899", h: "02899.HK" },
+          { name: "宁德时代", a: "300750", h: "03750.HK" },
+          { name: "招商银行", a: "600036", h: "03968.HK" },
+        ];
+    const hkdCnyFallback = isFiniteNum(metaBridgeForInst._hkd_cny_mid) && metaBridgeForInst._hkd_cny_mid > 0
+      ? metaBridgeForInst._hkd_cny_mid
+      : null;
+
+    const ratioOptHtml =
+      '<option value="">比率副图：关闭</option>' +
+      RATIO_PRESETS.map(function (p) {
+        return '<option value="' + escHtml(p.id) + '">' + escHtml(p.label) + "</option>";
+      }).join("");
+    const benchOptHtml =
+      '<option value="">0%基准对比：关闭</option>' +
+      REBASE_BENCHMARKS.map(function (b) {
+        return '<option value="' + escHtml(b.id) + '">对比 ' + escHtml(b.label) + "（视口左端归0%）</option>";
+      }).join("");
+    const ahOptHtml =
+      '<option value="">27对A/H溢价历史：关闭</option>' +
+      ahPairs.map(function (p) {
+        const key = p.a + "|" + p.h;
+        return '<option value="' + escHtml(key) + '">' + escHtml(p.name + "（" + p.a + "/" + p.h + "）") + "</option>";
+      }).join("");
 
     const heightPx = Math.max(290, Number(opts.height) || 390);
     containerEl.innerHTML =
@@ -1003,14 +1416,33 @@
       '<button type="button" class="kline-chip" data-kl-sub="KDJ">KDJ</button>' +
       '<button type="button" class="kline-chip" data-kl-sub="ATR">ATR</button>' +
       '<button type="button" class="kline-chip" data-kl-sub="BIAS">BIAS</button>' +
+      '<button type="button" class="kline-chip" data-kl-sub="DD" title="水下回撤与修复天数">回撤</button>' +
+      '<button type="button" class="kline-chip" data-kl-sub="RATIO" hidden>比率</button>' +
+      '<button type="button" class="kline-chip" data-kl-sub="AH" hidden>A/H溢价</button>' +
       '<button type="button" class="kline-chip kline-color-toggle" data-kl-color="1" title="切换涨跌配色习惯">红涨绿跌</button>' +
+      '<button type="button" class="kline-chip kline-view-btn" data-kl-view="toggle" aria-pressed="false" title="在K线图与可访问数据表之间切换">图表 / 数据表</button>' +
       "</div>" +
       "</div>" +
+      (opts.mode === "full"
+        ? '<div class="kline-inst-bar" role="group" aria-label="机构叠加分析工具">' +
+          '<label class="kline-inst-label"><span class="sr-only">选择比率叠加副图</span><select class="kline-inst-select" data-kl-ratio="1" aria-label="比率叠加副图">' + ratioOptHtml + "</select></label>" +
+          '<label class="kline-inst-label"><span class="sr-only">选择视口左端归0%对比基准</span><select class="kline-inst-select" data-kl-bench="1" aria-label="视口归0%对比基准">' + benchOptHtml + "</select></label>" +
+          '<label class="kline-inst-label"><span class="sr-only">选择A/H溢价历史配对</span><select class="kline-inst-select" data-kl-ah="1" aria-label="27对A/H溢价历史">' + ahOptHtml + "</select></label>" +
+          "</div>"
+        : "") +
       '<div class="kline-readout" data-kl="readout" aria-live="off" aria-atomic="true">加载 K 线行情中…</div>' +
+      '<div class="sr-only" data-kl="live-status" role="status" aria-live="polite" aria-atomic="true"></div>' +
       '<div class="kline-stage" data-kl="stage" style="height:' + heightPx + 'px;">' +
-      '<canvas class="kline-canvas-base" data-kl="base" tabindex="0" role="img" aria-label="交互式 K 线，使用左右方向键逐日读数"></canvas>' +
+      '<canvas class="kline-canvas-base" data-kl="base" tabindex="0" role="img" aria-label="交互式 K 线，使用左右方向键逐日读数，加减键缩放"></canvas>' +
       '<canvas class="kline-canvas-overlay" data-kl="overlay" aria-hidden="true"></canvas>' +
       '<div class="kline-empty-overlay" data-kl="empty" hidden></div>' +
+      "</div>" +
+      '<div class="table-wrap kline-data-table-wrap" data-kl="table-wrap" hidden>' +
+      '<table class="data-table kline-data-table">' +
+      '<caption class="sr-only" data-kl="table-caption">当前视口 K 线逐日数据表</caption>' +
+      '<thead><tr><th scope="col">日期</th><th scope="col">开盘</th><th scope="col">最高</th><th scope="col">最低</th><th scope="col">收盘</th><th scope="col">涨跌幅</th><th scope="col">成交量</th><th scope="col">水下回撤</th></tr></thead>' +
+      '<tbody data-kl="table-body" data-dynamic-tbody="1"></tbody>' +
+      "</table>" +
       "</div>" +
       '<div class="kline-foot-note" data-kl="foot"></div>' +
       "</div>";
@@ -1018,14 +1450,24 @@
     const widgetEl = containerEl.querySelector(".kline-widget");
     const diagEl = containerEl.querySelector('[data-kl="diag"]');
     const readoutEl = containerEl.querySelector('[data-kl="readout"]');
+    const liveStatusEl = containerEl.querySelector('[data-kl="live-status"]');
     const stageEl = containerEl.querySelector('[data-kl="stage"]');
     const baseCanvas = containerEl.querySelector('[data-kl="base"]');
     const overlayCanvas = containerEl.querySelector('[data-kl="overlay"]');
     const emptyEl = containerEl.querySelector('[data-kl="empty"]');
+    const tableWrapEl = containerEl.querySelector('[data-kl="table-wrap"]');
+    const tableCaptionEl = containerEl.querySelector('[data-kl="table-caption"]');
+    const tableBodyEl = containerEl.querySelector('[data-kl="table-body"]');
     const footEl = containerEl.querySelector('[data-kl="foot"]');
     const anchorBtn = containerEl.querySelector('[data-kl-ov="ANCHOR"]');
     const volBtn = containerEl.querySelector('[data-kl-sub="VOL"]');
+    const ratioSubBtn = containerEl.querySelector('[data-kl-sub="RATIO"]');
+    const ahSubBtn = containerEl.querySelector('[data-kl-sub="AH"]');
     const colorBtn = containerEl.querySelector('[data-kl-color="1"]');
+    const viewToggleBtn = containerEl.querySelector('[data-kl-view="toggle"]');
+    const ratioSelect = containerEl.querySelector('[data-kl-ratio="1"]');
+    const benchSelect = containerEl.querySelector('[data-kl-bench="1"]');
+    const ahSelect = containerEl.querySelector('[data-kl-ah="1"]');
 
     function isGoldLockedEffective() {
       const globalRed = opts.goldRedLight != null ? !!opts.goldRedLight : isGlobalGoldRedLight();
@@ -1062,6 +1504,13 @@
         volBtn.disabled = !canVol;
         volBtn.classList.toggle("kline-chip-disabled", !canVol);
       }
+      if (ratioSubBtn) {
+        ratioSubBtn.hidden = !state.ratioPresetId;
+        if (state.ratioPresetId) ratioSubBtn.textContent = "比率 " + state.ratioPresetId;
+      }
+      if (ahSubBtn) {
+        ahSubBtn.hidden = !state.ahPairKey;
+      }
       containerEl.querySelectorAll("[data-kl-sub]").forEach(function (b) {
         const isAct = b.getAttribute("data-kl-sub") === state.sub;
         b.classList.toggle("active", isAct);
@@ -1071,9 +1520,83 @@
         colorBtn.textContent = state.colorConv === "us" ? "绿涨红跌" : "红涨绿跌";
         colorBtn.setAttribute("aria-pressed", String(state.colorConv === "us"));
       }
+      if (viewToggleBtn) {
+        const isTable = state.viewMode === "table";
+        viewToggleBtn.classList.toggle("active", isTable);
+        viewToggleBtn.setAttribute("aria-pressed", String(isTable));
+        viewToggleBtn.textContent = isTable ? "切回图表" : "图表 / 数据表";
+      }
+      if (stageEl && tableWrapEl) {
+        stageEl.hidden = state.viewMode === "table";
+        tableWrapEl.hidden = state.viewMode !== "table";
+      }
       if (widgetEl) {
         widgetEl.dataset.klColorMode = state.colorConv;
       }
+    }
+
+    function renderDataTable() {
+      if (!tableBodyEl) return;
+      if (!state.bars.length) {
+        tableBodyEl.innerHTML = '<tr><td colspan="8" class="sec-sub">暂无可展示的 K 线数据</td></tr>';
+        return;
+      }
+      const n = state.bars.length;
+      const startIdx = Math.max(0, Math.min(n - 1, state.viewStart));
+      const endIdx = Math.min(n - 1, startIdx + state.viewCount - 1);
+      const unit = (state.series && state.series.unit) || (state.meta && state.meta.unit) || "";
+      const mkt = (state.series && state.series.market) || (state.meta && state.meta.market) || "";
+      const symbolId = (state.meta && state.meta.id) || state.symbolId;
+      const nameStr = (state.meta && state.meta.name) || (state.series && state.series.name) || state.symbolId;
+      if (tableCaptionEl) {
+        tableCaptionEl.textContent =
+          nameStr + " 可见区间 K 线数据（" + state.bars[startIdx].t + " 至 " + state.bars[endIdx].t + "，共 " + (endIdx - startIdx + 1) + " 个交易日）";
+      }
+      const ddArr = state.ind && state.ind.drawdown ? state.ind.drawdown.drawdownPct : null;
+      const rows = [];
+      for (let i = endIdx; i >= startIdx; i--) {
+        const b = state.bars[i];
+        const prevC = i > 0 ? state.bars[i - 1].c : null;
+        const chg = quoteChange(symbolId, b.c, prevC, unit);
+        const ddVal = ddArr && isFiniteNum(ddArr[i]) ? ddArr[i].toFixed(2) + "%" : "—";
+        rows.push(
+          "<tr>" +
+          "<td>" + escHtml(b.t) + "</td>" +
+          "<td>" + escHtml(fmtPrice(b.o, unit)) + "</td>" +
+          "<td>" + escHtml(fmtPrice(b.h, unit)) + "</td>" +
+          "<td>" + escHtml(fmtPrice(b.l, unit)) + "</td>" +
+          "<td>" + escHtml(fmtPrice(b.c, unit)) + "</td>" +
+          "<td>" + escHtml(chg.text) + "</td>" +
+          "<td>" + escHtml(state.ind && state.ind.hasVol ? fmtVol(b.v, mkt) : "—") + "</td>" +
+          "<td>" + escHtml(ddVal) + "</td>" +
+          "</tr>"
+        );
+      }
+      tableBodyEl.innerHTML = rows.join("");
+    }
+
+    function announceKeyboardBar(idx, extraMsg) {
+      if (!liveStatusEl) return;
+      if (!state.bars.length || idx < 0 || idx >= state.bars.length) {
+        if (extraMsg) liveStatusEl.textContent = extraMsg;
+        return;
+      }
+      const b = state.bars[idx];
+      const symbolId = (state.meta && state.meta.id) || state.symbolId;
+      const prevC = idx > 0 ? state.bars[idx - 1].c : null;
+      const unit = (state.series && state.series.unit) || (state.meta && state.meta.unit) || "";
+      const chg = quoteChange(symbolId, b.c, prevC, unit);
+      const nameStr = (state.meta && state.meta.name) || (state.series && state.series.name) || state.symbolId;
+      const ddArr = state.ind && state.ind.drawdown ? state.ind.drawdown.drawdownPct : null;
+      const ddPart = ddArr && isFiniteNum(ddArr[idx]) ? "，水下回撤 " + ddArr[idx].toFixed(2) + "%" : "";
+      liveStatusEl.textContent =
+        nameStr + " " + b.t +
+        "，开 " + fmtPrice(b.o, unit) +
+        "，高 " + fmtPrice(b.h, unit) +
+        "，低 " + fmtPrice(b.l, unit) +
+        "，收 " + fmtPrice(b.c, unit) +
+        "（" + chg.text + "）" + ddPart +
+        (extraMsg ? "，" + extraMsg : "");
     }
 
     function applyTimeframe(tf) {
@@ -1298,38 +1821,63 @@
       const subTop = mainBot + subGap;
       const subBot = subTop + subH;
 
-      // Compute visible Y bounds for Main Pane
+      // Main Pane: Either Viewport-Rebased 0% Benchmark Comparison OR Candlesticks + Overlays
+      const useRebaseBench = !!(state.benchSymId && Array.isArray(state.benchBars) && state.benchBars.length > 0);
+      const rebaseData = useRebaseBench
+        ? computeViewportRebasedComparison(state.bars, state.benchBars, startIdx, endIdx)
+        : null;
+
       let pMin = Infinity;
       let pMax = -Infinity;
-      for (let i = startIdx; i <= endIdx; i++) {
-        const b = state.bars[i];
-        if (b.l < pMin) pMin = b.l;
-        if (b.h > pMax) pMax = b.h;
-        if (state.overlays.MA) {
-          [state.ind.ma5[i], state.ind.ma10[i], state.ind.ma20[i], state.ind.ma60[i], state.ind.ma120[i]].forEach(function (v) {
-            if (isFiniteNum(v)) {
-              if (v < pMin) pMin = v;
-              if (v > pMax) pMax = v;
-            }
-          });
+      let anchorOffscreenHint = "";
+      const hasAnchor = !useRebaseBench && !!(state.overlays.ANCHOR && state.safeAnchor && isFiniteNum(state.safeAnchor.low));
+
+      if (useRebaseBench && rebaseData) {
+        for (let i = startIdx; i <= endIdx; i++) {
+          const tv = rebaseData.alignedTarget[i];
+          const bv = rebaseData.alignedBench[i];
+          if (isFiniteNum(tv)) {
+            if (tv < pMin) pMin = tv;
+            if (tv > pMax) pMax = tv;
+          }
+          if (isFiniteNum(bv)) {
+            if (bv < pMin) pMin = bv;
+            if (bv > pMax) pMax = bv;
+          }
         }
-        if (state.overlays.BOLL) {
-          if (isFiniteNum(state.ind.boll.upper[i]) && state.ind.boll.upper[i] > pMax) pMax = state.ind.boll.upper[i];
-          if (isFiniteNum(state.ind.boll.lower[i]) && state.ind.boll.lower[i] < pMin) pMin = state.ind.boll.lower[i];
+        if (Number.isFinite(pMin) && Number.isFinite(pMax)) {
+          pMin = Math.min(pMin, 0);
+          pMax = Math.max(pMax, 0);
         }
-        if (state.overlays.EMA) {
-          [state.ind.ema12[i], state.ind.ema26[i]].forEach(function (v) {
-            if (isFiniteNum(v)) {
-              if (v < pMin) pMin = v;
-              if (v > pMax) pMax = v;
-            }
-          });
+      } else {
+        for (let i = startIdx; i <= endIdx; i++) {
+          const b = state.bars[i];
+          if (b.l < pMin) pMin = b.l;
+          if (b.h > pMax) pMax = b.h;
+          if (state.overlays.MA) {
+            [state.ind.ma5[i], state.ind.ma10[i], state.ind.ma20[i], state.ind.ma60[i], state.ind.ma120[i]].forEach(function (v) {
+              if (isFiniteNum(v)) {
+                if (v < pMin) pMin = v;
+                if (v > pMax) pMax = v;
+              }
+            });
+          }
+          if (state.overlays.BOLL) {
+            if (isFiniteNum(state.ind.boll.upper[i]) && state.ind.boll.upper[i] > pMax) pMax = state.ind.boll.upper[i];
+            if (isFiniteNum(state.ind.boll.lower[i]) && state.ind.boll.lower[i] < pMin) pMin = state.ind.boll.lower[i];
+          }
+          if (state.overlays.EMA) {
+            [state.ind.ema12[i], state.ind.ema26[i]].forEach(function (v) {
+              if (isFiniteNum(v)) {
+                if (v < pMin) pMin = v;
+                if (v > pMax) pMax = v;
+              }
+            });
+          }
         }
       }
 
       // Smart Y-axis clamping for Safe Anchor (include only if within ±35% of visible range)
-      let anchorOffscreenHint = "";
-      const hasAnchor = !!(state.overlays.ANCHOR && state.safeAnchor && isFiniteNum(state.safeAnchor.low));
       if (hasAnchor && isFiniteNum(pMin) && isFiniteNum(pMax)) {
         const loA = state.safeAnchor.low;
         const hiA = state.safeAnchor.high;
@@ -1380,7 +1928,10 @@
       const lastC = state.bars[endIdx].c;
       const lastPrev = endIdx > 0 ? state.bars[endIdx - 1].c : state.bars[endIdx].o;
       const lastCol = lastC >= lastPrev ? pal.up : pal.down;
-      const yLast = Math.floor(yMain(lastC)) + 0.5;
+      const lastPlotVal = useRebaseBench && rebaseData && isFiniteNum(rebaseData.latestTargetPct)
+        ? rebaseData.latestTargetPct
+        : lastC;
+      const yLast = Math.floor(yMain(lastPlotVal)) + 0.5;
 
       // Gridlines & Y-Axis Labels (Main Pane)
       ctx.font = '10.5px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
@@ -1399,7 +1950,8 @@
         ctx.stroke();
         if (Math.abs(y - yLast) >= 14) {
           ctx.fillStyle = pal.axisText;
-          ctx.fillText(fmtPrice(v, unit), padL + plotW + 6, y, padR - 8);
+          const lblAxis = useRebaseBench ? ((v >= 0 ? "+" : "") + v.toFixed(1) + "%") : fmtPrice(v, unit);
+          ctx.fillText(lblAxis, padL + plotW + 6, y, padR - 8);
         }
       }
 
@@ -1471,81 +2023,113 @@
         ctx.restore();
       }
 
-      // BOLL Ribbon Fill & Lines
-      if (state.overlays.BOLL) {
-        const bu = state.ind.boll.upper;
-        const bm = state.ind.boll.mid;
-        const bl = state.ind.boll.lower;
+      if (useRebaseBench && rebaseData) {
+        // 0.0% baseline
+        const yZeroR = Math.floor(yMain(0)) + 0.5;
         ctx.save();
-        ctx.fillStyle = pal.bollFill;
+        ctx.strokeStyle = pal.axisLine;
+        ctx.setLineDash([4, 3]);
         ctx.beginPath();
-        let firstB = -1;
-        let lastB = -1;
-        for (let i = startIdx; i <= endIdx; i++) {
-          if (isFiniteNum(bu[i]) && isFiniteNum(bl[i])) {
-            if (firstB === -1) {
-              firstB = i;
-              ctx.moveTo(xFor(i), yMain(bu[i]));
-            } else {
-              ctx.lineTo(xFor(i), yMain(bu[i]));
-            }
-            lastB = i;
-          }
-        }
-        if (firstB !== -1) {
-          for (let i = lastB; i >= firstB; i--) {
-            if (isFiniteNum(bl[i])) ctx.lineTo(xFor(i), yMain(bl[i]));
-          }
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-        drawLineSeries(ctx, bu, startIdx, endIdx, xFor, yMain, pal.bollStroke, 1, null);
-        drawLineSeries(ctx, bm, startIdx, endIdx, xFor, yMain, pal.bollStroke, 1, [3, 3]);
-        drawLineSeries(ctx, bl, startIdx, endIdx, xFor, yMain, pal.bollStroke, 1, null);
-      }
-
-      // Candlesticks
-      for (let i = startIdx; i <= endIdx; i++) {
-        const b = state.bars[i];
-        const cx = Math.floor(xFor(i)) + 0.5;
-        const isFlat = b.o === b.h && b.h === b.l && b.l === b.c;
-        const isUp = isFlat ? (i > 0 ? b.c >= state.bars[i - 1].c : true) : b.c >= b.o;
-        const col = isUp ? pal.up : pal.down;
-        const yH = yMain(b.h);
-        const yL = yMain(b.l);
-        const yO = yMain(b.o);
-        const yC = yMain(b.c);
-
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(cx, yH);
-        ctx.lineTo(cx, yL);
+        ctx.moveTo(padL, yZeroR);
+        ctx.lineTo(padL + plotW, yZeroR);
         ctx.stroke();
+        ctx.restore();
+        drawLineSeries(ctx, rebaseData.alignedTarget, startIdx, endIdx, xFor, yMain, pal.ma10, 2.0, null);
+        drawLineSeries(ctx, rebaseData.alignedBench, startIdx, endIdx, xFor, yMain, pal.ma5, 1.8, [5, 3]);
+        const tLast = rebaseData.latestTargetPct;
+        const bLast = rebaseData.latestBenchPct;
+        const spLast = rebaseData.latestSpreadPct;
+        const symLbl = (state.meta && state.meta.name) || state.symbolId;
+        const bLbl = state.benchLabel || state.benchSymId;
+        const legendTxt =
+          "视口左端归0%（" + (rebaseData.baseDate || "") + "） · " +
+          symLbl + " " + (isFiniteNum(tLast) ? (tLast >= 0 ? "+" : "") + tLast.toFixed(2) + "%" : "—") +
+          " vs " + bLbl + " " + (isFiniteNum(bLast) ? (bLast >= 0 ? "+" : "") + bLast.toFixed(2) + "%" : "—") +
+          (isFiniteNum(spLast) ? "（超额 " + (spLast >= 0 ? "+" : "") + spLast.toFixed(2) + "%）" : "");
+        ctx.save();
+        ctx.fillStyle = pal.axisText;
+        ctx.font = '600 10.5px -apple-system, "PingFang SC", sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(legendTxt, padL + 4, mainTop + 2, plotW - 8);
+        ctx.restore();
+      } else {
+        // BOLL Ribbon Fill & Lines
+        if (state.overlays.BOLL) {
+          const bu = state.ind.boll.upper;
+          const bm = state.ind.boll.mid;
+          const bl = state.ind.boll.lower;
+          ctx.save();
+          ctx.fillStyle = pal.bollFill;
+          ctx.beginPath();
+          let firstB = -1;
+          let lastB = -1;
+          for (let i = startIdx; i <= endIdx; i++) {
+            if (isFiniteNum(bu[i]) && isFiniteNum(bl[i])) {
+              if (firstB === -1) {
+                firstB = i;
+                ctx.moveTo(xFor(i), yMain(bu[i]));
+              } else {
+                ctx.lineTo(xFor(i), yMain(bu[i]));
+              }
+              lastB = i;
+            }
+          }
+          if (firstB !== -1) {
+            for (let i = lastB; i >= firstB; i--) {
+              if (isFiniteNum(bl[i])) ctx.lineTo(xFor(i), yMain(bl[i]));
+            }
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+          drawLineSeries(ctx, bu, startIdx, endIdx, xFor, yMain, pal.bollStroke, 1, null);
+          drawLineSeries(ctx, bm, startIdx, endIdx, xFor, yMain, pal.bollStroke, 1, [3, 3]);
+          drawLineSeries(ctx, bl, startIdx, endIdx, xFor, yMain, pal.bollStroke, 1, null);
+        }
 
-        const topY = Math.min(yO, yC);
-        const bodyH = Math.max(1.2, Math.abs(yC - yO));
-        ctx.fillStyle = col;
-        ctx.fillRect(cx - barW / 2, topY, barW, bodyH);
-      }
+        // Candlesticks
+        for (let i = startIdx; i <= endIdx; i++) {
+          const b = state.bars[i];
+          const cx = Math.floor(xFor(i)) + 0.5;
+          const isFlat = b.o === b.h && b.h === b.l && b.l === b.c;
+          const isUp = isFlat ? (i > 0 ? b.c >= state.bars[i - 1].c : true) : b.c >= b.o;
+          const col = isUp ? pal.up : pal.down;
+          const yH = yMain(b.h);
+          const yL = yMain(b.l);
+          const yO = yMain(b.o);
+          const yC = yMain(b.c);
 
-      // Moving Averages & EMA
-      if (state.overlays.MA) {
-        drawLineSeries(ctx, state.ind.ma5, startIdx, endIdx, xFor, yMain, pal.ma5, 1.2);
-        drawLineSeries(ctx, state.ind.ma10, startIdx, endIdx, xFor, yMain, pal.ma10, 1.2);
-        drawLineSeries(ctx, state.ind.ma20, startIdx, endIdx, xFor, yMain, pal.ma20, 1.3);
-        drawLineSeries(ctx, state.ind.ma60, startIdx, endIdx, xFor, yMain, pal.ma60, 1.3);
-        drawLineSeries(ctx, state.ind.ma120, startIdx, endIdx, xFor, yMain, pal.ma120, 1.2);
-      }
-      if (state.overlays.EMA) {
-        drawLineSeries(ctx, state.ind.ema12, startIdx, endIdx, xFor, yMain, pal.ma60, 1.25, [4, 2]);
-        drawLineSeries(ctx, state.ind.ema26, startIdx, endIdx, xFor, yMain, pal.ma120, 1.25, [4, 2]);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cx, yH);
+          ctx.lineTo(cx, yL);
+          ctx.stroke();
+
+          const topY = Math.min(yO, yC);
+          const bodyH = Math.max(1.2, Math.abs(yC - yO));
+          ctx.fillStyle = col;
+          ctx.fillRect(cx - barW / 2, topY, barW, bodyH);
+        }
+
+        // Moving Averages & EMA
+        if (state.overlays.MA) {
+          drawLineSeries(ctx, state.ind.ma5, startIdx, endIdx, xFor, yMain, pal.ma5, 1.2);
+          drawLineSeries(ctx, state.ind.ma10, startIdx, endIdx, xFor, yMain, pal.ma10, 1.2);
+          drawLineSeries(ctx, state.ind.ma20, startIdx, endIdx, xFor, yMain, pal.ma20, 1.3);
+          drawLineSeries(ctx, state.ind.ma60, startIdx, endIdx, xFor, yMain, pal.ma60, 1.3);
+          drawLineSeries(ctx, state.ind.ma120, startIdx, endIdx, xFor, yMain, pal.ma120, 1.2);
+        }
+        if (state.overlays.EMA) {
+          drawLineSeries(ctx, state.ind.ema12, startIdx, endIdx, xFor, yMain, pal.ma60, 1.25, [4, 2]);
+          drawLineSeries(ctx, state.ind.ema26, startIdx, endIdx, xFor, yMain, pal.ma120, 1.25, [4, 2]);
+        }
       }
 
       // Last Price Dashed Reference Line + Right Pill
       ctx.save();
-      ctx.strokeStyle = lastCol;
+      ctx.strokeStyle = useRebaseBench ? pal.ma10 : lastCol;
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
@@ -1553,13 +2137,16 @@
       ctx.lineTo(padL + plotW, yLast);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = lastCol;
+      ctx.fillStyle = useRebaseBench ? pal.ma10 : lastCol;
       ctx.fillRect(padL + plotW + 2, yLast - 8, padR - 4, 16);
       ctx.fillStyle = pal.isDark ? "#0f131a" : "#ffffff";
       ctx.font = '600 10px -apple-system, "SF Pro Display", sans-serif';
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(fmtPrice(lastC, unit), padL + plotW + 5, yLast, padR - 8);
+      const lastPillTxt = useRebaseBench
+        ? ((lastPlotVal >= 0 ? "+" : "") + lastPlotVal.toFixed(1) + "%")
+        : fmtPrice(lastC, unit);
+      ctx.fillText(lastPillTxt, padL + plotW + 5, yLast, padR - 8);
       ctx.restore();
 
       // Sub-Panel Frame & Divider
@@ -1782,6 +2369,148 @@
         ctx.fillText("-" + bAbs + "%", padL + plotW + 6, subBot - 2, padR - 8);
         const curB = state.ind.bias20[endIdx];
         subLabel = "BIAS(20) " + (isFiniteNum(curB) ? (curB >= 0 ? "+" : "") + curB.toFixed(2) + "%" : "—");
+      } else if (sub === "DD" && state.ind.drawdown) {
+        const ddObj = state.ind.drawdown;
+        const ddArr = ddObj.drawdownPct;
+        let ddMin = -5;
+        for (let i = startIdx; i <= endIdx; i++) {
+          if (isFiniteNum(ddArr[i]) && ddArr[i] < ddMin) ddMin = ddArr[i];
+        }
+        ddMin = Math.floor(ddMin * 1.15);
+        const yDD = function (v) {
+          return subTop + ((0 - v) / Math.max(1, -ddMin)) * subH;
+        };
+        const yZeroD = Math.floor(yDD(0)) + 0.5;
+        ctx.save();
+        ctx.fillStyle = pal.downFade;
+        ctx.beginPath();
+        let startedD = false;
+        let lastX = padL;
+        for (let i = startIdx; i <= endIdx; i++) {
+          const v = ddArr[i];
+          if (!isFiniteNum(v)) continue;
+          const x = xFor(i);
+          if (!startedD) {
+            ctx.moveTo(x, yZeroD);
+            ctx.lineTo(x, yDD(v));
+            startedD = true;
+          } else {
+            ctx.lineTo(x, yDD(v));
+          }
+          lastX = x;
+        }
+        if (startedD) {
+          ctx.lineTo(lastX, yZeroD);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        drawLineSeries(ctx, ddArr, startIdx, endIdx, xFor, yDD, pal.down, 1.35, null);
+        ctx.fillStyle = pal.axisText;
+        ctx.font = '10px -apple-system, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("0%", padL + plotW + 6, subTop + 2, padR - 8);
+        ctx.textBaseline = "bottom";
+        ctx.fillText(ddMin.toFixed(0) + "%", padL + plotW + 6, subBot - 2, padR - 8);
+        const curDD = ddArr[endIdx];
+        const uwDays = ddObj.daysUnderwater[endIdx] || 0;
+        const recTxt = uwDays > 0
+          ? "已水下 " + uwDays + " 日"
+          : (ddObj.recovered && isFiniteNum(ddObj.recoveryDays)
+            ? "最大回撤修复 " + ddObj.recoveryDays + " 日"
+            : "已创新高");
+        subLabel =
+          "水下回撤 " + (isFiniteNum(curDD) ? curDD.toFixed(2) + "%" : "—") +
+          " · 最大 " + (isFiniteNum(ddObj.maxDrawdownPct) ? ddObj.maxDrawdownPct.toFixed(2) + "%" : "—") +
+          " · " + recTxt;
+      } else if (sub === "RATIO") {
+        const rArr = state.ratioData && state.ratioData.aligned ? state.ratioData.aligned : null;
+        let rMin = Infinity;
+        let rMax = -Infinity;
+        if (rArr) {
+          for (let i = startIdx; i <= endIdx; i++) {
+            if (isFiniteNum(rArr[i])) {
+              if (rArr[i] < rMin) rMin = rArr[i];
+              if (rArr[i] > rMax) rMax = rArr[i];
+            }
+          }
+        }
+        if (state.ratioError || !rArr || !Number.isFinite(rMin) || !Number.isFinite(rMax)) {
+          const reasonR = state.ratioError || "重叠日期不足或分片暂缺";
+          subLabel = "比率 " + (state.ratioPresetId || "") + " · " + reasonR;
+          ctx.save();
+          ctx.fillStyle = pal.axisText;
+          ctx.font = '12px -apple-system, "PingFang SC", sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(reasonR, padL + plotW / 2, subTop + subH / 2, plotW - 16);
+          ctx.restore();
+        } else {
+          if (rMax === rMin) { rMax *= 1.05; rMin *= 0.95; }
+          const rPad = (rMax - rMin) * 0.1;
+          rMin -= rPad; rMax += rPad;
+          const yRat = function (v) { return subTop + ((rMax - v) / (rMax - rMin)) * subH; };
+          drawLineSeries(ctx, rArr, startIdx, endIdx, xFor, yRat, pal.ma10, 1.5, null);
+          ctx.fillStyle = pal.axisText;
+          ctx.font = '10px -apple-system, sans-serif';
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(fmtPrice(rMax, ""), padL + plotW + 6, subTop + 2, padR - 8);
+          ctx.textBaseline = "bottom";
+          ctx.fillText(fmtPrice(rMin, ""), padL + plotW + 6, subBot - 2, padR - 8);
+          subLabel =
+            "比率 " + state.ratioPresetId + " · 最新 " + fmtPrice(state.ratioData.latest, "") +
+            "（重叠 " + state.ratioData.points.length + " 日）";
+        }
+      } else if (sub === "AH") {
+        const aArr = state.ahData && state.ahData.aligned ? state.ahData.aligned : null;
+        let aMin = Infinity;
+        let aMax = -Infinity;
+        if (aArr) {
+          for (let i = startIdx; i <= endIdx; i++) {
+            if (isFiniteNum(aArr[i])) {
+              if (aArr[i] < aMin) aMin = aArr[i];
+              if (aArr[i] > aMax) aMax = aArr[i];
+            }
+          }
+        }
+        if (state.ahError || !aArr || !Number.isFinite(aMin) || !Number.isFinite(aMax)) {
+          const reasonA = state.ahError || "重叠日期不足或分片暂缺";
+          subLabel = "A/H溢价 " + (state.ahPairLabel || "") + " · " + reasonA;
+          ctx.save();
+          ctx.fillStyle = pal.axisText;
+          ctx.font = '12px -apple-system, "PingFang SC", sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(reasonA, padL + plotW / 2, subTop + subH / 2, plotW - 16);
+          ctx.restore();
+        } else {
+          aMin = Math.min(aMin, 0);
+          aMax = Math.max(aMax, 0);
+          if (aMax === aMin) { aMax += 5; aMin -= 5; }
+          const aPad = (aMax - aMin) * 0.12;
+          aMin -= aPad; aMax += aPad;
+          const yAH = function (v) { return subTop + ((aMax - v) / (aMax - aMin)) * subH; };
+          const yZeroA = Math.floor(yAH(0)) + 0.5;
+          ctx.strokeStyle = pal.grid;
+          ctx.beginPath();
+          ctx.moveTo(padL, yZeroA);
+          ctx.lineTo(padL + plotW, yZeroA);
+          ctx.stroke();
+          drawLineSeries(ctx, aArr, startIdx, endIdx, xFor, yAH, pal.ma20, 1.5, null);
+          ctx.fillStyle = pal.axisText;
+          ctx.font = '10px -apple-system, sans-serif';
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText((aMax >= 0 ? "+" : "") + aMax.toFixed(1) + "%", padL + plotW + 6, subTop + 2, padR - 8);
+          ctx.textBaseline = "bottom";
+          ctx.fillText((aMin >= 0 ? "+" : "") + aMin.toFixed(1) + "%", padL + plotW + 6, subBot - 2, padR - 8);
+          subLabel =
+            "A/H溢价 " + state.ahPairLabel + " · 最新 " +
+            (isFiniteNum(state.ahData.latest) ? (state.ahData.latest >= 0 ? "+" : "") + state.ahData.latest.toFixed(2) + "%" : "—") +
+            (isFiniteNum(state.ahData.avg) ? " · 均值 " + (state.ahData.avg >= 0 ? "+" : "") + state.ahData.avg.toFixed(1) + "%" : "");
+        }
       }
 
       // Sub-Panel Legend Badge
@@ -1810,6 +2539,8 @@
         pMin: pMin,
         pMax: pMax,
         unit: unit,
+        useRebaseBench: useRebaseBench,
+        rebaseAlignedTarget: useRebaseBench && rebaseData ? rebaseData.alignedTarget : null,
       };
     }
 
@@ -1830,9 +2561,14 @@
       if (!b) return;
       const pal = getThemePalette(state.colorConv);
       const cx = Math.floor(L.padL + (state.hoverIdx - L.startIdx + 0.5) * L.step) + 0.5;
+      const defaultYVal = L.useRebaseBench && L.rebaseAlignedTarget && isFiniteNum(L.rebaseAlignedTarget[state.hoverIdx])
+        ? L.rebaseAlignedTarget[state.hoverIdx]
+        : (L.useRebaseBench ? null : b.c);
       const cy = state.hoverY >= L.mainTop && state.hoverY <= L.mainBot
         ? Math.floor(state.hoverY) + 0.5
-        : Math.floor(L.mainTop + ((L.pMax - b.c) / (L.pMax - L.pMin)) * L.mainH) + 0.5;
+        : (isFiniteNum(defaultYVal)
+          ? Math.floor(L.mainTop + ((L.pMax - defaultYVal) / (L.pMax - L.pMin)) * L.mainH) + 0.5
+          : -1);
 
       // Live sub-panel indicator readout at hovered bar
       let hSubTxt = "";
@@ -1858,6 +2594,16 @@
         } else if (state.sub === "BIAS") {
           const bs = state.ind.bias20[hi];
           hSubTxt = "BIAS(20) " + (isFiniteNum(bs) ? (bs >= 0 ? "+" : "") + bs.toFixed(2) + "%" : "—");
+        } else if (state.sub === "DD" && state.ind.drawdown) {
+          const ddv = state.ind.drawdown.drawdownPct[hi];
+          const uwd = state.ind.drawdown.daysUnderwater[hi];
+          hSubTxt = "水下回撤 " + (isFiniteNum(ddv) ? ddv.toFixed(2) + "%" : "—") + " · 水下第 " + uwd + " 日";
+        } else if (state.sub === "RATIO" && state.ratioData && state.ratioData.aligned) {
+          const rv = state.ratioData.aligned[hi];
+          hSubTxt = "比率 " + state.ratioPresetId + " " + (isFiniteNum(rv) ? fmtPrice(rv, "") : "—");
+        } else if (state.sub === "AH" && state.ahData && state.ahData.aligned) {
+          const ahv = state.ahData.aligned[hi];
+          hSubTxt = "A/H溢价 " + state.ahPairLabel + " " + (isFiniteNum(ahv) ? (ahv >= 0 ? "+" : "") + ahv.toFixed(2) + "%" : "—");
         }
       }
       if (hSubTxt) {
@@ -1884,16 +2630,19 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Price Axis Pill
+      // Price / Rebased-% Axis Pill
       if (cy >= L.mainTop && cy <= L.mainBot) {
         const hoverPrice = L.pMax - ((cy - L.mainTop) / L.mainH) * (L.pMax - L.pMin);
+        const pillValTxt = L.useRebaseBench
+          ? ((hoverPrice >= 0 ? "+" : "") + hoverPrice.toFixed(2) + "%")
+          : fmtPrice(hoverPrice, L.unit);
         ctx.fillStyle = pal.pillBg;
         ctx.fillRect(L.padL + L.plotW + 2, cy - 8, L.padR - 4, 16);
         ctx.fillStyle = pal.pillText;
         ctx.font = '600 10px -apple-system, "SF Pro Display", sans-serif';
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText(fmtPrice(hoverPrice, L.unit), L.padL + L.plotW + 5, cy, L.padR - 8);
+        ctx.fillText(pillValTxt, L.padL + L.plotW + 5, cy, L.padR - 8);
       }
 
       // Date Axis Pill
@@ -1913,6 +2662,9 @@
       drawBase();
       drawOverlay();
       updateReadout(state.hoverIdx >= 0 ? state.hoverIdx : state.bars.length - 1);
+      if (state.viewMode === "table") {
+        renderDataTable();
+      }
     }
 
     function showEmpty(msg) {
@@ -1923,6 +2675,9 @@
         emptyEl.innerHTML =
           '<div class="kline-empty-title">暂未加载到该标的 K 线分片</div>' +
           '<div class="kline-empty-sub">' + escHtml(msg) + "</div>";
+      }
+      if (tableBodyEl) {
+        tableBodyEl.innerHTML = '<tr><td colspan="8" class="sec-sub">' + escHtml(msg || "暂无可展示的 K 线数据") + "</td></tr>";
       }
       if (footEl) footEl.textContent = "";
       if (diagEl) diagEl.innerHTML = "";
@@ -1984,6 +2739,13 @@
         state.series = res.series;
         state.bars = res.bars;
         state.ind = computeIndicators(res.bars);
+        // Re-align any active ratio or A/H premium overlay to the newly loaded symbol's bar dates
+        if (state.ratioPresetId && state.ratioRawPair) {
+          state.ratioData = computeRatioSeries(state.ratioRawPair.numBars, state.ratioRawPair.denBars, state.bars);
+        }
+        if (state.ahPairKey && state.ahRawPair) {
+          state.ahData = computeAHPremiumSeries(state.ahRawPair.aBars, state.ahRawPair.hBars, state.ahRawPair.fxInput, state.bars);
+        }
         if (!state.ind.hasVol && state.sub === "VOL") {
           state.sub = "MACD";
         }
@@ -2034,8 +2796,137 @@
       }
       if (e.target.closest("[data-kl-color]")) {
         setColorConvention(state.colorConv === "cn" ? "us" : "cn");
+        return;
+      }
+      if (e.target.closest('[data-kl-view="toggle"]')) {
+        state.viewMode = state.viewMode === "table" ? "chart" : "table";
+        syncControlsUI();
+        if (state.viewMode === "table") {
+          renderDataTable();
+          if (liveStatusEl) liveStatusEl.textContent = "已切换至 K 线数据表视图";
+        } else {
+          drawAll();
+          if (liveStatusEl) liveStatusEl.textContent = "已切回 K 线图表视图";
+        }
       }
     });
+
+    if (ratioSelect) {
+      ratioSelect.addEventListener("change", function () {
+        const pid = ratioSelect.value;
+        state.ratioPresetId = pid;
+        state.ratioData = null;
+        state.ratioRawPair = null;
+        state.ratioError = "";
+        if (!pid) {
+          if (state.sub === "RATIO") state.sub = state.ind && state.ind.hasVol ? "VOL" : "MACD";
+          syncControlsUI();
+          drawAll();
+          return;
+        }
+        const preset = RATIO_PRESETS.find(function (p) { return p.id === pid; });
+        if (!preset) return;
+        const reqNo = ++state.ratioReq;
+        Promise.all([loadSeries(preset.numId, opts.basePath), loadSeries(preset.denId, opts.basePath)]).then(function (pair) {
+          if (state.destroyed || state.ratioReq !== reqNo) return;
+          if (pair[0].status === "ok" && pair[1].status === "ok" && pair[0].bars.length && pair[1].bars.length) {
+            state.ratioRawPair = { numBars: pair[0].bars, denBars: pair[1].bars };
+            state.ratioData = computeRatioSeries(pair[0].bars, pair[1].bars, state.bars);
+            state.ratioError = "";
+          } else {
+            state.ratioRawPair = null;
+            state.ratioData = null;
+            state.ratioError = "比率分片暂不可用，请稍后重试";
+          }
+          state.sub = "RATIO";
+          syncControlsUI();
+          drawAll();
+        });
+      });
+    }
+
+    if (benchSelect) {
+      benchSelect.addEventListener("change", function () {
+        const bid = benchSelect.value;
+        state.benchSymId = bid;
+        state.benchBars = null;
+        const found = REBASE_BENCHMARKS.find(function (b) { return b.id === bid; });
+        state.benchLabel = found ? found.label : bid;
+        if (!bid) {
+          drawAll();
+          return;
+        }
+        const reqNo = ++state.benchReq;
+        loadSeries(bid, opts.basePath).then(function (res) {
+          if (state.destroyed || state.benchReq !== reqNo) return;
+          if (res.status === "ok" && res.bars.length) {
+            state.benchBars = res.bars;
+            drawAll();
+          }
+        });
+      });
+    }
+
+    if (ahSelect) {
+      ahSelect.addEventListener("change", function () {
+        const key = ahSelect.value;
+        state.ahPairKey = key;
+        state.ahData = null;
+        state.ahRawPair = null;
+        state.ahError = "";
+        if (!key) {
+          if (state.sub === "AH") state.sub = state.ind && state.ind.hasVol ? "VOL" : "MACD";
+          syncControlsUI();
+          drawAll();
+          return;
+        }
+        const parts = key.split("|");
+        const aCode = parts[0];
+        const hCode = parts[1];
+        const found = ahPairs.find(function (p) { return p.a === aCode && p.h === hCode; });
+        state.ahPairLabel = found ? found.name : (aCode + "/" + hCode);
+        const reqNo = ++state.ahReq;
+        Promise.all([
+          loadSeries("stk_" + aCode, opts.basePath),
+          loadSeries("stk_" + hCode, opts.basePath),
+          loadSeries("fx_USDCNY", opts.basePath),
+          loadSeries("fx_USDHKD", opts.basePath),
+        ]).then(function (resArr) {
+          if (state.destroyed || state.ahReq !== reqNo) return;
+          if (resArr[0].status !== "ok" || resArr[1].status !== "ok" || !resArr[0].bars.length || !resArr[1].bars.length) {
+            state.ahRawPair = null;
+            state.ahData = null;
+            state.ahError = "A/H 配对 K 线分片暂不可用";
+            state.sub = "AH";
+            syncControlsUI();
+            drawAll();
+            return;
+          }
+          let fxInput = hkdCnyFallback;
+          if (resArr[2].status === "ok" && resArr[3].status === "ok") {
+            const fxRat = computeRatioSeries(resArr[2].bars, resArr[3].bars);
+            if (fxRat.points.length) {
+              fxInput = fxRat.points.map(function (pt) { return { t: pt.t, c: pt.ratio }; });
+            }
+          }
+          if (!fxInput) {
+            state.ahRawPair = null;
+            state.ahData = null;
+            state.ahError = "汇率待核（暂缺港元/人民币汇率基准）";
+            state.sub = "AH";
+            syncControlsUI();
+            drawAll();
+            return;
+          }
+          state.ahRawPair = { aBars: resArr[0].bars, hBars: resArr[1].bars, fxInput: fxInput };
+          state.ahData = computeAHPremiumSeries(resArr[0].bars, resArr[1].bars, fxInput, state.bars);
+          state.ahError = "";
+          state.sub = "AH";
+          syncControlsUI();
+          drawAll();
+        });
+      });
+    }
 
     // Pointer / Mouse Crosshair, Drag Pan & Wheel Zoom
     let dragging = false;
@@ -2052,13 +2943,30 @@
     }
 
     baseCanvas.addEventListener("focus", function () {
-      readoutEl.setAttribute("aria-live", "polite");
-    });
-    baseCanvas.addEventListener("blur", function () {
-      readoutEl.setAttribute("aria-live", "off");
+      if (state.bars.length) {
+        const idx = state.hoverIdx >= 0 ? state.hoverIdx : state.bars.length - 1;
+        announceKeyboardBar(idx, "可用左右键逐日查价，Home/End 跳首末日，加减键缩放");
+      }
     });
     baseCanvas.addEventListener("keydown", function (e) {
-      if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key) || !state.bars.length) return;
+      if (!state.bars.length) return;
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        if (state.bars.length > 10) {
+          zoomBy(0.75, 0.85);
+          announceKeyboardBar(state.hoverIdx >= 0 ? state.hoverIdx : state.bars.length - 1, "已放大，当前显示 " + state.viewCount + " 根K线");
+        }
+        return;
+      }
+      if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        if (state.bars.length > 10) {
+          zoomBy(1.33, 0.85);
+          announceKeyboardBar(state.hoverIdx >= 0 ? state.hoverIdx : state.bars.length - 1, "已缩小，当前显示 " + state.viewCount + " 根K线");
+        }
+        return;
+      }
+      if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
       e.preventDefault();
       const last = state.bars.length - 1;
       const current = state.hoverIdx < 0 ? last : state.hoverIdx;
@@ -2068,6 +2976,7 @@
       state.hoverY = -1;
       state.viewStart = Math.max(0, Math.min(next, Math.max(state.viewStart, next - state.viewCount + 1)));
       drawAll();
+      announceKeyboardBar(next);
     });
 
     baseCanvas.addEventListener("mousedown", function (e) {
@@ -2337,12 +3246,14 @@
   }
 
   // Global Theme MutationObserver -> instant repaint across all mounted charts
-  const themeObserver = new MutationObserver(function () {
-    activeInstances.forEach(function (inst) {
-      inst.repaint();
+  if (typeof MutationObserver !== "undefined" && typeof document !== "undefined" && document.documentElement) {
+    const themeObserver = new MutationObserver(function () {
+      activeInstances.forEach(function (inst) {
+        inst.repaint();
+      });
     });
-  });
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
 
   /* ------------------------------------------------------------------------
      5. Full-Screen Charts Terminal (`charts.html`) & Deck Auto-Mount
@@ -3037,7 +3948,14 @@
     }
   }
 
-  window.GIRKline = {
+  const GIRKlineApi = {
+    RATIO_PRESETS: RATIO_PRESETS,
+    REBASE_BENCHMARKS: REBASE_BENCHMARKS,
+    computeRatioSeries: computeRatioSeries,
+    computeAHPremiumSeries: computeAHPremiumSeries,
+    computeViewportRebasedComparison: computeViewportRebasedComparison,
+    computeUnderwaterDrawdown: computeUnderwaterDrawdown,
+    computeIndicators: computeIndicators,
     mount: mount,
     loadManifest: loadManifest,
     loadSeries: loadSeries,
@@ -3054,9 +3972,18 @@
     initChartsTerminal: initChartsTerminal,
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initDeclarativeDecks, { once: true });
-  } else {
-    initDeclarativeDecks();
+  if (typeof window !== "undefined") {
+    window.GIRKline = GIRKlineApi;
+  }
+  if (typeof module === "object" && module && module.exports) {
+    module.exports = GIRKlineApi;
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initDeclarativeDecks, { once: true });
+    } else {
+      initDeclarativeDecks();
+    }
   }
 })();

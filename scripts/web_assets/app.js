@@ -2326,11 +2326,65 @@
       .join("");
 
     const xrayNotes = WatchlistStore.runXRay(items);
-    const xrayHtml = xrayNotes.length
-      ? '<div class="watch-xray-box"><div class="watch-xray-title">🩺 本地持仓 X-Ray 风控体检（纯本地零上传）</div>' +
-        '<ul class="watch-xray-list">' +
-        xrayNotes.map(function (n) { return "<li>" + escHtml(n) + "</li>"; }).join("") +
-        "</ul></div>"
+    const xrayApi = (window.GIRWatchlistXRay && window.GIRWatchlistXRay.computeWatchlistXRay) ||
+      (window.GIRCalculators && window.GIRCalculators.computeWatchlistXRay) || null;
+    let xrayRichHtml = "";
+    if (typeof xrayApi === "function") {
+      const xr = xrayApi(items, window.GIRWatchCatalog || {}, {
+        goldRedLight: document.body.getAttribute("data-gold-red-light") === "1" || goldExpired(),
+        goldExpired: goldExpired(),
+        goldPolicy: editionGold,
+      });
+      const renderBars = function (rows) {
+        if (!rows || !rows.length) return '<p class="wxray-note">暂无可穿透持仓项</p>';
+        return '<div class="wxray-bars">' + rows.map(function (r) {
+          const pct = Math.max(0, Math.min(100, Number(r.weightPct) || 0));
+          return (
+            '<div class="wxray-bar-row">' +
+            '<span class="wxray-bar-lbl">' + escHtml(r.label) + "</span>" +
+            '<span class="wxray-bar-track" aria-hidden="true"><span class="wxray-bar-fill" style="width:' + pct.toFixed(1) + '%;"></span></span>' +
+            '<span class="wxray-bar-val">' + pct.toFixed(1) + "%（" + r.count + "项）</span>" +
+            "</div>"
+          );
+        }).join("") + "</div>";
+      };
+      const flagsHtml = (xr.complianceFlags || []).length
+        ? '<div class="wxray-flags">' + xr.complianceFlags.map(function (fl) {
+            const cls = fl.severity === "stop" ? "wxray-flag-stop" : (fl.severity === "warn" ? "wxray-flag-warn" : "wxray-flag-ok");
+            return '<div class="wxray-flag ' + cls + '"><strong>' + escHtml(fl.title) + "：</strong>" + escHtml(fl.detail) + "</div>";
+          }).join("") + "</div>"
+        : '<div class="wxray-flags"><div class="wxray-flag wxray-flag-ok"><strong>合规初筛通过：</strong>未检出涉币、高溢价或拟退市风险标的。</div></div>';
+      const drag = xr.feeAndTaxDrag || {};
+      const dragHtml =
+        '<div class="wxray-drag-grid">' +
+        '<div class="wxray-drag-kpi"><div class="wxray-drag-lbl">加权年费率 (TER)</div><div class="wxray-drag-val">' + (Number(xr.weightedTerPct) || 0).toFixed(2) + "%</div></div>" +
+        '<div class="wxray-drag-kpi"><div class="wxray-drag-lbl">估算年税负拖累</div><div class="wxray-drag-val">' + (Number(drag.weightedTaxDragPct) || 0).toFixed(2) + "%</div></div>" +
+        '<div class="wxray-drag-kpi"><div class="wxray-drag-lbl">10年费税复利拖累(每10万)</div><div class="wxray-drag-val">' + Math.round(Number(drag.compoundDragRmb) || 0).toLocaleString("zh-CN") + " 元</div></div>" +
+        "</div>";
+      const bmNoteHtml = xr.benchmarkCount > 0
+        ? '<p class="wxray-note">已自动排除 ' + xr.benchmarkCount + ' 项不可直接交易的指数/大宗/利率基准，仅对可交易持仓测算权重与费税。</p>'
+        : "";
+      xrayRichHtml =
+        '<details class="wxray-panel" open>' +
+        '<summary class="wxray-summary">🔬 组合透视分析（区域 · 穿透币种 · 合规 · 10年费税）</summary>' +
+        bmNoteHtml +
+        '<div class="wxray-section"><div class="wxray-sec-title">区域集中度分布</div>' + renderBars(xr.regionBreakdown) + "</div>" +
+        '<div class="wxray-section"><div class="wxray-sec-title">底层穿透币种暴露</div>' + renderBars(xr.currencyExposure) + "</div>" +
+        '<div class="wxray-section"><div class="wxray-sec-title">合规与风控红线核验</div>' + flagsHtml + "</div>" +
+        '<div class="wxray-section"><div class="wxray-sec-title">10 年费率与税负复利拖累模拟（按年化 6% / 10 万元等权测算）</div>' + dragHtml +
+        '<p class="wxray-note">全部计算均在本机浏览器离线完成，不向任何服务器上传自选数据。</p></div>' +
+        "</details>";
+    }
+
+    const xrayHtml = (xrayNotes.length || xrayRichHtml)
+      ? '<div class="watch-xray-box"><div class="watch-xray-title">🩺 本地持仓组合体检（纯本地零上传）</div>' +
+        (xrayNotes.length
+          ? '<ul class="watch-xray-list">' +
+            xrayNotes.map(function (n) { return "<li>" + escHtml(n) + "</li>"; }).join("") +
+            "</ul>"
+          : "") +
+        xrayRichHtml +
+        "</div>"
       : "";
 
     watchDrawerBody.innerHTML =
@@ -10094,11 +10148,472 @@
     });
   }
 
+  /* ------------------------------------------------------------------------
+     Pure-Local Watchlist Portfolio X-Ray Engine (Zero Server Upload)
+     ------------------------------------------------------------------------ */
+  const LOW_FEE_GOLD_CODES = ["518660", "518850"];
+  const DOC42_CRYPTO_CODES = [
+    "MSTR", "COIN", "IBIT", "FBTC", "GBTC", "BITO", "ETHA", "ARKB",
+    "BTC", "ETH", "USDT", "USDC", "03042.HK", "03046.HK", "03008.HK", "03439.HK",
+  ];
+  const LOF_DELISTING_CODES = [
+    "164824", "161226", "161125", "161128", "161130",
+    "162411", "162719", "160723", "160216", "160416", "501018",
+  ];
+  const GOLD_ALL_CODES = [
+    "518660", "518850", "518880", "159934", "159937", "518800",
+    "517520", "159562", "02840", "02840.HK", "03081", "03081.HK",
+    "GLD", "IAU", "IAUM", "GLDM", "IGLN",
+    "GDX", "GDXJ", "601899", "600547", "600489", "600988", "000975",
+    "02899.HK", "06181.HK", "01929.HK", "01818.HK", "01787.HK", "02099.HK",
+    "NEM", "FCX", "AEM", "WPM", "FNV", "B",
+    "XAU", "GC", "AU0", "AU99.99", "AU9999", "AUTD",
+  ];
+  const GOLD_MINER_CODES = [
+    "517520", "159562", "GDX", "GDXJ", "601899", "600547", "600489", "600988", "000975",
+    "02899.HK", "06181.HK", "01929.HK", "01818.HK", "01787.HK", "02099.HK",
+    "NEM", "FCX", "AEM", "WPM", "FNV", "B",
+  ];
+  const BONDS_CASH_CODES = [
+    "511360", "511260", "511090", "511130", "511520", "511580",
+    "511180", "511380", "551500", "511110", "511880", "511990",
+    "TLT", "IEF", "SHY", "SGOV", "BND", "VTIP", "IB01",
+  ];
+  const NON_US_GLOBAL_CODES = [
+    "513800", "513520", "513880", "159561", "513030", "513080",
+    "520580", "520830", "164824", "VWRA", "EIMI", "VXUS", "EWJ", "VWO", "IEMG",
+  ];
+  const US_QDII_CN_CODES = [
+    "513500", "513100", "159941", "513300", "513650", "159655", "159632", "513110",
+  ];
+  const HK_CN_ETF_CODES = [
+    "513180", "513130", "513060", "159920", "513660", "513690", "513190", "513770",
+  ];
+  const JPY_ETF_CODES = ["513800", "513520", "513880", "EWJ"];
+  const EUR_ETF_CODES = ["159561", "513030", "513080"];
+
+  const REGION_META = {
+    a_share: { key: "a_share", label: "A股" },
+    hk_stock: { key: "hk_stock", label: "港股" },
+    us_stock: { key: "us_stock", label: "美股" },
+    gold: { key: "gold", label: "黄金" },
+    non_us_global: { key: "non_us_global", label: "非美全球" },
+    rates_cash: { key: "rates_cash", label: "债现" },
+  };
+  const CURRENCY_META = {
+    CNY: { key: "CNY", label: "人民币 (CNY)" },
+    HKD: { key: "HKD", label: "港元 (HKD)" },
+    USD: { key: "USD", label: "美元 (USD)" },
+    JPY: { key: "JPY", label: "日元 (JPY)" },
+    EUR: { key: "EUR", label: "欧元 (EUR)" },
+    GOLD: { key: "GOLD", label: "黄金现货" },
+  };
+
+  function _xrayNormKey(item) {
+    const raw = String((item && (item.klineId || item.id || item.code)) || "").trim();
+    if (!raw) return "";
+    if (/^(?:stk|etf|idx|cmd|rate|fx|crypto)_/i.test(raw)) return raw;
+    if (/^(?:a-share|hk-stock|us-stock):/i.test(raw)) return "stk_" + raw.split(":")[1];
+    if (item && (item.kind === "stock" || item.kind === "etf")) {
+      return (item.kind === "stock" ? "stk_" : "etf_") + (item.code || raw);
+    }
+    return raw;
+  }
+
+  function _xrayBareCode(item, row) {
+    const raw = String((item && item.code) || (row && row.code) || (item && item.id) || "").trim();
+    const cleaned = raw.replace(/^(?:stk|etf|idx|cmd|rate|fx|crypto)_/i, "").replace(/^(?:a-share|hk-stock|us-stock):/i, "");
+    return cleaned.toUpperCase();
+  }
+
+  function _xrayInferRegion(key, codeUp, row) {
+    const ac = String((row && row.asset_class) || "").toLowerCase();
+    const rg = String((row && row.region) || "").toLowerCase();
+    const mk = String((row && row.market) || "").toLowerCase();
+    if (
+      (row && row.gold) ||
+      ac === "gold" ||
+      GOLD_ALL_CODES.indexOf(codeUp) !== -1 ||
+      /^cmd_(?:XAU|GC|AU0|Au9999|AuTD)$/i.test(key)
+    ) {
+      return "gold";
+    }
+    if (
+      rg === "rates_cash" ||
+      ac === "bond" || ac === "fixed_income" || ac === "cash" || ac === "cash_mmf" ||
+      ac === "convertible_bond" || ac === "reit" || ac === "reits" ||
+      BONDS_CASH_CODES.indexOf(codeUp) !== -1 ||
+      /^rate_/i.test(key)
+    ) {
+      return "rates_cash";
+    }
+    if (
+      rg === "non_us_global" || rg === "jp" || rg === "eu" || rg === "apac_em" || rg === "global" ||
+      NON_US_GLOBAL_CODES.indexOf(codeUp) !== -1 ||
+      /^idx_(?:N225|TOPIX|DAX|STOXX50E|NIFTY|KS11|TWII)/i.test(key)
+    ) {
+      return "non_us_global";
+    }
+    if (
+      rg === "us" || rg === "us_stock" || mk === "us-stock" || (row && row.us_listing) ||
+      US_QDII_CN_CODES.indexOf(codeUp) !== -1 ||
+      /^[A-Z]{1,5}$/.test(codeUp)
+    ) {
+      return "us_stock";
+    }
+    if (
+      rg === "hk" || rg === "hk_stock" || mk === "hk-stock" ||
+      /\.HK$/.test(codeUp) ||
+      HK_CN_ETF_CODES.indexOf(codeUp) !== -1 ||
+      /^idx_hk/i.test(key)
+    ) {
+      return "hk_stock";
+    }
+    return "a_share";
+  }
+
+  function _strictNum(v) {
+    if (v === null || v === undefined || typeof v === "boolean") return null;
+    if (typeof v === "string" && v.trim() === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function _xrayIsNonInvestable(item, key, row) {
+    if (/^(?:idx|cmd|rate|fx|crypto)_/i.test(key)) return true;
+    const k = String((row && row.kind) || (item && item.kind) || "").trim().toLowerCase();
+    if (k && k !== "stock" && k !== "etf") return true;
+    return false;
+  }
+
+  function _xrayInferCurrency(regionKey, codeUp, row) {
+    const explicit = String((row && row.currency) || "").trim().toUpperCase();
+    if (explicit === "GOLD" || explicit === "XAU") return "GOLD";
+    if (regionKey === "gold") return "GOLD";
+    if (JPY_ETF_CODES.indexOf(codeUp) !== -1) return "JPY";
+    if (EUR_ETF_CODES.indexOf(codeUp) !== -1) return "EUR";
+    if (US_QDII_CN_CODES.indexOf(codeUp) !== -1) return "USD";
+    if (HK_CN_ETF_CODES.indexOf(codeUp) !== -1) return "HKD";
+    // Look-through foreign currency for onshore-listed QDII/HK/non-US ETFs BEFORE listing "CNY"
+    if (regionKey === "us_stock") return "USD";
+    if (regionKey === "hk_stock") return "HKD";
+    if (regionKey === "non_us_global") {
+      const rg = String((row && row.region) || "").toLowerCase();
+      if (rg === "jp") return "JPY";
+      if (rg === "eu") return "EUR";
+      if (explicit && explicit !== "CNY" && Object.prototype.hasOwnProperty.call(CURRENCY_META, explicit)) return explicit;
+      return "USD";
+    }
+    if (explicit && Object.prototype.hasOwnProperty.call(CURRENCY_META, explicit)) return explicit;
+    return "CNY";
+  }
+
+  function _xrayInferTerPct(item, row, codeUp) {
+    const itemTer = item ? _strictNum(item.ter_pct) : null;
+    if (itemTer !== null && itemTer >= 0) return itemTer;
+    const rowTer = row ? _strictNum(row.ter_pct) : null;
+    if (rowTer !== null && rowTer >= 0) return rowTer;
+    const rowFee = row ? _strictNum(row.fee_num) : null;
+    if (rowFee !== null && rowFee >= 0) return rowFee;
+    const kind = (row && row.kind) || (item && item.kind) || "";
+    if (kind === "stock" || /^stk_/i.test(_xrayNormKey(item))) return 0.0;
+    if (LOW_FEE_GOLD_CODES.indexOf(codeUp) !== -1) return 0.20;
+    if (codeUp === "164824") return 1.95;
+    if (codeUp === "161226") return 1.20;
+    if (kind === "etf" || /^etf_/i.test(_xrayNormKey(item))) return 0.50;
+    return 0.0;
+  }
+
+  function _xrayInferTaxDragPct(item, row, regionKey, codeUp) {
+    const itemTax = item ? _strictNum(item.tax_drag_pa_pct) : null;
+    if (itemTax !== null && itemTax >= 0) return itemTax;
+    const rowTax = row ? _strictNum(row.tax_drag_pa_pct) : null;
+    if (rowTax !== null && rowTax >= 0) return rowTax;
+    if (regionKey === "gold" || regionKey === "rates_cash") return 0.0;
+    const ch = String((row && row.channel) || "");
+    if (ch === "爱尔兰UCITS" || (row && row.domicile === "IE")) return 0.21;
+    if (ch === "境内QDII" || US_QDII_CN_CODES.indexOf(codeUp) !== -1) return 0.15;
+    if (regionKey === "us_stock" || (row && row.domicile === "US")) return 0.28;
+    if (regionKey === "hk_stock") return 0.45;
+    return 0.0;
+  }
+
+  function computeWatchlistXRay(items, catalog, policyCtx) {
+    const rawList = Array.isArray(items) ? items : [];
+    const cat = catalog && typeof catalog === "object" ? catalog : {};
+    const ctx = policyCtx && typeof policyCtx === "object" ? policyCtx : {};
+    const goldPol = ctx.goldPolicy && typeof ctx.goldPolicy === "object" ? ctx.goldPolicy : {};
+    const nowMsVal = _strictNum(ctx.nowMs);
+    const nowMs = nowMsVal !== null ? nowMsVal : Date.now();
+    const expiresMs = goldPol.expires_at ? Date.parse(String(goldPol.expires_at)) : NaN;
+    const isGoldExpired = ctx.goldExpired === true || (Number.isFinite(expiresMs) && expiresMs <= nowMs);
+    const goldRedLight = isGoldExpired
+      ? true
+      : (ctx.goldRedLight != null
+        ? Boolean(ctx.goldRedLight)
+        : (goldPol.right_locked === true || goldPol.hard_halted === true));
+    const leftCapRaw = _strictNum(goldPol.left_cap_pct);
+    const leftCapPct = isGoldExpired ? 0 : (leftCapRaw !== null ? leftCapRaw : 0);
+    const leftAllowed = !isGoldExpired && !goldPol.hard_halted && leftCapPct > 0 && leftCapPct <= 7;
+    const allowedGoldSet = Array.isArray(goldPol.left_codes) && goldPol.left_codes.length
+      ? goldPol.left_codes.map(function (c) { return String(c).trim().toUpperCase(); })
+      : LOW_FEE_GOLD_CODES.slice();
+
+    const horizonYears = Math.max(1, Math.min(30, Math.round(finiteOr(ctx.horizonYears, 10))));
+    const grossReturnPct = finiteOr(ctx.grossReturnPct, 6.0);
+    const principalRmb = Math.max(1000, finiteOr(ctx.principalRmb, 100000));
+
+    // Deduplicate watchlist items cleanly & partition investable holdings vs non-investable benchmarks
+    const seen = new Set();
+    const investable = [];
+    const nonInvestableItems = [];
+    const cryptoHits = [];
+    for (let i = 0; i < rawList.length; i++) {
+      const it = rawList[i];
+      if (!it || typeof it !== "object") continue;
+      const key = _xrayNormKey(it);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const bare = _xrayBareCode(it, null);
+      const row = cat[key] || cat["etf_" + bare] || cat["stk_" + bare] || {};
+      const codeUp = _xrayBareCode(it, row);
+      const dispName = String((row && row.name) || it.name || codeUp || key);
+      if (_xrayIsNonInvestable(it, key, row)) {
+        nonInvestableItems.push({ key: key, code: codeUp, name: dispName, kind: String((row && row.kind) || it.kind || "benchmark") });
+        if (/^crypto_/i.test(key) || DOC42_CRYPTO_CODES.indexOf(codeUp) !== -1) {
+          cryptoHits.push(codeUp || dispName);
+        }
+      } else {
+        investable.push({ item: it, key: key, row: row, codeUp: codeUp, dispName: dispName });
+      }
+    }
+
+    if (!investable.length) {
+      const emptyFlags = [];
+      if (cryptoHits.length) {
+        emptyFlags.push({
+          id: "pboc_doc42",
+          severity: "stop",
+          title: "⛔ 银发〔2026〕42号涉币禁令",
+          codes: cryptoHits,
+          detail: "检出涉虚拟货币标的（" + cryptoHits.join("、") + "），依据《银发〔2026〕42号》境内禁止参与，配置严格 0%。",
+        });
+      }
+      const emptyTerm = roundTo(principalRmb * Math.pow(1 + grossReturnPct / 100, horizonYears), 2);
+      return {
+        itemCount: 0,
+        benchmarkCount: nonInvestableItems.length,
+        nonInvestableItems: nonInvestableItems,
+        regionBreakdown: [],
+        currencyExposure: [],
+        complianceFlags: emptyFlags,
+        weightedTerPct: 0,
+        feeAndTaxDrag: {
+          years: horizonYears,
+          principalRmb: roundTo(principalRmb, 2),
+          grossReturnPct: roundTo(grossReturnPct, 2),
+          weightedTerPct: 0,
+          weightedTaxDragPct: 0,
+          totalAnnualDragPct: 0,
+          grossTerminalRmb: emptyTerm,
+          netTerminalRmb: emptyTerm,
+          feeOnlyDragRmb: 0,
+          taxOnlyDragRmb: 0,
+          compoundDragRmb: 0,
+          compoundDragPct: 0,
+        },
+      };
+    }
+
+    // Determine normalized weights (explicit weight if positive, else equal-weight) over investable holdings only
+    const rawWeights = investable.map(function (entry) {
+      const w = _strictNum(entry.item.weight);
+      return w !== null && w > 0 ? w : 1;
+    });
+    const wSum = rawWeights.reduce(function (a, b) { return a + b; }, 0) || 1;
+    const normWeights = rawWeights.map(function (w) { return w / wSum; });
+
+    const regionAcc = {};
+    const currAcc = {};
+    const goldAllowedHits = [];
+    const goldBlockedHits = [];
+    const premiumHits = [];
+    const lofHits = [];
+    let weightedTer = 0;
+    let weightedTax = 0;
+
+    for (let i = 0; i < investable.length; i++) {
+      const entry = investable[i];
+      const it = entry.item;
+      const key = entry.key;
+      const row = entry.row;
+      const codeUp = entry.codeUp;
+      const dispName = entry.dispName;
+      const w = normWeights[i];
+      const riskFlags = Array.isArray(row.risk_flags) ? row.risk_flags : (Array.isArray(it.risk_flags) ? it.risk_flags : []);
+
+      // 1. Region & look-through currency
+      const regKey = _xrayInferRegion(key, codeUp, row);
+      if (!regionAcc[regKey]) regionAcc[regKey] = { key: regKey, label: REGION_META[regKey].label, count: 0, weight: 0, codes: [] };
+      regionAcc[regKey].count += 1;
+      regionAcc[regKey].weight += w;
+      regionAcc[regKey].codes.push(codeUp || key);
+
+      const curKey = _xrayInferCurrency(regKey, codeUp, row);
+      if (!currAcc[curKey]) currAcc[curKey] = { key: curKey, label: CURRENCY_META[curKey].label, count: 0, weight: 0, codes: [] };
+      currAcc[curKey].count += 1;
+      currAcc[curKey].weight += w;
+      currAcc[curKey].codes.push(codeUp || key);
+
+      // 2. Compliance audits
+      if (/^crypto_/i.test(key) || DOC42_CRYPTO_CODES.indexOf(codeUp) !== -1) {
+        cryptoHits.push(codeUp || dispName);
+      }
+
+      const isGold = regKey === "gold";
+      if (isGold) {
+        const isMiner = row.gold_sub_type === "miner" || GOLD_MINER_CODES.indexOf(codeUp) !== -1;
+        const isLowFeePhysical = allowedGoldSet.indexOf(codeUp) !== -1 && !isMiner;
+        if (isLowFeePhysical) goldAllowedHits.push(codeUp);
+        else goldBlockedHits.push(codeUp || dispName);
+      }
+
+      const itemPrem = _strictNum(it.iopv_premium_pct);
+      const rowPrem = _strictNum(row.iopv_premium_pct);
+      const iopvPrem = itemPrem !== null ? itemPrem : rowPrem;
+      if ((iopvPrem !== null && iopvPrem >= 2.0) || riskFlags.indexOf("high_premium") !== -1) {
+        premiumHits.push(codeUp + (iopvPrem !== null ? " (+" + iopvPrem.toFixed(2) + "%)" : ""));
+      }
+
+      if (
+        LOF_DELISTING_CODES.indexOf(codeUp) !== -1 ||
+        riskFlags.indexOf("szse_lof_delisting_proposal_2027") !== -1
+      ) {
+        lofHits.push(codeUp || dispName);
+      }
+
+      // 3. Weighted TER & tax drag
+      weightedTer += w * _xrayInferTerPct(it, row, codeUp);
+      weightedTax += w * _xrayInferTaxDragPct(it, row, regKey, codeUp);
+    }
+
+    const regionBreakdown = Object.keys(regionAcc).map(function (k) {
+      const r = regionAcc[k];
+      return { key: r.key, label: r.label, count: r.count, weightPct: roundTo(r.weight * 100, 2), codes: r.codes };
+    }).sort(function (a, b) { return b.weightPct - a.weightPct; });
+
+    const currencyExposure = Object.keys(currAcc).map(function (k) {
+      const c = currAcc[k];
+      return { key: c.key, label: c.label, count: c.count, weightPct: roundTo(c.weight * 100, 2), codes: c.codes };
+    }).sort(function (a, b) { return b.weightPct - a.weightPct; });
+
+    const complianceFlags = [];
+    if (cryptoHits.length) {
+      complianceFlags.push({
+        id: "pboc_doc42",
+        severity: "stop",
+        title: "⛔ 银发〔2026〕42号涉币禁令",
+        codes: cryptoHits,
+        detail: "检出涉虚拟货币标的（" + cryptoHits.join("、") + "），依据《银发〔2026〕42号》境内禁止参与，配置严格 0%。",
+      });
+    }
+    if (goldRedLight && goldBlockedHits.length) {
+      complianceFlags.push({
+        id: "gold_dual_track_blocked",
+        severity: "stop",
+        title: "⛔ 黄金双轨红灯锁（0%禁新买）",
+        codes: goldBlockedHits,
+        detail: "黄金右侧红灯期，金矿股/金矿基金或非白名单金类标的（" + goldBlockedHits.join("、") + "）新仓严格 0%。",
+      });
+    }
+    if (goldRedLight && goldAllowedHits.length) {
+      complianceFlags.push({
+        id: "gold_dual_track_left_cap",
+        severity: leftAllowed ? "warn" : "stop",
+        title: leftAllowed ? "⚠️ 黄金左侧底仓受控放行" : "⛔ 黄金全线暂停新增",
+        codes: goldAllowedHits,
+        detail: leftAllowed
+          ? "低费实物金（" + goldAllowedHits.join("/") + "）仅限左侧底仓上限 " + leftCapPct.toFixed(2) + "% 内分 3 批限价，右侧追涨锁 0%。"
+          : "当前处于黄金全线暂停期（" + goldAllowedHits.join("/") + "），新增预算 0%。",
+      });
+    }
+    if (premiumHits.length) {
+      complianceFlags.push({
+        id: "iopv_premium",
+        severity: "stop",
+        title: "⛔ 场内溢价 ≥ 2% 禁追预警",
+        codes: premiumHits,
+        detail: "检出高溢价场内基金（" + premiumHits.join("、") + "），严禁在溢价率达到或超过 2% 时场内追买。",
+      });
+    }
+    if (lofHits.length) {
+      complianceFlags.push({
+        id: "lof_delisting",
+        severity: "warn",
+        title: "⚠️ 拟议退市 LOF 警示",
+        codes: lofHits,
+        detail: "检出深交所 2026-08-07 征求意见稿涉及的拟议 2027-12-31 退出清单 LOF（" + lofHits.join("、") + "），严防高溢价回落与流动性退潮风险。",
+      });
+    }
+    if (regionBreakdown.length && regionBreakdown[0].weightPct >= 60 && investable.length >= 2) {
+      complianceFlags.push({
+        id: "region_concentration",
+        severity: "warn",
+        title: "⚠️ 单一区域集中度偏高",
+        codes: regionBreakdown[0].codes,
+        detail: regionBreakdown[0].label + "占比达 " + regionBreakdown[0].weightPct.toFixed(1) + "%（≥ 60%），建议结合多元渠道分散单一市场波动。",
+      });
+    }
+
+    const rGross = grossReturnPct / 100;
+    const totalDragRate = (weightedTer + weightedTax) / 100;
+    const grossTerminal = principalRmb * Math.pow(1 + rGross, horizonYears);
+    const netTerminal = principalRmb * Math.pow(Math.max(0.01, 1 + rGross - totalDragRate), horizonYears);
+    const feeOnlyTerminal = principalRmb * Math.pow(Math.max(0.01, 1 + rGross - weightedTer / 100), horizonYears);
+    const compoundDragRmb = Math.max(0, grossTerminal - netTerminal);
+    const compoundDragPct = grossTerminal > 0 ? (compoundDragRmb / grossTerminal) * 100 : 0;
+
+    return {
+      itemCount: investable.length,
+      benchmarkCount: nonInvestableItems.length,
+      nonInvestableItems: nonInvestableItems,
+      regionBreakdown: regionBreakdown,
+      currencyExposure: currencyExposure,
+      complianceFlags: complianceFlags,
+      weightedTerPct: roundTo(weightedTer, 3),
+      feeAndTaxDrag: {
+        years: horizonYears,
+        principalRmb: roundTo(principalRmb, 2),
+        grossReturnPct: roundTo(grossReturnPct, 2),
+        weightedTerPct: roundTo(weightedTer, 3),
+        weightedTaxDragPct: roundTo(weightedTax, 3),
+        totalAnnualDragPct: roundTo(weightedTer + weightedTax, 3),
+        grossTerminalRmb: roundTo(grossTerminal, 2),
+        netTerminalRmb: roundTo(netTerminal, 2),
+        feeOnlyDragRmb: roundTo(Math.max(0, grossTerminal - feeOnlyTerminal), 2),
+        taxOnlyDragRmb: roundTo(Math.max(0, feeOnlyTerminal - netTerminal), 2),
+        compoundDragRmb: roundTo(compoundDragRmb, 2),
+        compoundDragPct: roundTo(compoundDragPct, 3),
+      },
+    };
+  }
+
+  const GIRWatchlistXRay = {
+    LOW_FEE_GOLD_CODES: LOW_FEE_GOLD_CODES,
+    DOC42_CRYPTO_CODES: DOC42_CRYPTO_CODES,
+    LOF_DELISTING_CODES: LOF_DELISTING_CODES,
+    computeWatchlistXRay: computeWatchlistXRay,
+  };
+
   const GIRCalculators = {
     CSRC_2026_SALES_FEE_CAPS: CSRC_2026_SALES_FEE_CAPS,
     FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB: FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB,
     FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB: FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB,
     PERSONAL_PENSION_EARLY_TRIGGERS: PERSONAL_PENSION_EARLY_TRIGGERS,
+    LOW_FEE_GOLD_CODES: LOW_FEE_GOLD_CODES,
+    DOC42_CRYPTO_CODES: DOC42_CRYPTO_CODES,
+    LOF_DELISTING_CODES: LOF_DELISTING_CODES,
+    computeWatchlistXRay: computeWatchlistXRay,
     solveIrr: solveIrr,
     allocateLargestRemainder: allocateLargestRemainder,
     walletFiveBucketPlan: walletFiveBucketPlan,
@@ -10124,6 +10639,7 @@
 
   if (globalScope) {
     globalScope.GIRCalculators = GIRCalculators;
+    globalScope.GIRWatchlistXRay = GIRWatchlistXRay;
   }
   if (typeof module === "object" && module && module.exports) {
     module.exports = GIRCalculators;

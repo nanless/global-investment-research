@@ -186,7 +186,8 @@ a:hover { text-decoration: underline; }
 .reader-methods > summary { cursor: pointer; font-weight: 700; padding: 14px; }
 .table-wrap:focus-visible, .screener-table-wrap:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 img, svg { max-width: 100%; }
-[id] { scroll-margin-top: calc(var(--header-h) + var(--subnav-h) + 18px); }
+html { scroll-padding-top: calc(var(--header-h, 64px) + var(--subnav-h, 0px) + 20px); }
+[id] { scroll-margin-top: calc(var(--header-h, 64px) + var(--subnav-h, 0px) + 20px); }
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -196,6 +197,34 @@ summary:focus-visible,
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.dir-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.dir-up { background: var(--st-red-bg); color: var(--st-red-txt); border: 1px solid var(--st-red-brd); }
+.dir-up::before { content: "▲"; font-size: 12px; }
+.dir-down { background: var(--st-green-bg); color: var(--st-green-txt); border: 1px solid var(--st-green-brd); }
+.dir-down::before { content: "▼"; font-size: 12px; }
+.dir-flat { background: var(--surface-subtle); color: var(--ink-2); border: 1px solid var(--border); }
+.dir-flat::before { content: "●"; font-size: 12px; }
 /* Editorial Serif Headings */
 .brand-title,
 .live-title,
@@ -5425,6 +5454,226 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
   cursor: pointer;
 }
 .pwa-toast-close:hover { background: var(--border); color: var(--ink); }
+
+/* Novice Guardrail Card (#sec-do-not-act) */
+.dna-card {
+  margin: 14px 0 18px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--st-red-brd);
+  border-left: 4px solid var(--st-red);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.dna-compact {
+  margin: 12px 0 14px;
+  padding: 13px 15px;
+}
+.dna-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.dna-head-copy { min-width: 0; flex: 1 1 260px; }
+.dna-title {
+  margin: 0 0 4px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 1.32;
+  color: var(--st-red-txt);
+}
+.dna-compact .dna-title { font-size: 16px; }
+.dna-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.dna-head-act { flex-shrink: 0; }
+.dna-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dna-item {
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dna-item-active {
+  border-color: var(--st-red-brd);
+  background: var(--st-red-bg);
+}
+.dna-item-guard {
+  border-color: var(--border);
+  background: var(--surface-warm);
+}
+.dna-item-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.dna-item-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.dna-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.dna-badge-stop {
+  background: var(--st-red);
+  color: #ffffff;
+}
+.dna-badge-warn {
+  background: var(--st-amber-bg);
+  color: var(--st-amber-txt);
+  border: 1px solid var(--st-amber-brd);
+}
+.dna-badge-rule {
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  border: 1px solid var(--border-strong);
+}
+.dna-reading {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.dna-rule {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+/* Pure-Local Watchlist Portfolio X-Ray Drawer UI */
+.wxray-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.wxray-summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--ink);
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+.wxray-section {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.wxray-sec-title {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.wxray-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wxray-bar-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.wxray-bar-lbl { color: var(--ink); font-weight: 650; white-space: nowrap; }
+.wxray-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.wxray-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.wxray-bar-val { color: var(--ink-2); font-weight: 650; white-space: nowrap; }
+.wxray-flags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wxray-flag {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  line-height: 1.48;
+  border: 1px solid var(--border);
+}
+.wxray-flag-stop {
+  background: var(--st-red-bg);
+  border-color: var(--st-red-brd);
+  color: var(--st-red-txt);
+}
+.wxray-flag-warn {
+  background: var(--st-amber-bg);
+  border-color: var(--st-amber-brd);
+  color: var(--st-amber-txt);
+}
+.wxray-flag-ok {
+  background: var(--st-green-bg);
+  border-color: var(--st-green-brd);
+  color: var(--st-green-txt);
+}
+.wxray-drag-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.wxray-drag-kpi {
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-warm);
+}
+.wxray-drag-lbl { font-size: 12px; color: var(--ink-3); line-height: 1.35; }
+.wxray-drag-val {
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.wxray-note {
+  margin: 7px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.45;
+}
 }
 
 @layer charts {
@@ -7709,6 +7958,70 @@ summary:focus-visible {
 .brief-dossier-row { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0.45rem; margin: 0.22rem 0; }
 .brief-dossier-row dt { font-weight: 600; color: var(--text-muted, #475569); }
 .brief-dossier-row dd { margin: 0; }
+
+/* K-Line Institutional Overlays & WCAG 2.2 AA Accessible Table Toggle */
+.kline-inst-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-warm);
+}
+.kline-inst-label {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.kline-inst-select {
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.kline-view-btn { font-weight: 700; }
+.kline-data-table-wrap {
+  max-height: 390px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.kline-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.kline-data-table th,
+.kline-data-table td {
+  padding: 7px 10px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.kline-data-table th:first-child,
+.kline-data-table td:first-child {
+  text-align: left;
+  font-weight: 650;
+}
+.kline-data-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  z-index: 2;
+}
 }
 
 @layer calculators {
@@ -8580,6 +8893,16 @@ summary:focus-visible {
     background: var(--surface);
     box-shadow: 2px 0 8px rgba(0, 0, 0, 0.38);
   }
+  .dna-grid { grid-template-columns: 1fr; }
+  .wxray-drag-grid { grid-template-columns: 1fr; }
+  .nav-pill,
+  .subnav-link,
+  .home-jump-pill,
+  .kline-chip,
+  .kline-inst-select,
+  .kline-view-btn {
+    min-height: 40px;
+  }
 }
 @media (max-width: 767px) {
   .market-grid { grid-template-columns: 1fr; }
@@ -8987,6 +9310,10 @@ summary:focus-visible {
   [data-theme="dark"] .chart-box svg { filter: none !important; }
   .chart-box, .visual-chart-box, .verdict-card, .persona-card, .persona-lead, .callout, .cover-banner,
   .kanban-wrap, .short-table, .table-keep, .disclosure-inline, .prob-ribbon-card, .inline-flow-wrap, .mnews-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .dna-card, .dna-item {
     break-inside: avoid;
     page-break-inside: avoid;
   }

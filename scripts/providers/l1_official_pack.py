@@ -18,7 +18,7 @@ import math
 import re
 from statistics import median
 from typing import Any, Sequence
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 try:
     from ..gir_core import http_transport
@@ -59,13 +59,28 @@ NYFED_PRIMARY_DEALERS_URL = "https://markets.newyorkfed.org/api/pd/latest/SBN202
 TREASURY_MSPD_TABLE1_URL = (
     "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/debt/mspd/mspd_table_1"
 )
+TREASURY_DTS_TGA_URL = (
+    "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance"
+)
 CFTC_TFF_API_URL = "https://publicreporting.cftc.gov/resource/gpe5-46if.json"
 CFTC_DISAGGREGATED_COT_API_URL = "https://publicreporting.cftc.gov/resource/72hh-3qpy.json"
+BIS_SDMX_V2_URL_TEMPLATE = "https://stats.bis.org/api/v2/data/dataflow/BIS/{dataflow}/{version}/{key}"
+BOJ_STAT_URLS: dict[str, str] = {
+    "policy_rate": "https://www.stat-search.boj.or.jp/ssi/mtshtml/ir01_m_1_en.html",
+    "monetary_base": "https://www.boj.or.jp/en/statistics/boj/other/mb/index.htm",
+}
+IMF_DATAMAPPER_URL_TEMPLATE = "https://www.imf.org/external/datamapper/api/v1/{indicator}/{iso3}"
+SAFE_GOLD_RESERVES_URL = "https://www.safe.gov.cn/safe/2020/1204/17772.html"
+PBOC_TSF_M2_URL = "https://www.pbc.gov.cn/diaochatongjisi/116219/116319/index.html"
+AMFI_INDIA_NAV_URL = "https://www.amfiindia.com/spages/NAVAll.txt"
 JAPAN_MOF_WEEKLY_URL = (
     "https://www.mof.go.jp/english/policy/international_policy/reference/"
     "itn_transactions_in_securities/week.csv"
 )
 TWSE_MONTHLY_REVENUE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"
+
+TROY_OZ_PER_METRIC_TONNE = 32150.746568628
+TEN_K_TROY_OZ_TO_TONNES = 10_000.0 / TROY_OZ_PER_METRIC_TONNE
 
 # Canonical National Team Big-12 A-Share Broad-Based ETFs
 # (100% reconciled against `equity/state/etf_universe.json` & SSE/SZSE share inventory)
@@ -142,6 +157,105 @@ def _to_int(val: Any) -> int | None:
     return int(round(f)) if f is not None else None
 
 
+_EN_MONTH_MAP: dict[str, int] = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+_DMY_MON_RE = re.compile(r"^(\d{1,2})[\s-]+([A-Za-z]{3,9})\.?[\s-]+(\d{4})$")
+_MDY_MON_RE = re.compile(r"^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$")
+_MY_MON_RE = re.compile(r"^([A-Za-z]{3,9})\.?\s+(\d{4})$")
+
+
+def _validate_official_https_url(url: str, allowed_hosts: Sequence[str]) -> str:
+    """Strictly validate an official HTTPS endpoint URL against an explicit host allowlist."""
+    if not isinstance(url, str):
+        raise ValueError(f"Official HTTPS URL must be a string, got {type(url).__name__}")
+    cleaned = url.strip()
+    if not cleaned or any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+        raise ValueError(f"Invalid whitespace or control characters in URL: {url!r}")
+    parts = urlsplit(cleaned)
+    if parts.scheme.lower() != "https":
+        raise ValueError(f"Official endpoint must use https scheme: {url!r}")
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        raise ValueError(f"Official endpoint URL must not contain userinfo: {url!r}")
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid port in URL: {url!r}") from exc
+    if port not in (None, 443):
+        raise ValueError(f"Official endpoint URL must use default HTTPS port 443, got {port!r}: {url!r}")
+    host = (parts.hostname or "").lower().rstrip(".")
+    if not host:
+        raise ValueError(f"Official endpoint URL missing hostname: {url!r}")
+    normalized_allowed = tuple(
+        str(h).strip().lower().rstrip(".")
+        for h in allowed_hosts
+        if str(h or "").strip()
+    )
+    if not normalized_allowed or not any(
+        host == allowed or host.endswith(f".{allowed}") for allowed in normalized_allowed
+    ):
+        raise ValueError(
+            f"Official endpoint host {host!r} not in allowed hosts {normalized_allowed!r}: {url!r}"
+        )
+    return cleaned
+
+
+def _nth_weekday(year: int, month: int, weekday: int, nth: int) -> date:
+    """Return the nth (1-based, or -1 for last) occurrence of weekday (0=Mon..6=Sun) in (year, month)."""
+    days = [week[weekday] for week in monthcalendar(year, month) if week[weekday] != 0]
+    return date(year, month, days[-1] if nth < 0 else days[nth - 1])
+
+
+def _us_federal_holidays(year: int) -> frozenset[date]:
+    """Return observed US federal holiday dates for `year` (pure stdlib, OPM observance rule)."""
+    holidays: set[date] = set()
+
+    def _add_observed(m: int, d: int, yr: int = year) -> None:
+        raw = date(yr, m, d)
+        if raw.weekday() == 5:  # Saturday -> observed Friday
+            obs = raw - timedelta(days=1)
+        elif raw.weekday() == 6:  # Sunday -> observed Monday
+            obs = raw + timedelta(days=1)
+        else:
+            obs = raw
+        if obs.year == year:
+            holidays.add(obs)
+
+    _add_observed(1, 1, year)
+    _add_observed(1, 1, year + 1)  # Dec 31 observance when next Jan 1 falls on Saturday
+    holidays.add(_nth_weekday(year, 1, 0, 3))   # MLK Jr. Day (3rd Mon Jan)
+    holidays.add(_nth_weekday(year, 2, 0, 3))   # Washington's Birthday (3rd Mon Feb)
+    holidays.add(_nth_weekday(year, 5, 0, -1))  # Memorial Day (last Mon May)
+    if year >= 2021:
+        _add_observed(6, 19, year)              # Juneteenth
+    _add_observed(7, 4, year)                   # Independence Day
+    holidays.add(_nth_weekday(year, 9, 0, 1))   # Labor Day (1st Mon Sep)
+    holidays.add(_nth_weekday(year, 10, 0, 2))  # Columbus Day (2nd Mon Oct)
+    _add_observed(11, 11, year)                 # Veterans Day
+    holidays.add(_nth_weekday(year, 11, 3, 4))  # Thanksgiving Day (4th Thu Nov)
+    _add_observed(12, 25, year)                 # Christmas Day
+    return frozenset(holidays)
+
+
+def _next_us_business_day(day: date) -> date:
+    """Advance `day` to the next US federal business day (skipping weekends and federal holidays)."""
+    nxt = day + timedelta(days=1)
+    while nxt.weekday() >= 5 or nxt in _us_federal_holidays(nxt.year):
+        nxt += timedelta(days=1)
+    return nxt
+
+
 def _parse_iso_date(raw: Any) -> str | None:
     if raw is None:
         return None
@@ -158,11 +272,28 @@ def _parse_iso_date(raw: Any) -> str | None:
             return date(int(s[:4]), int(s[4:6]), int(s[6:8])).isoformat()
         except ValueError:
             pass
-    for fmt in ("%d/%m/%Y", "%Y/%m/%d", "%m/%d/%Y", "%d %b %Y", "%b %d, %Y", "%d-%b-%Y"):
-        try:
-            return datetime.strptime(s, fmt).date().isoformat()
-        except ValueError:
-            continue
+    m_dmy = _DMY_MON_RE.fullmatch(s)
+    if m_dmy:
+        mo = _EN_MONTH_MAP.get(m_dmy.group(2).lower())
+        if mo is not None:
+            try:
+                return date(int(m_dmy.group(3)), mo, int(m_dmy.group(1))).isoformat()
+            except ValueError:
+                pass
+    m_mdy = _MDY_MON_RE.fullmatch(s)
+    if m_mdy:
+        mo = _EN_MONTH_MAP.get(m_mdy.group(1).lower())
+        if mo is not None:
+            try:
+                return date(int(m_mdy.group(3)), mo, int(m_mdy.group(2))).isoformat()
+            except ValueError:
+                pass
+    if "/" in s:
+        for fmt in ("%d/%m/%Y", "%Y/%m/%d", "%m/%d/%Y"):
+            try:
+                return datetime.strptime(s, fmt).date().isoformat()
+            except ValueError:
+                continue
     return None
 
 
@@ -1218,7 +1349,7 @@ def parse_cftc_disaggregated_cot_json(
         raise ValueError("CFTC Disaggregated COT payload must be a JSON list or dict containing 'data' list")
 
     lag_days = 3
-    by_code_rows: dict[str, list[dict[str, Any]]] = {}
+    by_code_date: dict[str, dict[str, dict[str, Any]]] = {}
     for r in rows:
         if not isinstance(r, dict):
             continue
@@ -1246,32 +1377,34 @@ def parse_cftc_disaggregated_cot_json(
         pm_net = (pm_l - pm_s) if (pm_l is not None and pm_s is not None) else None
         sw_net = (sw_l - sw_s) if (sw_l is not None and sw_s is not None) else None
         avail_day = (date.fromisoformat(day) + timedelta(days=lag_days)).isoformat()
-        by_code_rows.setdefault(code, []).append(
-            {
-                "report_date": day,
-                "earliest_pit_available_date": avail_day,
-                "lag_days": lag_days,
-                "cftc_code": code,
-                "market_name": str(r.get("market_and_exchange_names") or "").strip(),
-                "open_interest": oi,
-                "m_money_long": mm_l,
-                "m_money_short": mm_s,
-                "m_money_spread": mm_sp,
-                "m_money_net": mm_net,
-                "m_money_net_oi_pct": round(100.0 * mm_net / oi, 2) if oi > 0 else 0.0,
-                "prod_merc_long": pm_l,
-                "prod_merc_short": pm_s,
-                "prod_merc_net": pm_net,
-                "prod_merc_net_oi_pct": (
-                    round(100.0 * pm_net / oi, 2) if (pm_net is not None and oi > 0) else None
-                ),
-                "swap_net": sw_net,
-            }
-        )
+        # Deduplicate (cftc_code, report_date), keeping the latest row in payload order
+        by_code_date.setdefault(code, {})[day] = {
+            "report_date": day,
+            "earliest_pit_available_date": avail_day,
+            "lag_days": lag_days,
+            "cftc_code": code,
+            "market_name": str(r.get("market_and_exchange_names") or "").strip(),
+            "open_interest": oi,
+            "m_money_long": mm_l,
+            "m_money_short": mm_s,
+            "m_money_spread": mm_sp,
+            "m_money_net": mm_net,
+            "m_money_net_oi_pct": round(100.0 * mm_net / oi, 2) if oi > 0 else 0.0,
+            "prod_merc_long": pm_l,
+            "prod_merc_short": pm_s,
+            "prod_merc_net": pm_net,
+            "prod_merc_net_oi_pct": (
+                round(100.0 * pm_net / oi, 2) if (pm_net is not None and oi > 0) else None
+            ),
+            "swap_net": sw_net,
+        }
+
+    if not by_code_date:
+        raise ValueError("CFTC Disaggregated COT payload yielded zero valid contract observations")
 
     contracts: dict[str, dict[str, Any]] = {}
-    for code, recs in by_code_rows.items():
-        recs.sort(key=lambda x: x["report_date"])
+    for code, date_map in by_code_date.items():
+        recs = [date_map[d] for d in sorted(date_map.keys())]
         latest = dict(recs[-1])
         if len(recs) >= 2:
             latest["m_money_net_wow"] = latest["m_money_net"] - recs[-2]["m_money_net"]
@@ -1291,10 +1424,157 @@ def parse_cftc_disaggregated_cot_json(
         "tier": L1_OFFICIAL_TIER,
         "lag_days": lag_days,
         "pit_lag_days": lag_days,
+        "pit_release_clock": "Friday 15:30 ET (America/New_York)",
         "latest_report_date": latest_report_date,
         "contract_count": len(contracts),
         "contracts": contracts,
     }
+
+
+def fetch_cftc_disaggregated_cot(
+    *,
+    limit: int = 200,
+    contract_codes: Sequence[str] | None = None,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse CFTC Disaggregated COT JSON with mandatory Friday 15:30 ET PIT lag metadata."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError(f"limit must be a positive integer, got {limit!r}")
+    params: dict[str, str] = {
+        "$order": "report_date_as_yyyy_mm_dd DESC",
+        "$limit": str(limit),
+    }
+    if contract_codes:
+        cleaned_codes: list[str] = []
+        for code in contract_codes:
+            c = str(code or "").strip().upper()
+            if not re.fullmatch(r"[A-Z0-9]{4,10}", c):
+                raise ValueError(f"Invalid CFTC contract market code: {code!r}")
+            cleaned_codes.append(f"'{c}'")
+        if cleaned_codes:
+            params["$where"] = f"cftc_contract_market_code in ({','.join(cleaned_codes)})"
+    url = _validate_official_https_url(
+        f"{CFTC_DISAGGREGATED_COT_API_URL}?{urlencode(params)}",
+        ("publicreporting.cftc.gov",),
+    )
+    raw, receipt = http_transport.fetch_with_receipt(url, timeout=timeout, pin_public_ip=True)
+    parsed = parse_cftc_disaggregated_cot_json(raw)
+    return parsed, receipt
+
+
+# ---------------------------------------------------------------------------
+# 8B. US Treasury Daily TGA (DTS Operating Cash Balance) Parser & Fetcher
+# ---------------------------------------------------------------------------
+
+def parse_treasury_dts_tga_json(
+    payload: dict[str, Any] | bytes | str,
+) -> dict[str, Any]:
+    """Parse US Treasury Fiscal Data DTS `operating_cash_balance` for daily TGA & -delta_TGA flows."""
+    if isinstance(payload, (bytes, bytearray)):
+        parsed = json.loads(_decode_text(payload))
+    elif isinstance(payload, str):
+        parsed = json.loads(payload)
+    else:
+        parsed = payload
+
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("data"), list):
+        raise ValueError("Treasury DTS TGA payload must be a JSON object with a 'data' list")
+
+    by_date: dict[str, dict[str, Any]] = {}
+    for row in parsed["data"]:
+        if not isinstance(row, dict):
+            continue
+        acct = str(row.get("account_type") or "").strip()
+        acct_low = acct.lower()
+        if "opening balance" in acct_low:
+            continue
+        is_closing_row = "closing balance" in acct_low and (
+            "treasury general account" in acct_low or "(tga)" in acct_low
+        )
+        is_legacy_tga = (
+            "treasury general account" in acct_low
+            and "closing balance" not in acct_low
+            and "opening balance" not in acct_low
+        )
+        if not (is_closing_row or is_legacy_tga):
+            continue
+        rec_date = _parse_iso_date(row.get("record_date"))
+        if not rec_date:
+            continue
+        close_bal = _to_float(row.get("close_today_bal"))
+        open_bal = _to_float(row.get("open_today_bal"))
+        bal = close_bal if close_bal is not None else (open_bal if is_closing_row else None)
+        if bal is None or bal < 0.0:
+            continue
+        by_date[rec_date] = {
+            "record_date": rec_date,
+            "tga_usd_m": round(bal, 2),
+            "tga_usd_b": round(bal / 1000.0, 3),
+            "account_type": acct,
+        }
+
+    history = [by_date[d] for d in sorted(by_date.keys())]
+    if not history:
+        raise ValueError("Treasury DTS TGA payload yielded zero valid TGA closing balance observations")
+
+    latest = history[-1]
+    latest_bal = latest["tga_usd_m"]
+    latest_date = latest["record_date"]
+    earliest_avail = _next_us_business_day(date.fromisoformat(latest_date)).isoformat()
+
+    def _window_delta(lookback: int) -> tuple[float | None, float | None, float | None]:
+        if len(history) <= lookback:
+            return None, None, None
+        delta_m = round(latest_bal - history[-1 - lookback]["tga_usd_m"], 2)
+        liq_m = round(-delta_m, 2)
+        liq_b = round(liq_m / 1000.0, 3)
+        return delta_m, liq_m, liq_b
+
+    d1_m, liq1_m, liq1_b = _window_delta(1)
+    d5_m, liq5_m, liq5_b = _window_delta(5)
+    d20_m, liq20_m, liq20_b = _window_delta(20)
+
+    return {
+        "source": "treasury_dts_tga",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 1,
+        "pit_release_clock": "16:00 ET (America/New_York) next US federal business day",
+        "record_date": latest_date,
+        "earliest_pit_available_date": earliest_avail,
+        "observations": len(history),
+        "tga_closing_balance_usd_m": latest_bal,
+        "tga_closing_balance_usd_b": latest["tga_usd_b"],
+        "delta_1d_usd_m": d1_m,
+        "delta_5d_usd_m": d5_m,
+        "delta_20d_usd_m": d20_m,
+        "liquidity_impact_1d_usd_m": liq1_m,
+        "liquidity_impact_5d_usd_m": liq5_m,
+        "liquidity_impact_20d_usd_m": liq20_m,
+        "liquidity_impact_1d_usd_b": liq1_b,
+        "liquidity_impact_5d_usd_b": liq5_b,
+        "liquidity_impact_20d_usd_b": liq20_b,
+        "history": history,
+    }
+
+
+def fetch_treasury_dts_tga(
+    *,
+    since: str | None = None,
+    page_size: int = 120,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse US Treasury DTS daily TGA operating cash balance via `http_transport`."""
+    if isinstance(page_size, bool) or not isinstance(page_size, int) or page_size < 1:
+        raise ValueError(f"page_size must be a positive integer, got {page_size!r}")
+    params: dict[str, str] = {"sort": "-record_date", "page[size]": str(page_size)}
+    if since:
+        params["filter"] = f"record_date:gte:{date.fromisoformat(since).isoformat()}"
+    url = _validate_official_https_url(
+        f"{TREASURY_DTS_TGA_URL}?{urlencode(params)}",
+        ("api.fiscaldata.treasury.gov",),
+    )
+    raw, receipt = http_transport.fetch_with_receipt(url, timeout=timeout, pin_public_ip=True)
+    return parse_treasury_dts_tga_json(raw), receipt
 
 
 # ---------------------------------------------------------------------------
@@ -1583,8 +1863,11 @@ def parse_bis_sdmx_v2_series(payload: dict[str, Any] | bytes | str) -> dict[str,
     if isinstance(payload, (bytes, bytearray)):
         text = _decode_text(payload).strip()
         payload = json.loads(text) if text.startswith("{") else text
-    elif isinstance(payload, str) and payload.strip().startswith("{"):
-        payload = json.loads(payload)
+    elif isinstance(payload, str):
+        text = payload.strip()
+        payload = json.loads(text) if text.startswith("{") else text
+    elif not isinstance(payload, dict):
+        raise ValueError("BIS SDMX v2 payload must be a JSON object, SDMX-CSV string, or bytes")
 
     series_map: dict[str, list[tuple[str, float]]] = {}
     if isinstance(payload, dict):
@@ -1689,6 +1972,56 @@ def parse_bis_sdmx_v2_series(payload: dict[str, Any] | bytes | str) -> dict[str,
     }
 
 
+def fetch_bis_sdmx_v2(
+    dataflow: str = "WS_CREDIT_GAP",
+    key: str = "Q.US+CN+JP+XM.P.A.C",
+    *,
+    version: str = "1.0",
+    fmt: str = "sdmx-json",
+    start_period: str | None = None,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse BIS SDMX v2 series (Credit-to-GDP gap, EER, Policy Rates) via `http_transport`."""
+    df_clean = str(dataflow or "").strip().upper()
+    ver_clean = str(version or "").strip()
+    key_clean = str(key or "").strip()
+    fmt_clean = str(fmt or "").strip().lower()
+    if not re.fullmatch(r"[A-Z0-9_]+", df_clean):
+        raise ValueError(f"Invalid BIS SDMX dataflow identifier: {dataflow!r}")
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", ver_clean):
+        raise ValueError(f"Invalid BIS SDMX version: {version!r}")
+    if (
+        not key_clean
+        or not re.fullmatch(r"[A-Za-z0-9_.+-]+", key_clean)
+        or ".." in key_clean
+        or key_clean.startswith(".")
+        or key_clean.endswith(".")
+    ):
+        raise ValueError(f"Invalid BIS SDMX series key: {key!r}")
+    if fmt_clean not in {"sdmx-json", "csv"}:
+        raise ValueError(f"Unsupported BIS SDMX format {fmt!r}; expected 'sdmx-json' or 'csv'")
+
+    base_url = BIS_SDMX_V2_URL_TEMPLATE.format(dataflow=df_clean, version=ver_clean, key=key_clean)
+    params: dict[str, str] = {"format": fmt_clean}
+    if start_period:
+        params["startPeriod"] = str(start_period).strip()
+    url = _validate_official_https_url(f"{base_url}?{urlencode(params)}", ("stats.bis.org",))
+    accept = (
+        "application/vnd.sdmx.data+json;version=2.0.0"
+        if fmt_clean == "sdmx-json"
+        else "application/vnd.sdmx.data+csv;version=2.0.0"
+    )
+    raw, receipt = http_transport.fetch_with_receipt(
+        url, headers={"Accept": accept}, timeout=timeout, pin_public_ip=True,
+    )
+    parsed = parse_bis_sdmx_v2_series(raw)
+    if parsed["series_count"] == 0:
+        raise ValueError(f"BIS SDMX v2 returned zero parseable series for {df_clean}/{key_clean}")
+    parsed["dataflow"] = df_clean
+    parsed["key"] = key_clean
+    return parsed, receipt
+
+
 class _BojTableParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -1735,12 +2068,12 @@ def _parse_boj_period(raw: str) -> str | None:
         yr, mo = int(s[:4]), int(s[4:6])
         if 1900 <= yr <= 2100 and 1 <= mo <= 12:
             return f"{yr:04d}-{mo:02d}"
-    for fmt in ("%b. %Y", "%b %Y", "%B %Y"):
-        try:
-            dt = datetime.strptime(s, fmt)
-            return f"{dt.year:04d}-{dt.month:02d}"
-        except ValueError:
-            continue
+    m_my = _MY_MON_RE.fullmatch(s)
+    if m_my:
+        mo = _EN_MONTH_MAP.get(m_my.group(1).lower())
+        yr = int(m_my.group(2))
+        if mo is not None and 1900 <= yr <= 2100:
+            return f"{yr:04d}-{mo:02d}"
     return None
 
 
@@ -1798,6 +2131,627 @@ def parse_boj_stat_series(payload: bytes | str) -> dict[str, Any]:
         "latest_by_series": latest_by_series,
         "series": series_map,
     }
+
+
+def fetch_boj_stat_series(
+    series: str = "policy_rate",
+    *,
+    url: str | None = None,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse Bank of Japan statistical series via `gir_core.http_transport`."""
+    if url is not None:
+        target_url = _validate_official_https_url(url, ("boj.or.jp",))
+    else:
+        if series not in BOJ_STAT_URLS:
+            raise ValueError(f"Unknown BOJ series {series!r}; expected one of {sorted(BOJ_STAT_URLS)}")
+        target_url = _validate_official_https_url(BOJ_STAT_URLS[series], ("boj.or.jp",))
+    raw, receipt = http_transport.fetch_with_receipt(target_url, timeout=timeout, pin_public_ip=True)
+    parsed = parse_boj_stat_series(raw)
+    if parsed["series_count"] == 0:
+        raise ValueError(f"BOJ stat payload yielded zero parseable series from {target_url}")
+    parsed["series_id"] = series
+    return parsed, receipt
+
+
+# ---------------------------------------------------------------------------
+# 10B. IMF DataMapper v1, SAFE Official Gold Reserves, PBOC TSF/M2 & AMFI India NAV
+# ---------------------------------------------------------------------------
+
+def parse_imf_datamapper_json(
+    payload: dict[str, Any] | bytes | str,
+    *,
+    indicator: str | None = None,
+) -> dict[str, Any]:
+    """Parse IMF DataMapper v1 JSON (`external/datamapper/api/v1/<indicator>/<iso3>`)."""
+    if isinstance(payload, (bytes, bytearray)):
+        parsed = json.loads(_decode_text(payload))
+    elif isinstance(payload, str):
+        parsed = json.loads(payload)
+    else:
+        parsed = payload
+
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("values"), dict):
+        raise ValueError("IMF DataMapper v1 payload must be a JSON object with a 'values' dict")
+
+    raw_values = parsed["values"]
+    target_ind = str(indicator).strip() if indicator else None
+    extracted: dict[str, dict[str, list[tuple[str, float]]]] = {}
+    latest_by_country: dict[str, dict[str, tuple[str, float]]] = {}
+    series_count = 0
+
+    for ind_key, country_map in raw_values.items():
+        ind_str = str(ind_key or "").strip()
+        if not ind_str or (target_ind and ind_str != target_ind):
+            continue
+        if not isinstance(country_map, dict):
+            raise ValueError(f"IMF DataMapper indicator {ind_str!r} must map to a country dict")
+        ind_out: dict[str, list[tuple[str, float]]] = {}
+        ind_latest: dict[str, tuple[str, float]] = {}
+        for iso3, year_map in country_map.items():
+            iso_clean = str(iso3 or "").strip().upper()
+            if not iso_clean or not isinstance(year_map, dict):
+                continue
+            pts: list[tuple[str, float]] = []
+            for yr, raw_v in year_map.items():
+                yr_str = str(yr or "").strip()
+                val = _to_float(raw_v)
+                if re.fullmatch(r"\d{4}", yr_str) and val is not None:
+                    pts.append((yr_str, round(val, 6)))
+            pts.sort(key=lambda x: x[0])
+            if pts:
+                ind_out[iso_clean] = pts
+                ind_latest[iso_clean] = pts[-1]
+                series_count += 1
+        if ind_out:
+            extracted[ind_str] = ind_out
+            latest_by_country[ind_str] = ind_latest
+
+    if series_count == 0:
+        raise ValueError("IMF DataMapper v1 payload contained zero valid country time series")
+
+    single_latest = next(iter(latest_by_country.values())) if len(latest_by_country) == 1 else {}
+    return {
+        "source": "imf_datamapper",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 1,
+        "pit_release_clock": "Semi-annual WEO/FM updates & ad-hoc revisions (UTC)",
+        "indicators": sorted(extracted.keys()),
+        "series_count": series_count,
+        "latest_by_country": latest_by_country,
+        "latest_by_iso3": single_latest,
+        "values": extracted,
+    }
+
+
+def fetch_imf_datamapper(
+    indicator: str,
+    iso3: str | Sequence[str] = ("USA", "CHN", "JPN", "DEU", "IND"),
+    *,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse IMF DataMapper v1 JSON via `gir_core.http_transport`."""
+    ind_clean = str(indicator or "").strip()
+    if (
+        not re.fullmatch(r"[A-Za-z0-9_.-]+", ind_clean)
+        or ".." in ind_clean
+        or ind_clean.startswith(".")
+        or ind_clean.endswith(".")
+    ):
+        raise ValueError(f"Invalid IMF DataMapper indicator: {indicator!r}")
+    if isinstance(iso3, str):
+        iso_parts = [p.strip().upper() for p in iso3.split("/") if p.strip()]
+    else:
+        iso_parts = [str(p or "").strip().upper() for p in iso3 if str(p or "").strip()]
+    if not iso_parts or any(not re.fullmatch(r"[A-Z0-9]{2,6}", p) for p in iso_parts):
+        raise ValueError(f"Invalid IMF DataMapper ISO3 country list: {iso3!r}")
+    url = _validate_official_https_url(
+        IMF_DATAMAPPER_URL_TEMPLATE.format(indicator=ind_clean, iso3="/".join(iso_parts)),
+        ("imf.org",),
+    )
+    raw, receipt = http_transport.fetch_with_receipt(url, timeout=timeout, pin_public_ip=True)
+    return parse_imf_datamapper_json(raw, indicator=ind_clean), receipt
+
+
+def _parse_cn_year_month(raw: Any) -> str | None:
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    m_cn = re.search(r"(\d{4})\s*年\s*(\d{1,2})\s*月", s)
+    if m_cn:
+        yr, mo = int(m_cn.group(1)), int(m_cn.group(2))
+        if 1990 <= yr <= 2100 and 1 <= mo <= 12:
+            return f"{yr:04d}-{mo:02d}"
+    m_sep = re.fullmatch(r"(\d{4})[/.-](\d{1,2})(?:[/.-]\d{1,2})?", s)
+    if m_sep:
+        yr, mo = int(m_sep.group(1)), int(m_sep.group(2))
+        if 1990 <= yr <= 2100 and 1 <= mo <= 12:
+            return f"{yr:04d}-{mo:02d}"
+    if len(s) == 6 and s.isdigit():
+        yr, mo = int(s[:4]), int(s[4:6])
+        if 1990 <= yr <= 2100 and 1 <= mo <= 12:
+            return f"{yr:04d}-{mo:02d}"
+    return _parse_boj_period(s)
+
+
+def parse_safe_gold_reserves(
+    payload: dict[str, Any] | list[dict[str, Any]] | bytes | str,
+) -> dict[str, Any]:
+    """Parse SAFE/PBOC monthly official gold reserves (10k fine troy oz + MoM delta in tonnes)."""
+    by_period: dict[str, dict[str, Any]] = {}
+
+    if isinstance(payload, (bytes, bytearray)):
+        text = _decode_text(payload).strip()
+        if text.startswith(("{", "[")):
+            payload = json.loads(text)
+        else:
+            payload = text
+    elif isinstance(payload, str) and payload.strip().startswith(("{", "[")):
+        payload = json.loads(payload)
+
+    def _add_obs(period: str | None, oz_10k: float | None, usd_100m: float | None = None) -> None:
+        if not period or oz_10k is None or oz_10k <= 0.0:
+            return
+        by_period[period] = {
+            "period": period,
+            "gold_10k_troy_oz": round(oz_10k, 2),
+            "gold_tonnes": round(oz_10k * TEN_K_TROY_OZ_TO_TONNES, 3),
+            "gold_usd_100m": round(usd_100m, 2) if usd_100m is not None else None,
+        }
+
+    if isinstance(payload, (dict, list)):
+        rows = (
+            payload.get("data") or payload.get("records") or payload.get("rows")
+            if isinstance(payload, dict)
+            else payload
+        )
+        if not isinstance(rows, list):
+            raise ValueError("SAFE gold reserves JSON payload missing list of records")
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            period = _parse_cn_year_month(
+                r.get("period") or r.get("month") or r.get("date") or r.get("月份") or r.get("日期")
+            )
+            oz_10k = _to_float(
+                r.get("gold_10k_troy_oz")
+                if r.get("gold_10k_troy_oz") is not None
+                else r.get("gold_10k_oz")
+                if r.get("gold_10k_oz") is not None
+                else r.get("黄金储备")
+                if r.get("黄金储备") is not None
+                else r.get("黄金(万盎司)")
+                if r.get("黄金(万盎司)") is not None
+                else r.get("value")
+            )
+            usd_100m = _to_float(r.get("gold_usd_100m") or r.get("usd_100m") or r.get("亿美元"))
+            _add_obs(period, oz_10k, usd_100m)
+    elif isinstance(payload, str):
+        text = payload.strip()
+        is_html = bool(re.search(r"<(?:html|table|tr|td|th)\b", text[:4000], re.IGNORECASE))
+        if is_html:
+            parser = _BojTableParser()
+            parser.feed(text)
+            rows_tbl = parser.rows
+            # Horizontal layout: header row with months, row labeled 黄金 / Gold
+            month_cols: dict[int, str] = {}
+            for row in rows_tbl:
+                detected = {
+                    idx: p
+                    for idx, cell in enumerate(row)
+                    if (p := _parse_cn_year_month(cell)) is not None
+                }
+                if len(detected) >= 2:
+                    month_cols = detected
+                    continue
+                if month_cols and row and ("黄金" in row[0] or "gold" in row[0].lower()):
+                    label_low = row[0].lower()
+                    # Skip USD / SDR valuation rows BEFORE checking the horizontal numeric fallback
+                    if any(tok in label_low for tok in ("美元", "usd", "sdr", "特别提款权", "特別提款權")):
+                        continue
+                    has_oz_unit = (
+                        "万盎司" in row[0]
+                        or "萬盎司" in row[0]
+                        or "oz" in label_low
+                        or "ounce" in label_low
+                    )
+                    numeric_vals = [
+                        v for i in month_cols if i < len(row) and (v := _to_float(row[i])) is not None
+                    ]
+                    if has_oz_unit or (numeric_vals and all(v > 1000 for v in numeric_vals)):
+                        for idx, p in month_cols.items():
+                            if idx < len(row):
+                                _add_obs(p, _to_float(row[idx]))
+            # Vertical layout: [period, gold_10k_oz, (optional usd_100m)]
+            if not by_period:
+                oz_col = 1
+                usd_col: int | None = None
+                for row in rows_tbl:
+                    if len(row) < 2:
+                        continue
+                    p = _parse_cn_year_month(row[0])
+                    if p is None:
+                        for i, cell in enumerate(row[1:], 1):
+                            low = cell.lower()
+                            if any(tok in low for tok in ("美元", "usd", "sdr", "特别提款权", "特別提款權")):
+                                if "亿美元" in cell or "usd" in low or "美元" in cell:
+                                    usd_col = i
+                                continue
+                            if "黄金" in cell or "万盎司" in cell or "oz" in low or "gold" in low:
+                                oz_col = i
+                        continue
+                    if oz_col < len(row):
+                        usd_v = _to_float(row[usd_col]) if (usd_col is not None and usd_col < len(row)) else None
+                        _add_obs(p, _to_float(row[oz_col]), usd_v)
+        else:
+            reader = csv.DictReader(StringIO(text))
+            if reader.fieldnames:
+                fields = {f.strip().lower(): f for f in reader.fieldnames if f}
+                p_col = next((v for k, v in fields.items() if any(t in k for t in ("period", "date", "month", "月份", "日期"))), None)
+                oz_col = next(
+                    (
+                        v for k, v in fields.items()
+                        if any(t in k for t in ("黄金", "gold", "oz", "万盎司"))
+                        and not any(bad in k for bad in ("美元", "usd", "sdr", "特别提款权", "特別提款權"))
+                    ),
+                    None,
+                )
+                usd_col = next((v for k, v in fields.items() if any(t in k for t in ("usd", "亿美元", "美元"))), None)
+                if p_col and oz_col:
+                    for row in reader:
+                        _add_obs(
+                            _parse_cn_year_month(row.get(p_col)),
+                            _to_float(row.get(oz_col)),
+                            _to_float(row.get(usd_col)) if usd_col else None,
+                        )
+    else:
+        raise ValueError("SAFE gold reserves payload must be JSON, CSV, HTML, or bytes")
+
+    if not by_period:
+        raise ValueError("SAFE gold reserves payload yielded zero valid monthly observations")
+
+    history: list[dict[str, Any]] = []
+    prev_oz: float | None = None
+    for period in sorted(by_period.keys()):
+        rec = dict(by_period[period])
+        if prev_oz is not None:
+            delta_oz = round(rec["gold_10k_troy_oz"] - prev_oz, 2)
+            rec["mom_delta_10k_troy_oz"] = delta_oz
+            rec["mom_delta_tonnes"] = round(delta_oz * TEN_K_TROY_OZ_TO_TONNES, 3)
+        else:
+            rec["mom_delta_10k_troy_oz"] = None
+            rec["mom_delta_tonnes"] = None
+        prev_oz = rec["gold_10k_troy_oz"]
+        history.append(rec)
+
+    streak = 0
+    for rec in reversed(history):
+        d = rec["mom_delta_10k_troy_oz"]
+        if d is not None and d > 0.0:
+            streak += 1
+        else:
+            break
+
+    latest = history[-1]
+    return {
+        "source": "safe_gold_reserves",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 7,
+        "pit_release_clock": "7th of each month 16:00 CST (Asia/Shanghai)",
+        "observations": len(history),
+        "latest_period": latest["period"],
+        "latest_gold_10k_troy_oz": latest["gold_10k_troy_oz"],
+        "latest_gold_tonnes": latest["gold_tonnes"],
+        "mom_delta_10k_troy_oz": latest["mom_delta_10k_troy_oz"],
+        "mom_delta_tonnes": latest["mom_delta_tonnes"],
+        "buying_streak_months": streak,
+        "history": history,
+    }
+
+
+def fetch_safe_gold_reserves(
+    *,
+    url: str = SAFE_GOLD_RESERVES_URL,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse China SAFE/PBOC official monthly gold reserves via `http_transport`."""
+    target_url = _validate_official_https_url(url, ("safe.gov.cn", "pbc.gov.cn"))
+    raw, receipt = http_transport.fetch_with_receipt(target_url, timeout=timeout, pin_public_ip=True)
+    return parse_safe_gold_reserves(raw), receipt
+
+
+_PBOC_PERIOD_RE = re.compile(r"(20\d{2})\s*年\s*(\d{1,2})\s*月末?")
+_PBOC_TSF_YOY_RE = re.compile(r"社会融资规模存量[^。；;]{0,60}?同比(?:增长|下降)\s*([+-]?\d+(?:\.\d+)?)\s*%")
+_PBOC_TSF_NEW_TRIL_RE = re.compile(
+    r"(?:新增社会融资规模|社会融资规模增量)(?:(?!累计)[^。；;]){0,40}?(?<!累计)为\s*([+-]?\d+(?:\.\d+)?)\s*万亿元"
+)
+_PBOC_TSF_NEW_100M_RE = re.compile(
+    r"(?:新增社会融资规模|新增社融|社会融资规模增量)(?:(?!累计)[^。；;]){0,40}?(?<!累计)为?\s*([+-]?\d+(?:,\d{3})*(?:\.\d+)?)\s*亿元"
+)
+_PBOC_YTD_CLAUSE_RE = re.compile(r"(?:累计|前\s*\d+\s*个?月)")
+_PBOC_M2_YOY_RE = re.compile(r"广义货币\s*[（(]?\s*M2\s*[)）]?[^。；;]{0,60}?同比(?:增长|下降)\s*([+-]?\d+(?:\.\d+)?)\s*%")
+_PBOC_M1_YOY_RE = re.compile(r"狭义货币\s*[（(]?\s*M1\s*[)）]?[^。；;]{0,60}?同比(?:增长|下降)\s*([+-]?\d+(?:\.\d+)?)\s*%")
+
+
+def _extract_signed_pct(match: re.Match[str] | None) -> float | None:
+    if not match:
+        return None
+    val = _to_float(match.group(1))
+    if val is None:
+        return None
+    if "下降" in match.group(0) and val > 0:
+        val = -val
+    return round(val, 2)
+
+
+def parse_pboc_tsf_m2(
+    payload: dict[str, Any] | list[dict[str, Any]] | bytes | str,
+) -> dict[str, Any]:
+    """Parse PBOC monthly Total Social Financing (社融存量同比/新增社融) & M2/M1 YoY scissor (M1 - M2)."""
+    if isinstance(payload, (bytes, bytearray)):
+        text = _decode_text(payload).strip()
+        payload = json.loads(text) if text.startswith(("{", "[")) else text
+    elif isinstance(payload, str) and payload.strip().startswith(("{", "[")):
+        payload = json.loads(payload)
+
+    by_period: dict[str, dict[str, Any]] = {}
+
+    def _add_rec(
+        period: str | None,
+        tsf_yoy: float | None,
+        tsf_new: float | None,
+        m2_yoy: float | None,
+        m1_yoy: float | None,
+    ) -> None:
+        if not period:
+            return
+        if all(v is None for v in (tsf_yoy, tsf_new, m2_yoy, m1_yoy)):
+            return
+        scissor = round(m1_yoy - m2_yoy, 2) if (m1_yoy is not None and m2_yoy is not None) else None
+        by_period[period] = {
+            "period": period,
+            "tsf_stock_yoy_pct": round(tsf_yoy, 2) if tsf_yoy is not None else None,
+            "tsf_new_100m_cny": round(tsf_new, 2) if tsf_new is not None else None,
+            "m2_yoy_pct": round(m2_yoy, 2) if m2_yoy is not None else None,
+            "m1_yoy_pct": round(m1_yoy, 2) if m1_yoy is not None else None,
+            "m1_minus_m2_scissor_pp": scissor,
+        }
+
+    if isinstance(payload, (dict, list)):
+        rows = (
+            payload.get("data") or payload.get("records") or payload.get("rows")
+            if isinstance(payload, dict)
+            else payload
+        )
+        if not isinstance(rows, list):
+            raise ValueError("PBOC TSF/M2 JSON payload missing list of records")
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            period = _parse_cn_year_month(
+                r.get("period") or r.get("month") or r.get("date") or r.get("月份")
+            )
+            tsf_yoy = _to_float(
+                r.get("tsf_stock_yoy_pct")
+                if r.get("tsf_stock_yoy_pct") is not None
+                else r.get("社融存量同比")
+            )
+            tsf_new = _to_float(
+                r.get("tsf_new_100m_cny")
+                if r.get("tsf_new_100m_cny") is not None
+                else r.get("新增社融")
+            )
+            m2_yoy = _to_float(
+                r.get("m2_yoy_pct") if r.get("m2_yoy_pct") is not None else r.get("M2同比")
+            )
+            m1_yoy = _to_float(
+                r.get("m1_yoy_pct") if r.get("m1_yoy_pct") is not None else r.get("M1同比")
+            )
+            _add_rec(period, tsf_yoy, tsf_new, m2_yoy, m1_yoy)
+    elif isinstance(payload, str):
+        text = payload.strip()
+        plain = unescape(re.sub(r"<[^>]+>", " ", text))
+        # First try structured CSV if commas & header present
+        first_line = text.splitlines()[0] if text else ""
+        if "," in first_line and not re.search(r"<(?:html|table|p|div)\b", text[:1000], re.IGNORECASE):
+            reader = csv.DictReader(StringIO(text))
+            if reader.fieldnames:
+                fields = {f.strip().lower(): f for f in reader.fieldnames if f}
+                def _is_yoy_col(col_low: str) -> bool:
+                    return any(t in col_low for t in ("yoy", "同比", "%", "pct", "增速", "增长"))
+
+                p_col = next((v for k, v in fields.items() if any(t in k for t in ("period", "date", "month", "月份"))), None)
+                tsf_y_col = next(
+                    (
+                        v for k, v in fields.items()
+                        if any(t in k for t in ("tsf_stock_yoy", "社融存量同比"))
+                        or (("tsf" in k or "社融" in k) and _is_yoy_col(k))
+                    ),
+                    None,
+                )
+                tsf_n_col = next((v for k, v in fields.items() if any(t in k for t in ("tsf_new", "新增社融"))), None)
+                m2_col = next((v for k, v in fields.items() if "m2" in k and _is_yoy_col(k)), None)
+                m1_col = next((v for k, v in fields.items() if "m1" in k and _is_yoy_col(k)), None)
+                if p_col:
+                    for row in reader:
+                        _add_rec(
+                            _parse_cn_year_month(row.get(p_col)),
+                            _to_float(row.get(tsf_y_col)) if tsf_y_col else None,
+                            _to_float(row.get(tsf_n_col)) if tsf_n_col else None,
+                            _to_float(row.get(m2_col)) if m2_col else None,
+                            _to_float(row.get(m1_col)) if m1_col else None,
+                        )
+        # Fallback: PBOC press release narrative text / HTML
+        if not by_period:
+            m_p = _PBOC_PERIOD_RE.search(plain)
+            period = f"{int(m_p.group(1)):04d}-{int(m_p.group(2)):02d}" if m_p else None
+            tsf_yoy = _extract_signed_pct(_PBOC_TSF_YOY_RE.search(plain))
+            m2_yoy = _extract_signed_pct(_PBOC_M2_YOY_RE.search(plain))
+            m1_yoy = _extract_signed_pct(_PBOC_M1_YOY_RE.search(plain))
+            tsf_new: float | None = None
+            for clause in re.split(r"[。；;]+", plain):
+                if not clause.strip() or _PBOC_YTD_CLAUSE_RE.search(clause):
+                    continue
+                m_tril = _PBOC_TSF_NEW_TRIL_RE.search(clause)
+                if m_tril:
+                    v_tril = _to_float(m_tril.group(1))
+                    if v_tril is not None:
+                        tsf_new = round(v_tril * 10_000.0, 2)
+                        break
+                m_100m = _PBOC_TSF_NEW_100M_RE.search(clause)
+                if m_100m:
+                    tsf_new = _to_float(m_100m.group(1))
+                    if tsf_new is not None:
+                        break
+            _add_rec(period, tsf_yoy, tsf_new, m2_yoy, m1_yoy)
+    else:
+        raise ValueError("PBOC TSF/M2 payload must be JSON, CSV, HTML/text, or bytes")
+
+    if not by_period:
+        raise ValueError("PBOC TSF/M2 payload yielded zero valid financial statistics observations")
+
+    history = [by_period[p] for p in sorted(by_period.keys())]
+    latest = history[-1]
+    scissor = latest["m1_minus_m2_scissor_pp"]
+    if scissor is None:
+        scissor_regime = "unknown"
+    elif scissor >= 0.0:
+        scissor_regime = "positive_active_money"
+    elif scissor >= -4.0:
+        scissor_regime = "mild_negative_scissor"
+    else:
+        scissor_regime = "deep_negative_deposit_regularization"
+
+    return {
+        "source": "pboc_tsf_m2",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 15,
+        "pit_release_clock": "Monthly 10th-15th 16:00-17:00 CST (Asia/Shanghai) official PBOC release",
+        "observations": len(history),
+        "latest_period": latest["period"],
+        "tsf_stock_yoy_pct": latest["tsf_stock_yoy_pct"],
+        "tsf_new_100m_cny": latest["tsf_new_100m_cny"],
+        "m2_yoy_pct": latest["m2_yoy_pct"],
+        "m1_yoy_pct": latest["m1_yoy_pct"],
+        "m1_minus_m2_scissor_pp": scissor,
+        "scissor_regime": scissor_regime,
+        "history": history,
+    }
+
+
+def fetch_pboc_tsf_m2(
+    *,
+    url: str = PBOC_TSF_M2_URL,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse PBOC monthly TSF & M2/M1 statistics via `gir_core.http_transport`."""
+    target_url = _validate_official_https_url(url, ("pbc.gov.cn",))
+    raw, receipt = http_transport.fetch_with_receipt(target_url, timeout=timeout, pin_public_ip=True)
+    return parse_pboc_tsf_m2(raw), receipt
+
+
+def parse_amfi_india_nav_txt(
+    raw_text: str | bytes,
+    *,
+    scheme_codes: Sequence[str] | None = None,
+    isins: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Parse AMFI India official `NAVAll.txt` semicolon-delimited daily NAV file."""
+    if not isinstance(raw_text, (str, bytes, bytearray)):
+        raise ValueError("AMFI NAVAll.txt payload must be str or bytes")
+    text = _decode_text(raw_text)
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        raise ValueError("AMFI NAVAll.txt payload is empty")
+
+    header_idx = next(
+        (
+            i
+            for i, ln in enumerate(lines[:20])
+            if "scheme code" in ln.lower() and "net asset value" in ln.lower() and ";" in ln
+        ),
+        None,
+    )
+    if header_idx is None:
+        raise ValueError("AMFI NAVAll.txt payload missing canonical semicolon-delimited header")
+
+    code_filter = {str(c).strip() for c in scheme_codes} if scheme_codes else None
+    isin_filter = {str(x).strip().upper() for x in isins} if isins else None
+
+    current_category = ""
+    current_amc = ""
+    by_scheme_code: dict[str, dict[str, Any]] = {}
+    by_isin: dict[str, dict[str, Any]] = {}
+    dates_seen: set[str] = set()
+
+    for ln in lines[header_idx + 1 :]:
+        if ";" not in ln:
+            if "(" in ln and ")" in ln and ("scheme" in ln.lower() or "open ended" in ln.lower() or "close ended" in ln.lower()):
+                current_category = ln
+            else:
+                current_amc = ln
+            continue
+        parts = [p.strip() for p in ln.split(";")]
+        if len(parts) < 6:
+            continue
+        code, isin_div_growth, isin_reinv, scheme_name, nav_str, date_str = parts[:6]
+        if not code.isdigit():
+            continue
+        nav_val = _to_float(nav_str)
+        nav_date = _parse_iso_date(date_str)
+        if nav_val is None or nav_val <= 0.0 or not nav_date:
+            continue
+        isin_primary = isin_div_growth.upper() if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{10}", isin_div_growth.upper()) else None
+        isin_secondary = isin_reinv.upper() if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{10}", isin_reinv.upper()) else None
+
+        if code_filter is not None or isin_filter is not None:
+            matched_code = code_filter is not None and code in code_filter
+            matched_isin = isin_filter is not None and bool({isin_primary, isin_secondary} & isin_filter)
+            if not (matched_code or matched_isin):
+                continue
+
+        rec = {
+            "scheme_code": code,
+            "isin_growth": isin_primary,
+            "isin_div_reinvest": isin_secondary,
+            "scheme_name": scheme_name,
+            "nav_inr": round(nav_val, 4),
+            "nav_date": nav_date,
+            "category": current_category or None,
+            "amc": current_amc or None,
+        }
+        by_scheme_code[code] = rec
+        dates_seen.add(nav_date)
+        if isin_primary:
+            by_isin[isin_primary] = rec
+        if isin_secondary:
+            by_isin[isin_secondary] = rec
+
+    if not by_scheme_code:
+        raise ValueError("AMFI NAVAll.txt payload yielded zero valid NAV rows")
+
+    return {
+        "source": "amfi_india_nav",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 0,
+        "pit_release_clock": "23:00 IST (Asia/Kolkata) India business days",
+        "latest_date": max(dates_seen),
+        "scheme_count": len(by_scheme_code),
+        "by_scheme_code": by_scheme_code,
+        "by_isin": by_isin,
+    }
+
+
+def fetch_amfi_india_nav(
+    *,
+    scheme_codes: Sequence[str] | None = None,
+    isins: Sequence[str] | None = None,
+    timeout: int = 20,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse AMFI India official daily `NAVAll.txt` via `gir_core.http_transport`."""
+    target_url = _validate_official_https_url(AMFI_INDIA_NAV_URL, ("amfiindia.com",))
+    raw, receipt = http_transport.fetch_with_receipt(target_url, timeout=timeout, pin_public_ip=True)
+    return parse_amfi_india_nav_txt(raw, scheme_codes=scheme_codes, isins=isins), receipt
 
 
 def _roc_ym_to_iso(raw_ym: str) -> str | None:
@@ -2315,19 +3269,28 @@ def compute_zero_new_source_signals(
 
 
 __all__ = [
+    "AMFI_INDIA_NAV_URL",
+    "BIS_SDMX_V2_URL_TEMPLATE",
+    "BOJ_STAT_URLS",
     "CFTC_DISAGGREGATED_COT_API_URL",
     "CFTC_TFF_API_URL",
     "HKEX_DAYQUOT_URL",
     "HKEX_SOUTHBOUND_URL",
     "HKMA_INTERBANK_URL",
     "HKMA_MONETARY_BASE_URL",
+    "IMF_DATAMAPPER_URL_TEMPLATE",
     "JAPAN_MOF_WEEKLY_URL",
     "MARGIN_TURNOVER_THRESHOLDS",
     "NATIONAL_TEAM_BIG12_ETFS",
     "NYFED_PRIMARY_DEALERS_URL",
     "NYFED_REPO_URL",
     "NYFED_SOMA_URL",
+    "PBOC_TSF_M2_URL",
+    "SAFE_GOLD_RESERVES_URL",
+    "TEN_K_TROY_OZ_TO_TONNES",
+    "TREASURY_DTS_TGA_URL",
     "TREASURY_MSPD_TABLE1_URL",
+    "TROY_OZ_PER_METRIC_TONNE",
     "TWSE_AI_BELLWETHERS",
     "TWSE_MONTHLY_REVENUE_URL",
     "classify_margin_turnover_regime",
@@ -2340,13 +3303,22 @@ __all__ = [
     "compute_vrp",
     "compute_zero_new_source_signals",
     "estimate_pboc_counter_cyclical_factor",
+    "fetch_amfi_india_nav",
+    "fetch_bis_sdmx_v2",
+    "fetch_boj_stat_series",
+    "fetch_cftc_disaggregated_cot",
     "fetch_cftc_tff_positioning",
     "fetch_eia_v2_series",
     "fetch_hkex_southbound_daily",
     "fetch_hkma_liquidity_pack",
+    "fetch_imf_datamapper",
     "fetch_japan_mof_weekly_flow",
     "fetch_nyfed_and_qra_pack",
+    "fetch_pboc_tsf_m2",
+    "fetch_safe_gold_reserves",
+    "fetch_treasury_dts_tga",
     "fetch_twse_monthly_revenue",
+    "parse_amfi_india_nav_txt",
     "parse_bis_sdmx_v2_series",
     "parse_boj_stat_series",
     "parse_cffex_rtj_and_ccpm",
@@ -2356,13 +3328,17 @@ __all__ = [
     "parse_hkex_daily_short_selling",
     "parse_hkex_southbound_daily",
     "parse_hkma_liquidity_pack",
+    "parse_imf_datamapper_json",
     "parse_japan_mof_weekly_csv",
     "parse_non_us_and_energy_l1",
     "parse_nyfed_primary_dealers_json",
     "parse_nyfed_repo_json",
     "parse_nyfed_soma_json",
+    "parse_pboc_tsf_m2",
     "parse_prediction_market_odds",
+    "parse_safe_gold_reserves",
     "parse_sfc_weekly_short_csv",
+    "parse_treasury_dts_tga_json",
     "parse_treasury_mspd_qra_bills_share",
     "parse_twse_monthly_revenue_json",
 ]

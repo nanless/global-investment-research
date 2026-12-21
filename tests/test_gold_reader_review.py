@@ -40,6 +40,9 @@ class GoldReaderReviewTest(unittest.TestCase):
                      report_corrections.correct_report_html("gold-2026-12-02-1800", "首发正文")):
             self.assertIn(summary, page)
         self.assertNotIn("低于 35", review.render_gold_rule_summary("2026-11-30_1800"))
+        self.assertEqual(review.render_gold_rule_summary("2026-12-02_1800_r0"), "")
+        self.assertEqual(review.render_gold_rule_summary("2026-12-02_1800_r1"), "")
+        self.assertIn("data-gold-rule-version", review.render_gold_rule_summary("2026-12-02_1800_r2"))
 
     def test_wallet_follows_the_master_baseline_and_retains_the_original(self):
         snap = {"edition_id": review.REVIEW_EDITION, "sge_au9999_day_rmb": 773.80}

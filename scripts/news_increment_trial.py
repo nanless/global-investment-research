@@ -22,24 +22,45 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 import json
-from math import isfinite
+from math import isfinite, sqrt
 from pathlib import Path
 from random import Random
 from statistics import fmean
+from typing import Any, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 if __package__:
     from . import equity_challenger_trials as trials, stock_news_supplement as supplements
-    from . import stock_news_trial
+    from . import quote_sessions, stock_news_trial
+    from .gir_core import calendars as repo_calendars
     from .gir_core.news_materials import primary_source_digest
     from .gir_core.events import event_record_error, policy_news, source_document_url
+    from .models_v2 import scoring
+    from .models_v2.scoring import (
+        benjamini_hochberg_fdr,
+        clark_west_test as clark_west_nested_test,
+        deflated_sharpe_ratio,
+        diebold_mariano as diebold_mariano_hln,
+        stationary_block_bootstrap_ci,
+        student_t_one_sided_p,
+    )
     from .providers import us_cash_calendar
     from .state_transaction import state_read_lock
 else:
     import equity_challenger_trials as trials, stock_news_supplement as supplements
-    import stock_news_trial
+    import quote_sessions, stock_news_trial
+    from gir_core import calendars as repo_calendars
     from gir_core.news_materials import primary_source_digest
     from gir_core.events import event_record_error, policy_news, source_document_url
+    from models_v2 import scoring
+    from models_v2.scoring import (
+        benjamini_hochberg_fdr,
+        clark_west_test as clark_west_nested_test,
+        deflated_sharpe_ratio,
+        diebold_mariano as diebold_mariano_hln,
+        stationary_block_bootstrap_ci,
+        student_t_one_sided_p,
+    )
     from providers import us_cash_calendar
     from state_transaction import state_read_lock
 
@@ -52,9 +73,19 @@ FAMILIES = ("stock", "equity_index", "sector", "fund", "gold", "commodity", "rat
 LOSSES = {"direction_up": "brier", "close_price": "absolute_error_pct_of_origin",
           "return_pct": "absolute_error_percentage_points", "yield_bp": "absolute_error_basis_points"}
 FOUR_ARM_PROTOCOL = "four-arm-news-holdout-v2"
+PROTOCOL_V5 = stock_news_trial.PROTOCOL_V5
+FOUR_ARM_PROTOCOL_V5 = "four-arm-news-holdout-v5"
+V5_PROTOCOLS = frozenset({PROTOCOL_V5, FOUR_ARM_PROTOCOL_V5})
+MARKET_FRICTION_SCHEDULE = stock_news_trial.MARKET_FRICTION_SCHEDULE
 COMPARISONS = (("fundamentals", "price", "price_and_earnings"),
                ("news", "price_and_earnings", "news"),
                ("surprise", "news", "news_and_surprise"))
+
+
+def is_v5_protocol(protocol: Any) -> bool:
+    if isinstance(protocol, str):
+        return protocol in V5_PROTOCOLS or stock_news_trial.uses_v5_protocol(protocol)
+    return stock_news_trial.uses_v5_protocol(protocol)
 
 
 @dataclass(frozen=True, order=True)
@@ -221,6 +252,103 @@ def official_us_cash_window(pair):
     return closes, trials.equity_trial_clock.strict_us_deadline(sessions[1])
 
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_MARKET_STATE_PATH = _REPO_ROOT / "equity" / "state" / "market_state.json"
+
+
+def default_cash_calendar_rules(
+    market: str | None = None,
+    *,
+    root: Path | None = None,
+) -> tuple[dict[str, Any], ...]:
+    """Load statutory market holiday & half-day rules from `gir_core.calendars` + repo `market_state.json`."""
+    raw_rules: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str, tuple[str, ...]]] = set()
+
+    def _add_rule(rule_type: str, start_day: str, markets_affected: Sequence[str], end_day: str | None = None) -> None:
+        m_tuple = tuple(sorted(str(m) for m in markets_affected if m))
+        if not rule_type or not start_day or not m_tuple:
+            return
+        end_s = end_day or start_day
+        sig = (rule_type, start_day, end_s, m_tuple)
+        if sig in seen:
+            return
+        seen.add(sig)
+        rec: dict[str, Any] = {
+            "type": rule_type,
+            "date_cst": start_day,
+            "markets_affected": list(m_tuple),
+        }
+        if end_day and end_day != start_day:
+            rec["end_date_cst"] = end_day
+        raw_rules.append(rec)
+
+    for closures in repo_calendars.MAINLAND_CASH_CLOSURES.values():
+        for day in sorted(closures):
+            _add_rule("full_holiday", day, ("a_share",))
+    for closures in repo_calendars.HK_CLOSED_DATES.values():
+        for day in sorted(closures):
+            _add_rule("full_holiday", day, ("hk_stock",))
+    for day in sorted(repo_calendars.HK_HALF_DAYS):
+        _add_rule("half_day", day, ("hk_stock",))
+    for closures in repo_calendars.US_CLOSED_DATES.values():
+        for day in sorted(closures):
+            _add_rule("full_holiday", day, ("us_stock",))
+    for day in sorted(repo_calendars.US_HALF_DAYS):
+        _add_rule("half_day", day, ("us_stock",))
+
+    state_path = (Path(root) / "equity" / "state" / "market_state.json") if root is not None else _MARKET_STATE_PATH
+    if state_path.is_file():
+        try:
+            state_doc = json.loads(state_path.read_text(encoding="utf-8"))
+            overrides = state_doc.get("calendar_overrides") if isinstance(state_doc, dict) else None
+            if isinstance(overrides, list):
+                session_types = quote_sessions.CLOSED_SESSION_TYPES | {"half_day"}
+                for entry in overrides:
+                    if not isinstance(entry, dict):
+                        continue
+                    r_type = entry.get("type")
+                    start_day = quote_sessions.valid_iso_date(entry.get("date_cst"))
+                    mkts = entry.get("markets_affected")
+                    if r_type not in session_types or not start_day or not isinstance(mkts, list):
+                        continue
+                    end_day = quote_sessions.valid_iso_date(entry.get("end_date_cst", start_day)) or start_day
+                    _add_rule(r_type, start_day, mkts, end_day=end_day)
+        except (OSError, ValueError, TypeError):
+            pass
+
+    if market is not None:
+        market_id = str(market).replace("-", "_")
+        return tuple(r for r in raw_rules if market_id in r["markets_affected"])
+    return tuple(raw_rules)
+
+
+def official_cash_window(pair, *, calendar_rules=None):
+    """Verify official cash trading-calendar session alignment for US, HK, and A-share venues."""
+    market = pair.target.market
+    if market == "us-stock":
+        return official_us_cash_window(pair)
+    if (
+        pair.target.asset_family not in {"stock", "equity_index", "sector", "fund"}
+        or market not in {"hk-stock", "a-share"}
+        or pair.target.session_timezone != trials.old.ZONES[market]
+        or pair.target.horizon_sessions > 252
+    ):
+        raise ValueError("This producer adapter supports US, HK, and A-share cash-market horizons only")
+    default_rules = default_cash_calendar_rules(market)
+    effective_rules = (*default_rules, *calendar_rules) if calendar_rules else default_rules
+    local = ZoneInfo(pair.target.session_timezone)
+    origin_day = pair.origin_close.astimezone(local).date().isoformat()
+    sessions = trials.planned_sessions(market, origin_day, pair.target.horizon_sessions, effective_rules)
+    closes = tuple(trials.planned_close(market, day, effective_rules) for day in sessions)
+    deadline = trials.deadline(market, origin_day, effective_rules, trials.CLOCK_VERSION)
+    if pair.origin_close != closes[0] or pair.target_close != closes[-1]:
+        raise ValueError("Origin or target is not the registered exchange close")
+    if pair.issued >= deadline:
+        raise ValueError("Registration must precede the next regular cash session open")
+    return closes, deadline
+
+
 def _validate_arms(pair):
     arms = pair.arms
     if not all(_finite(getattr(arms, arm)) for arm in stock_news_trial.ARMS):
@@ -238,7 +366,10 @@ def _validate_arms(pair):
             or (not arms.surprise_event_ids and arms.news_and_surprise != arms.news)):
         raise ValueError("Four-arm scores and explicit component adoption differ")
     window = pair.window
-    if (not window or window.mode not in {"strict_before_overnight", "before_regular_cash_session", "official_us_cash"}
+    if (not window or window.mode not in {
+        "strict_before_overnight", "before_regular_cash_session",
+        "official_us_cash", "official_hk_cash", "official_cn_cash",
+    }
             or pair.target.market not in trials.old.ZONES
             or pair.target.session_timezone != trials.old.ZONES[pair.target.market]):
         raise ValueError("A four-arm forecast requires a clock-verified session window")
@@ -251,6 +382,11 @@ def _validate_arms(pair):
         raise ValueError("Four-arm issue time, evidence or maturity disagrees with the frozen sessions")
     if window.mode == "official_us_cash":
         expected, deadline = official_us_cash_window(pair)
+    elif window.mode in {"official_hk_cash", "official_cn_cash"}:
+        expected_market = "hk-stock" if window.mode == "official_hk_cash" else "a-share"
+        if pair.target.market != expected_market:
+            raise ValueError("Cash calendar window mode does not match target market")
+        expected, deadline = official_cash_window(pair, calendar_rules=window.calendar_rules)
     else:
         market = pair.target.market
         origin = pair.origin_close.astimezone(ZoneInfo(pair.target.session_timezone)).date().isoformat()
@@ -275,15 +411,231 @@ def _validate_arms(pair):
 
 
 def _verified_arms(pair, reader):
+    v5 = is_v5_protocol(pair.target.protocol)
     for event in pair.events:
         for clock in (pair.window.input_received, pair.issued):
             result = policy_news({"event_records": [event]}, clock.isoformat(), purpose="direction", material_reader=reader)
-            effects = stock_news_trial.verified_effects(event, result[0], reader) if result else []
+            effects = stock_news_trial.verified_effects(event, result[0], reader, v5=v5) if result else []
             matched = [x for x in effects if x["instrument_id"] == pair.instrument
                        and x["horizon_sessions"] == pair.target.horizon_sessions]
             if not matched or (event["event_id"] in pair.arms.surprise_event_ids and not matched[0]["surprise"]):
                 return False
     return True
+
+
+def _sample_moments(series: Sequence[float]) -> tuple[float, float, float, float]:
+    """Return (mean, std, skewness, kurtosis) for a finite sequence."""
+    n = len(series)
+    if n < 2:
+        mu = float(series[0]) if n == 1 else 0.0
+        return mu, 0.0, 0.0, 3.0
+    mu = sum(series) / n
+    diffs = [x - mu for x in series]
+    var = sum(d * d for d in diffs) / (n - 1)
+    sd = sqrt(max(0.0, var))
+    if sd <= 1e-12:
+        return mu, 0.0, 0.0, 3.0
+    m3 = sum((d / sd) ** 3 for d in diffs) / n
+    m4 = sum((d / sd) ** 4 for d in diffs) / n
+    return mu, sd, m3, max(m4, m3 * m3 + 1.0)
+
+
+def evaluate_v5_four_arm_statistics(
+    losses: Sequence[dict[str, float]],
+    *,
+    actuals: Sequence[float] | None = None,
+    arm_forecasts: Sequence[dict[str, float]] | None = None,
+    cw_f_series_by_comparison: dict[str, Sequence[float]] | None = None,
+    cw_mspe_by_comparison: dict[str, tuple[float, float]] | None = None,
+    net_returns: Sequence[dict[str, float]] | None = None,
+    horizon: int = 5,
+    alpha: float = 0.05,
+    fdr_q: float = 0.10,
+    m_trials: int = 3,
+    n_boot: int = 1000,
+    seed: int = 42,
+    market: str | None = None,
+) -> dict[str, Any]:
+    """Rigorous v5 statistical inference: Stationary Block Bootstrap, Clark-West, DM-HLN, BH-FDR & DSR."""
+    if not isinstance(horizon, int) or isinstance(horizon, bool) or horizon < 1:
+        raise ValueError(f"horizon must be a positive integer, got {horizon!r}")
+    n = len(losses)
+    n_eff_int = n // horizon
+    comparisons_out: dict[str, dict[str, Any]] = {}
+    fdr_labels: list[str] = []
+    fdr_p_values: list[float] = []
+    fdr_eligible_improvement: list[bool] = []
+
+    has_cw_point_inputs = (
+        actuals is not None
+        and arm_forecasts is not None
+        and len(actuals) == n
+        and len(arm_forecasts) == n
+        and n >= 5
+    )
+
+    for label, left, right in COMPARISONS:
+        left_losses = [float(row[left]) for row in losses]
+        right_losses = [float(row[right]) for row in losses]
+        diffs = [l_val - r_val for l_val, r_val in zip(left_losses, right_losses)]
+        mean_red = fmean(diffs) if diffs else None
+
+        if n >= 2:
+            sbb = stationary_block_bootstrap_ci(diffs, alpha=alpha, n_boot=n_boot, seed=seed)
+        else:
+            sbb = {"n": n, "status": "insufficient_observations", "significant": False, "p_value": 1.0}
+
+        if n >= 5:
+            dm = diebold_mariano_hln(right_losses, left_losses, horizon=horizon)
+            if dm.get("status") == "ok":
+                dm["p_value_one_sided_improvement"] = round(
+                    student_t_one_sided_p(float(dm["dm_t_stat"]), int(dm["df"]), upper=False), 6,
+                )
+            else:
+                dm["p_value_one_sided_improvement"] = 1.0
+        else:
+            dm = {
+                "n": n,
+                "horizon": horizon,
+                "status": "insufficient_observations",
+                "p_value": 1.0,
+                "p_value_one_sided_improvement": 1.0,
+                "significant_at_05": False,
+            }
+
+        has_precomputed_cw = (
+            cw_f_series_by_comparison is not None
+            and label in cw_f_series_by_comparison
+            and len(cw_f_series_by_comparison[label]) == n
+            and n >= 5
+        )
+        if has_precomputed_cw:
+            sq1_m, sq2_m = (
+                cw_mspe_by_comparison[label]
+                if (cw_mspe_by_comparison is not None and label in cw_mspe_by_comparison)
+                else (fmean(left_losses), fmean(right_losses))
+            )
+            cw = scoring._clark_west_from_f_series(
+                [float(v) for v in cw_f_series_by_comparison[label]],
+                sq1_mean=float(sq1_m),
+                sq2_mean=float(sq2_m),
+                horizon=horizon,
+            )
+        elif has_cw_point_inputs:
+            cw = clark_west_nested_test(
+                [float(y) for y in actuals],
+                [float(f[left]) for f in arm_forecasts],
+                [float(f[right]) for f in arm_forecasts],
+                horizon=horizon,
+            )
+        else:
+            cw = {
+                "n": n,
+                "horizon": horizon,
+                "status": "forecasts_not_supplied" if n >= 5 else "insufficient_observations",
+                "p_value": 1.0,
+                "p_value_one_sided": 1.0,
+                "significant_at_05": False,
+            }
+
+        # Fail closed whenever N_eff < 12 (never bypass via small-sample SBB) and strictly
+        # gate improvement direction (mean_loss_reduction > 0) with one-sided improvement p-values.
+        improved = mean_red is not None and mean_red > 0.0
+        if n_eff_int < 12:
+            p_primary = 1.0
+            p_source = "insufficient_effective_blocks" if n >= 5 else "insufficient_observations"
+        elif not improved:
+            p_primary = 1.0
+            p_source = "non_positive_loss_reduction"
+        elif (has_precomputed_cw or has_cw_point_inputs) and cw.get("status") == "ok":
+            p_primary = float(cw["p_value_one_sided"])
+            p_source = "clark_west_nested"
+        elif n >= 5 and dm.get("status") == "ok":
+            p_primary = float(dm["p_value_one_sided_improvement"])
+            p_source = "diebold_mariano_hln"
+        else:
+            p_primary = 1.0
+            p_source = "insufficient_effective_blocks"
+
+        fdr_labels.append(label)
+        fdr_p_values.append(p_primary)
+        fdr_eligible_improvement.append(bool(n_eff_int >= 12 and improved))
+        comparisons_out[label] = {
+            "restricted_arm": left,
+            "unrestricted_arm": right,
+            "mean_loss_reduction": round(mean_red, 6) if mean_red is not None else None,
+            "stationary_block_bootstrap": sbb,
+            "diebold_mariano_hln": dm,
+            "clark_west_nested": cw,
+            "primary_p_value": round(p_primary, 6),
+            "primary_p_source": p_source,
+        }
+
+    bh_fdr = benjamini_hochberg_fdr(fdr_p_values, q=fdr_q)
+    gated_rejected = [
+        bool(bh_fdr["rejected"][idx] and fdr_eligible_improvement[idx])
+        for idx in range(len(fdr_labels))
+    ]
+    bh_fdr["rejected"] = gated_rejected
+    bh_fdr["rejected_indices"] = [i for i, flag in enumerate(gated_rejected) if flag]
+    bh_fdr["n_rejected"] = sum(gated_rejected)
+    bh_by_label = {
+        label: {
+            "raw_p_value": round(fdr_p_values[idx], 6),
+            "adjusted_q_value": bh_fdr["adjusted_p_values"][idx],
+            "rejected_at_fdr": gated_rejected[idx],
+        }
+        for idx, label in enumerate(fdr_labels)
+    }
+    bh_fdr["by_comparison"] = bh_by_label
+
+    # Deflated Sharpe Ratio across net-of-cost arm returns
+    dsr_by_arm: dict[str, dict[str, Any]] = {}
+    if net_returns and len(net_returns) >= 2:
+        n_ret = len(net_returns)
+        n_eff = n_ret / float(horizon)
+        arm_series = {arm: [float(r[arm]) for r in net_returns] for arm in stock_news_trial.ARMS}
+        arm_sharpes: dict[str, float] = {}
+        arm_moments: dict[str, tuple[float, float, float, float]] = {}
+        for arm, vals in arm_series.items():
+            mu, sd, skew, kurt = _sample_moments(vals)
+            arm_moments[arm] = (mu, sd, skew, kurt)
+            arm_sharpes[arm] = (mu / sd) if sd > 1e-12 else 0.0
+        sr_vals = list(arm_sharpes.values())
+        sr_mean = fmean(sr_vals)
+        sr_var = sum((s - sr_mean) ** 2 for s in sr_vals) / max(1, len(sr_vals) - 1)
+        eff_trials = max(int(m_trials), len(stock_news_trial.ARMS))
+        for arm in stock_news_trial.ARMS:
+            _, _, skew, kurt = arm_moments[arm]
+            dsr_by_arm[arm] = deflated_sharpe_ratio(
+                arm_sharpes[arm],
+                sr_var,
+                n_eff=n_eff,
+                m_trials=eff_trials,
+                skewness=skew,
+                kurtosis=kurt,
+            )
+    else:
+        for arm in stock_news_trial.ARMS:
+            dsr_by_arm[arm] = {
+                "dsr": 0.0,
+                "passes_95": False,
+                "status": "insufficient_net_returns",
+            }
+
+    out: dict[str, Any] = {
+        "protocol": PROTOCOL_V5,
+        "n_windows": n,
+        "horizon": horizon,
+        "alpha": alpha,
+        "fdr_q": fdr_q,
+        "comparisons": comparisons_out,
+        "bh_fdr": bh_fdr,
+        "deflated_sharpe_by_arm": dsr_by_arm,
+    }
+    if market is not None and market in MARKET_FRICTION_SCHEDULE:
+        out["friction_schedule"] = stock_news_trial.market_friction_bps(market)
+    return out
 
 
 def _economic_scope(pair):
@@ -339,6 +691,7 @@ def _four_arm_report(groups, known_at, start, end):
                 maturity = pair.target_close.astimezone(ZoneInfo(target.session_timezone)).date()
                 calendar[session, maturity].append((pair, keys, verified))
         event_ids, losses, net = set(), [], []
+        cohort_cw_f, cohort_sq_errors = [], []
         last_close = None
         for _, cohort in sorted(calendar.items()):
             first = min(p.origin_close for p, _, _ in cohort)
@@ -368,6 +721,22 @@ def _four_arm_report(groups, known_at, start, end):
                 counts["scored_surprise_windows"] += any(p.uses_surprise for p, _, _ in cohort)
                 losses.append({arm: fmean(_loss(p, getattr(p.arms, arm)) for p, _, _ in cohort)
                                for arm in stock_news_trial.ARMS})
+                # Compute per-security Clark-West differentials f_{i,t} BEFORE averaging across cohort
+                # so balanced up/down cohorts never suffer Jensen's inequality collapse.
+                cw_row: dict[str, float] = {}
+                for label, left, right in COMPARISONS:
+                    f_vals = []
+                    for p, _, _ in cohort:
+                        y_i = float(p.outcome)
+                        p1_i = float(getattr(p.arms, left))
+                        p2_i = float(getattr(p.arms, right))
+                        f_vals.append((y_i - p1_i) ** 2 - ((y_i - p2_i) ** 2 - (p1_i - p2_i) ** 2))
+                    cw_row[label] = fmean(f_vals)
+                cohort_cw_f.append(cw_row)
+                cohort_sq_errors.append({
+                    arm: fmean((float(p.outcome) - float(getattr(p.arms, arm))) ** 2 for p, _, _ in cohort)
+                    for arm in stock_news_trial.ARMS
+                })
                 execution = [execution_result(p, known_at) for p, _, _ in cohort]
                 for result in execution:
                     counts["execution_" + result["status"] + "_rows"] += 1
@@ -385,11 +754,41 @@ def _four_arm_report(groups, known_at, start, end):
             deltas[label] = {"loss_reduction": fmean(diffs) if diffs and effective else None,
                              "participating_windows": effective,
                              "descriptive_95pct_interval": _interval(diffs) if complete and effective >= MIN_COHORTS else None}
-        strata.append({"target": vars(target), "window": mode, "counts": dict(counts), "comparisons": deltas,
+        stratum_row = {"target": vars(target), "window": mode, "counts": dict(counts), "comparisons": deltas,
                        "mean_loss": {arm: fmean(row[arm] for row in losses) if losses else None
                                      for arm in stock_news_trial.ARMS},
                        "mean_net_return": {arm: fmean(row[arm] for row in net) if net else None
-                                           for arm in stock_news_trial.ARMS}})
+                                           for arm in stock_news_trial.ARMS}}
+        if is_v5_protocol(target.protocol):
+            cw_f_by_comp = (
+                {label: [row[label] for row in cohort_cw_f] for label, _, _ in COMPARISONS}
+                if len(cohort_cw_f) == len(losses)
+                else None
+            )
+            cw_mspe_by_comp = (
+                {
+                    label: (
+                        fmean(row[left] for row in cohort_sq_errors),
+                        fmean(row[right] for row in cohort_sq_errors),
+                    )
+                    for label, left, right in COMPARISONS
+                }
+                if cohort_sq_errors
+                else None
+            )
+            # Cohorts above are already filtered to strictly non-overlapping (first >= last_close),
+            # so pass horizon=1 to avoid double-penalizing effective sample size N_eff.
+            stratum_row["v5_statistics"] = evaluate_v5_four_arm_statistics(
+                losses,
+                cw_f_series_by_comparison=cw_f_by_comp,
+                cw_mspe_by_comparison=cw_mspe_by_comp,
+                net_returns=net if net else None,
+                horizon=1,
+                market=target.market,
+            )
+            if target.market in MARKET_FRICTION_SCHEDULE:
+                stratum_row["friction_schedule"] = stock_news_trial.market_friction_bps(target.market)
+        strata.append(stratum_row)
     return {"protocol": FOUR_ARM_PROTOCOL, "strata": strata,
             "registered_rows": sum(s["counts"]["registered"] for s in strata),
             "verified_event_windows": sum(s["counts"].get("scored_event_windows", 0) for s in strata)}

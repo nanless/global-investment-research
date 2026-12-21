@@ -136,8 +136,39 @@ PUBLIC_SEARCHES = {
     "miit_notices": SearchSource("notice_index", "https://www.miit.gov.cn/xwfb/gxdt/sjdt/index.html", ("a_share", "sectors", "politics"), r"/(?:xwfb|jgsj)/[a-z0-9_/]+/art/\d{4}/art_[a-f0-9]+\.html"),
     "customs_stats": SearchSource("notice_index", "https://www.customs.gov.cn/customs/302249/zfxxgk/2799825/302274/index.html", ("a_share", "macro", "commodities", "fx"), r"/customs/302249/[a-z0-9_/]+/\d+/index\.html"),
     "hkexnews_headline_feed": SearchSource("notice_index", "https://www1.hkexnews.hk/ncms/json/eds/lcisehk1relsde_1.json", ("hk_stock", "companies", "funds")),
+    # Tier-2 Global Central Banks & Macro Keyless Official Feeds
+    "fed_speeches_rss": SearchSource("feed", "https://www.federalreserve.gov/feeds/speeches.xml", ("us_stock", "rates", "macro")),
+    "nyfed_markets_rss": SearchSource("feed", "https://www.newyorkfed.org/rss/feeds/markets", ("us_stock", "rates", "macro", "fx")),
+    "treasury_auctions_rss": SearchSource("feed", "https://www.treasurydirect.gov/TA_WS/securities/announced/rss", ("us_stock", "rates", "macro")),
+    "opec_press_rss": SearchSource("feed", "https://www.opec.org/opec_web/en/rss/press_releases.xml", ("commodities", "macro", "sectors")),
+    "eurostat_news_rss": SearchSource("feed", "https://ec.europa.eu/eurostat/web/main/news/euro-indicators/rss", ("global_satellite", "macro", "rates", "fx")),
+    "japan_stat_releases": SearchSource("feed", "https://www.stat.go.jp/english/whatsnew/rss.xml", ("global_satellite", "macro", "fx")),
+    "rba_media_rss": SearchSource("feed", "https://www.rba.gov.au/rss/rss-cb-media-releases.xml", ("global_satellite", "macro", "rates", "fx")),
+    "bis_speeches_rss": SearchSource("feed", "https://www.bis.org/doclist/cbspeeches.rss", ("macro", "rates", "fx", "global_satellite")),
+    "wto_news_rss": SearchSource("feed", "https://www.wto.org/library/rss/latest_news_e.xml", ("politics", "macro", "commodities", "global_satellite")),
+    # Mega-Cap AI / Tech / Pharma Official IR Feeds
+    "nvda_ir_rss": SearchSource("feed", "https://nvidianews.nvidia.com/releases.xml", ("us_stock", "companies", "sectors")),
+    "msft_ir_rss": SearchSource("feed", "https://news.microsoft.com/source/feed/", ("us_stock", "companies", "sectors")),
+    "aapl_newsroom_rss": SearchSource("feed", "https://www.apple.com/newsroom/rss-feed.rss", ("us_stock", "companies", "sectors")),
+    "tsm_ir_rss": SearchSource("feed", "https://pr.tsmc.com/english/rss", ("us_stock", "global_satellite", "companies", "sectors")),
+    "lly_ir_rss": SearchSource("feed", "https://investor.lilly.com/rss/news-releases.xml", ("us_stock", "companies", "sectors")),
+    # Domestic Chinese Futures Exchanges Official Notice Indices
+    "dce_notices": SearchSource("notice_index", "https://www.dce.com.cn/dalianshangpin/ywfw/jystz/ywtz/index.html", ("commodities", "sectors"), r"/dalianshangpin/ywfw/jystz/[a-z0-9_/]+/\d+/index\.html"),
+    "czce_notices": SearchSource("notice_index", "https://www.czce.com.cn/cn/gyjys/jysdt/ggytz/webinfo/index.htm", ("commodities", "sectors"), r"/cn/gyjys/jysdt/ggytz/webinfo/\d{4}/\d{2}/\d+\.htm"),
+    "ine_notices": SearchSource("notice_index", "https://www.ine.cn/news/notice/", ("commodities", "gold", "sectors"), r"/news/notice/\d{6}/t\d+_\d+\.html"),
+    "gfex_notices": SearchSource("notice_index", "https://www.gfex.com.cn/gfex/tzgg/yw_list.shtml", ("commodities", "sectors"), r"(?i)/gfex/tzgg/\d{6}/[a-z0-9_]+\.shtml"),
     "us_trade_register": SearchSource("date_query", REGISTER, ("politics", "macro", "sectors", "commodities"), "international-trade-administration", False),
     "us_financial_register": SearchSource("date_query", REGISTER, ("us_stock", "rates", "funds", "channels"), "securities-and-exchange-commission", False),
+}
+_OFFICIAL_SOURCE_HOST_ALLOWLIST = {
+    "hkex_rss": ("hkex.com.hk", "hkexnews.hk"),
+    "nyfed_markets_rss": ("newyorkfed.org",),
+    "treasury_auctions_rss": ("treasurydirect.gov", "home.treasury.gov"),
+    "nvda_ir_rss": ("nvidianews.nvidia.com", "investor.nvidia.com", "nvidia.com"),
+    "msft_ir_rss": ("news.microsoft.com", "microsoft.com"),
+    "aapl_newsroom_rss": ("apple.com",),
+    "tsm_ir_rss": ("pr.tsmc.com", "investor.tsmc.com", "tsmc.com"),
+    "lly_ir_rss": ("investor.lilly.com", "lilly.com"),
 }
 SOURCE_NAMES = tuple(FEEDS) + tuple(PUBLIC_SEARCHES)
 BATCH_SOURCE = "edition_filings_batch"
@@ -675,7 +706,7 @@ def _is_linked_to_source(item):
         }
     spec = PUBLIC_SEARCHES.get(item.source)
     host = urlsplit(spec.url if spec else FEEDS[item.source][2]).hostname.removeprefix("www.")
-    hosts = (host, "hkexnews.hk") if item.source == "hkex_rss" else (host,)
+    hosts = _OFFICIAL_SOURCE_HOST_ALLOWLIST.get(item.source, (host,))
     target = urlsplit(item.url).hostname
     return any(target == allowed or target.endswith("." + allowed) for allowed in hosts)
 

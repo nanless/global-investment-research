@@ -600,3 +600,107 @@ news_candidates.main(["--source", "whitehouse_rss", "--source", "fed_press",
         )
         self.assertIn("[00700]", r_hk["candidates"][0]["headline"])
         self.assertTrue(r_hk["candidates"][0]["official_feed"])
+
+    def test_wave5_tier2_global_macro_ir_and_domestic_futures_feeds(self):
+        macro_feeds = (
+            "fed_speeches_rss",
+            "nyfed_markets_rss",
+            "treasury_auctions_rss",
+            "opec_press_rss",
+            "eurostat_news_rss",
+            "japan_stat_releases",
+            "rba_media_rss",
+            "bis_speeches_rss",
+            "wto_news_rss",
+        )
+        ir_feeds = (
+            "nvda_ir_rss",
+            "msft_ir_rss",
+            "aapl_newsroom_rss",
+            "tsm_ir_rss",
+            "lly_ir_rss",
+        )
+        cn_futures_feeds = (
+            "dce_notices",
+            "czce_notices",
+            "ine_notices",
+            "gfex_notices",
+        )
+        all_new = macro_feeds + ir_feeds + cn_futures_feeds
+        self.assertEqual(len(all_new), 18)
+        for name in all_new:
+            with self.subTest(feed=name):
+                self.assertIn(name, news.PUBLIC_SEARCHES)
+                self.assertIn(name, news.SOURCE_NAMES)
+                self.assertTrue(news.is_news_source_name(name))
+                self.assertTrue(news.PUBLIC_SEARCHES[name].url.startswith("https://"))
+
+        # Verify RSS/Atom feeds parse cleanly & enforce strict HTTPS domain allowlists
+        rss_fixtures = (
+            ("fed_speeches_rss", "https://www.federalreserve.gov/newsevents/speech/powell20261203a.htm", "Chair speech on policy"),
+            ("nyfed_markets_rss", "https://www.newyorkfed.org/markets/opolicy/operating_policy_261203", "NY Fed Desk Statement"),
+            ("treasury_auctions_rss", "https://www.treasurydirect.gov/instit/annceresult/press/preanre/2026/A_20261203_1.pdf", "10-Year Note Announcement"),
+            ("opec_press_rss", "https://www.opec.org/opec_web/en/press_room/7421.htm", "OPEC+ Ministerial Meeting"),
+            ("eurostat_news_rss", "https://ec.europa.eu/eurostat/web/products-euro-indicators/w/2-03122026-ap", "Euro area inflation flash"),
+            ("japan_stat_releases", "https://www.stat.go.jp/english/data/cpi/1581-z.html", "Japan CPI Release"),
+            ("rba_media_rss", "https://www.rba.gov.au/media-releases/2026/mr-26-28.html", "RBA Cash Rate Decision"),
+            ("bis_speeches_rss", "https://www.bis.org/review/r261203a.htm", "BIS Central Bank Speech"),
+            ("wto_news_rss", "https://www.wto.org/english/news_e/news26_e/goods_03dec26_e.htm", "WTO Goods Trade Barometer"),
+            ("nvda_ir_rss", "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Q3/default.aspx", "NVIDIA Financial Results"),
+            ("msft_ir_rss", "https://news.microsoft.com/2026/12/03/ai-cloud-update/", "Microsoft Cloud AI Update"),
+            ("aapl_newsroom_rss", "https://www.apple.com/newsroom/2026/12/apple-services-milestone/", "Apple Newsroom Update"),
+            ("tsm_ir_rss", "https://pr.tsmc.com/english/news/3201", "TSMC Monthly Revenue"),
+            ("lly_ir_rss", "https://investor.lilly.com/news-releases/news-release-details/lilly-clinical-update", "Eli Lilly Clinical Trial"),
+        )
+        for src_name, official_url, headline in rss_fixtures:
+            rss_xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                "<rss><channel>"
+                f"<item><title>{headline}</title><link>{official_url}</link>"
+                "<pubDate>Thu, 03 Dec 2026 10:00:00 GMT</pubDate></item>"
+                "<item><title>Third-party wire</title><link>https://reuters.com/fake-copy</link>"
+                "<pubDate>Thu, 03 Dec 2026 10:00:00 GMT</pubDate></item>"
+                "</channel></rss>"
+            ).encode("utf-8")
+            with self.subTest(rss_source=src_name), patch.object(news, "_public_bytes", return_value=rss_xml):
+                res = news.collect_candidates(sources={src_name}, since=SINCE, clock=clock())
+            by_title = {row["headline"]: row for row in res["candidates"]}
+            self.assertIn(headline, by_title)
+            self.assertTrue(by_title[headline]["official_feed"])
+            self.assertFalse(by_title["Third-party wire"]["official_feed"])
+
+        # Verify all 4 domestic Chinese futures exchange notice indices + strict host filtering
+        futures_fixtures = (
+            (
+                "dce_notices",
+                '<li><a href="/dalianshangpin/ywfw/jystz/ywtz/6450123/index.html">关于调整铁矿石期货交易保证金水平的通知</a><span>2026-12-03</span></li>'
+                '<li><a href="https://evil.invalid/dalianshangpin/ywfw/jystz/ywtz/999/index.html">伪造公告</a><span>2026-12-03</span></li>',
+                "https://www.dce.com.cn/dalianshangpin/ywfw/jystz/ywtz/6450123/index.html",
+            ),
+            (
+                "czce_notices",
+                '<li><a href="/cn/gyjys/jysdt/ggytz/webinfo/2026/12/1733201234.htm">关于调整纯碱期货涨跌停板幅度的公告</a><span>2026-12-03</span></li>',
+                "https://www.czce.com.cn/cn/gyjys/jysdt/ggytz/webinfo/2026/12/1733201234.htm",
+            ),
+            (
+                "ine_notices",
+                '<li><a href="/news/notice/202612/t20261203_8001234.html">关于原油期货交割仓库扩充库容的公告</a><span>2026-12-03</span></li>',
+                "https://www.ine.cn/news/notice/202612/t20261203_8001234.html",
+            ),
+            (
+                "gfex_notices",
+                '<li><a href="/gfex/tzgg/202612/1733205678.shtml">关于碳酸锂期货套期保值额度管理的通知</a><span>2026-12-03</span></li>',
+                "https://www.gfex.com.cn/gfex/tzgg/202612/1733205678.shtml",
+            ),
+            (
+                "gfex_notices",
+                '<li><a href="/gfex/tzgg/202612/T20261203_AB99.SHTML">关于多晶硅期货业务规则的大写路径公告</a><span>2026-12-03</span></li>',
+                "https://www.gfex.com.cn/gfex/tzgg/202612/T20261203_AB99.SHTML",
+            ),
+        )
+        for src_name, html_row, expected_url in futures_fixtures:
+            with self.subTest(futures_source=src_name), patch.object(news, "_public_bytes", return_value=html_row.encode("utf-8")):
+                res = news.collect_candidates(sources={src_name}, since=SINCE, clock=clock())
+            self.assertEqual(len(res["candidates"]), 1, res)
+            self.assertEqual(res["candidates"][0]["source_url"], expected_url)
+            self.assertTrue(res["candidates"][0]["official_feed"])

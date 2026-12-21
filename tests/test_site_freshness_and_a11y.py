@@ -810,5 +810,223 @@ class TestScreenerCurrencyPeAhAnchorAndSanitizer(unittest.TestCase):
         self.assertTrue(any("reports/gold.html" in e and "tax-avoidance" in e for e in s6_errs), s6_errs)
 
 
+class TestDoNotActGuardrailCard(unittest.TestCase):
+    """Tests for deterministic SSOT-driven novice guardrail card (#sec-do-not-act)."""
+
+    def test_live_ssot_guardrail_card_firewall_and_css_coverage(self):
+        from scripts.gir_core.compliance_firewall import scan_crypto_violations, scan_gold_violations
+        from scripts.gir_core.leak_patterns import READER_INTERNAL_LEAK_RE, VERSION_LEAK_RE
+        from scripts.site_builder import do_not_act_card
+
+        gs = json.loads((REPO_ROOT / "gold" / "data_snapshot.json").read_text(encoding="utf-8"))
+        eq = json.loads((REPO_ROOT / "equity" / "state" / "market_state.json").read_text(encoding="utf-8"))
+        items = do_not_act_card.build_do_not_act_items(gs, eq)
+        self.assertEqual(len(items), 6)
+        item_ids = [it["id"] for it in items]
+        self.assertIn("gold_dual_track_lock", item_ids)
+        self.assertIn("pboc_doc42_crypto_ban", item_ids)
+        self.assertIn("macro_circuit_breakers", item_ids)
+        self.assertIn("iopv_premium_prohibition", item_ids)
+        self.assertIn("liquidity_trap_guard", item_ids)
+        self.assertIn("emergency_fund_incomplete", item_ids)
+
+        html_out = do_not_act_card.render_do_not_act_card(gs, eq)
+        self.assertIn('id="sec-do-not-act"', html_out)
+        self.assertIn("⛔ 什么情况下今天绝对不要动手", html_out)
+        self.assertIn("银发〔2026〕42号", html_out)
+        self.assertEqual(scan_crypto_violations(html_out), [])
+        self.assertEqual(scan_gold_violations(html_out, allow_left_track_a=True, max_cap_pct=7.0), [])
+        self.assertEqual(READER_INTERNAL_LEAK_RE.findall(html_out), [])
+        self.assertEqual(VERSION_LEAK_RE.findall(html_out), [])
+
+        css_classes = lint_site._extract_all_declared_css_classes(
+            (REPO_ROOT / "scripts" / "web_assets" / "app.css").read_text(encoding="utf-8")
+        )
+        used = {c for attr in re.findall(r'class="([^"]+)"', html_out) for c in attr.split()}
+        self.assertEqual(sorted(used - css_classes), [])
+
+    def test_full_red_halt_and_triggered_macro_breakers(self):
+        from scripts.site_builder import do_not_act_card
+
+        gs = {"tier1_passed": 0, "tier1_total": 4}
+        eq = {
+            "cross_market_linkages": {
+                "crisis_correlation_brake": {
+                    "vix_close": 34.5,
+                    "usdjpy_3d_change_pct": None,
+                    "us10y_pct": 5.40,
+                    "hkma_agg_bal_hkd_100m": 380.0,
+                }
+            }
+        }
+        items = {
+            it["id"]: it
+            for it in do_not_act_card.build_do_not_act_items(
+                gs, eq, gold_auth={"mode": "full_red_halt", "hard_halted": True, "left_authorized": False, "right_authorized": False}
+            )
+        }
+        self.assertIn("全线暂停新增", items["gold_dual_track_lock"]["reading"])
+        self.assertTrue(items["macro_circuit_breakers"]["trigger_now"])
+        self.assertEqual(items["macro_circuit_breakers"]["level"], "stop")
+        self.assertIn("三日变动待核", items["macro_circuit_breakers"]["reading"])
+
+    def test_w5r2_do_not_act_card_short_labels_caps_fail_closed_vix_and_iopv_live_count(self):
+        from scripts.site_builder import do_not_act_card
+
+        # 1. Fail-closed gold fallback when gold_auth=None & edition/cutoff missing
+        items_no_auth = {
+            it["id"]: it
+            for it in do_not_act_card.build_do_not_act_items(
+                {"tier1_passed": 4, "tier1_total": 4, "new_buy_allowed": True, "tier_code": "Tier 1"},
+                {
+                    "markets": {
+                        "a_share": {"lamp": "red", "equity_cap_pct": 40},
+                        "hk_stock": {"lamp": "red", "onshore_connect_cap_pct": 25, "offshore_equity_cap_pct": 35},
+                        "us_stock": {"lamp": "red", "equity_cap_pct": 28},
+                    },
+                    "cross_market_linkages": {
+                        "crisis_correlation_brake": {
+                            "vix_close": 25.4,
+                            "usdjpy_3d_change_pct": 0.52,
+                            "us10y_pct": 4.84,
+                            "hkma_agg_bal_hkd_100m": 540.65,
+                        }
+                    },
+                },
+            )
+        }
+        # Fail-closed -> full_red_halt title & reading
+        self.assertIn("全线暂停", items_no_auth["gold_dual_track_lock"]["title"])
+        self.assertIn("全线暂停新增", items_no_auth["gold_dual_track_lock"]["reading"])
+        # Explicit short_labels & accurate market caps (40%, 25%, 28%)
+        macro_rd = items_no_auth["macro_circuit_breakers"]["reading"]
+        self.assertIn("VIX恐慌指数 25.40", macro_rd)
+        self.assertIn("美元/日元3日 +0.52%", macro_rd)
+        self.assertIn("10Y美债 4.84%", macro_rd)
+        self.assertIn("港银总结余 540.65 亿港元", macro_rd)
+        self.assertNotIn("美股恐慌指数连", macro_rd)
+        self.assertIn("A股红灯防守（上限≤40%）", macro_rd)
+        self.assertIn("港股红灯防守（上限≤25%）", macro_rd)
+        self.assertIn("美股红灯防守（上限≤28%）", macro_rd)
+        # IOPV trigger_now is False when no high-premium ETFs are provided
+        self.assertFalse(items_no_auth["iopv_premium_prohibition"]["trigger_now"])
+
+        # 2. Dynamic Gold title for green right-authorized state & live IOPV high-premium ETF count
+        items_green = {
+            it["id"]: it
+            for it in do_not_act_card.build_do_not_act_items(
+                {"tier1_passed": 4, "tier1_total": 4},
+                {"markets": {}, "cross_market_linkages": {}},
+                gold_auth={"mode": "full_active", "hard_halted": False, "left_authorized": True, "right_authorized": True},
+                etf_data={"etfs": [{"code": "159509", "premium_status": "high_risk"}, {"code": "510300", "premium_status": "normal"}]},
+            )
+        }
+        self.assertNotIn("红灯", items_green["gold_dual_track_lock"]["title"])
+        self.assertFalse(items_green["gold_dual_track_lock"]["trigger_now"])
+        self.assertTrue(items_green["iopv_premium_prohibition"]["trigger_now"])
+        self.assertIn("1 只", items_green["iopv_premium_prohibition"]["badge"])
+
+        # 3. VIX single-day >30 (prev <=30) must NOT trigger 2-day stop; 2 consecutive days >30 MUST trigger stop
+        vix_1d = {
+            it["id"]: it
+            for it in do_not_act_card.build_do_not_act_items(
+                {"vix_10d_session_closes": [{"date": "2026-12-14", "close": 24.0}, {"date": "2026-12-15", "close": 33.5}]},
+                {"markets": {}, "cross_market_linkages": {"crisis_correlation_brake": {"vix_close": 33.5, "usdjpy_3d_change_pct": 0.1, "us10y_pct": 4.5, "hkma_agg_bal_hkd_100m": 500.0}}},
+            )
+        }
+        self.assertEqual(vix_1d["macro_circuit_breakers"]["level"], "warn")
+        self.assertFalse(vix_1d["macro_circuit_breakers"]["trigger_now"])
+        self.assertIn("未连2日", vix_1d["macro_circuit_breakers"]["reading"])
+
+        vix_2d = {
+            it["id"]: it
+            for it in do_not_act_card.build_do_not_act_items(
+                {"vix_10d_session_closes": [{"date": "2026-12-14", "close": 31.2}, {"date": "2026-12-15", "close": 33.5}]},
+                {"markets": {}, "cross_market_linkages": {"crisis_correlation_brake": {"vix_close": 33.5, "usdjpy_3d_change_pct": 0.1, "us10y_pct": 4.5, "hkma_agg_bal_hkd_100m": 500.0}}},
+            )
+        }
+        self.assertEqual(vix_2d["macro_circuit_breakers"]["level"], "stop")
+        self.assertTrue(vix_2d["macro_circuit_breakers"]["trigger_now"])
+        self.assertIn("连2日", vix_2d["macro_circuit_breakers"]["reading"])
+
+
+class TestW5R2LintS5AndCorrectionRegistryWire(unittest.TestCase):
+    """Regression tests for S5 leading-dot/calc font-size regex, missing tables fail-closed,
+    and correction_registry verification wiring in lint_site.py."""
+
+    def test_s5_catches_leading_dot_rem_ignores_calc_and_fails_closed_on_missing_tables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            assets = site / "assets"
+            assets.mkdir()
+            # CSS with leading-dot .65rem (MUST fail) AND calc(1rem - 2px) (MUST pass)
+            css_bad = (
+                "@layer base { :focus-visible { outline: 2px solid #000; scroll-margin-top: 4rem; } "
+                ".sr-only { position: absolute; } "
+                ".ok-calc { font-size: calc(1rem - 2px); } "
+                ".bad-dot { font-size: .65rem; } }\n"
+            )
+            (assets / "app.css").write_text(css_bad, encoding="utf-8")
+            scr_html = '<!doctype html><html><body><h1>筛选器</h1><p>无表</p></body></html>'
+            parsed = {
+                "screener.html": lint_site.parse_html_file("screener.html", site / "screener.html", scr_html),
+            }
+            errs: list[str] = []
+            lint_site.run_gate_s5(site, [assets / "app.css"], parsed, errs, [])
+            self.assertTrue(any(".65rem" in e and "font-size below 12px/0.75rem" in e for e in errs), errs)
+            self.assertFalse(any("calc(" in e for e in errs), errs)
+            self.assertTrue(any("screener.html: missing expected data table (.screener-table)" in e for e in errs), errs)
+
+    def test_correction_registry_verification_wired_and_catches_tamper(self):
+        import shutil
+
+        ok_errs: list[str] = []
+        lint_site._check_correction_registry(REPO_ROOT, ok_errs)
+        self.assertEqual(ok_errs, [])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp)
+            corr_dst = fake_root / "equity" / "state" / "corrections"
+            corr_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(REPO_ROOT / "equity" / "state" / "corrections", corr_dst)
+            tamper_errs: list[str] = []
+            lint_site._check_correction_registry(fake_root, tamper_errs)
+            self.assertTrue(
+                any("correction registry integrity failure" in e for e in tamper_errs),
+                tamper_errs,
+            )
+
+    def test_build_site_ah_pairs_filtered_by_kline_manifest_and_physical_gold_bare_codes(self):
+        # Verify bare 02840 & 03081 are in watch_catalog physical gold whitelist
+        bs_src = (REPO_ROOT / "scripts" / "build_site.py").read_text(encoding="utf-8")
+        self.assertIn('"02840", "02840.HK", "03081", "03081.HK"', bs_src)
+
+        # Verify build_charts_page filters _ah_pairs to pairs with BOTH A & H in manifest.json
+        eq_state = {
+            "edition_id": "2026-12-16_0730",
+            "as_of_cst": "2026-12-16T07:30:00+08:00",
+            "cross_market_linkages": {
+                "ah_premium_radar": {
+                    "benchmarks": [
+                        {"name": "中芯国际", "a": "688981", "h": "00981.HK"},
+                        {"name": "华虹半导体", "a": "688347", "h": "01347.HK"},
+                    ]
+                }
+            },
+        }
+        kline_manifest = {
+            "catalog": [
+                {"id": "stk_688981"},
+                {"id": "stk_00981.HK"},
+                {"id": "stk_01347.HK"},  # stk_688347 intentionally absent
+            ]
+        }
+        html_out = build_site.build_charts_page({}, eq_state, {}, [], None, kline_manifest)
+        m_bridge = re.search(r'<script id="kline-meta-bridge" type="application/json">(.*?)</script>', html_out, re.DOTALL)
+        self.assertIsNotNone(m_bridge)
+        bridge = json.loads(m_bridge.group(1))
+        self.assertEqual(bridge["_ah_pairs"], [{"name": "中芯国际", "a": "688981", "h": "00981.HK"}])
+
+
 if __name__ == "__main__":
     unittest.main()

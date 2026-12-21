@@ -64,6 +64,10 @@ from gir_core.compliance_firewall import (
     scan_crypto_violations as _fw_scan_crypto_violations,
     scan_gold_violations as _fw_scan_gold_violations,
 )
+from gir_core.correction_registry import (
+    CORRECTIONS_DIR as _CORRECTIONS_DIR,
+    verify_all_corrections as _verify_all_corrections,
+)
 from gir_core.gold_authorization import (
     ASHARE_GOLD_LOCKED_STOCKS,
     GOLD_LOCKED_STOCK_CODES,
@@ -2834,6 +2838,89 @@ def run_gate_s5(
                 f"[S5] {rel_path}: undeclared CSS class(es) not found in stylesheets: {sample_cls}{extra_cls}"
             )
 
+    # Automated WCAG 2.2 AA checks (CSS focus/typography/layers, #sec-do-not-act, K-line keyboard/table, table headers)
+    app_css_file = site_dir / "assets" / "app.css"
+    if app_css_file.is_file():
+        try:
+            css_text = app_css_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            css_text = ""
+        if css_text:
+            if css_text.count("{") != css_text.count("}"):
+                errors.append("[S5] assets/app.css: unbalanced CSS braces")
+            for required_token, label in (
+                ("@layer", "@layer cascade"),
+                (":focus-visible", ":focus-visible outline"),
+                ("scroll-margin-top", "focus-not-obscured scroll-margin-top"),
+                (".sr-only", "accessible .sr-only utility"),
+            ):
+                if required_token not in css_text:
+                    errors.append(f"[S5] assets/app.css: missing WCAG 2.2 AA rule ({label})")
+            for lineno, line in enumerate(css_text.splitlines(), 1):
+                for m_fs in re.finditer(r"font-size\s*:\s*([^;}\n]+)", line, re.IGNORECASE):
+                    val = m_fs.group(1)
+                    val_no_calc = val
+                    while re.search(r"\bcalc\([^()]*\)", val_no_calc, re.IGNORECASE):
+                        val_no_calc = re.sub(r"\bcalc\([^()]*\)", "", val_no_calc, flags=re.IGNORECASE)
+                    if any(
+                        float(px) < 12.0
+                        for px in re.findall(r"(?<![\w.])(\d+(?:\.\d+)?|\.\d+)px\b", val_no_calc, re.IGNORECASE)
+                    ) or any(
+                        float(rem) < 0.75
+                        for rem in re.findall(r"(?<![\w.])(\d+(?:\.\d+)?|\.\d+)rem\b", val_no_calc, re.IGNORECASE)
+                    ):
+                        errors.append(
+                            f"[S5] assets/app.css:{lineno}: font-size below 12px/0.75rem WCAG floor ({val.strip()!r})"
+                        )
+                        break
+
+    index_doc = parsed_htmls.get("index.html")
+    if index_doc is not None and 'id="sec-do-not-act"' not in index_doc.raw_text:
+        errors.append('[S5] index.html: missing novice guardrail card (#sec-do-not-act)')
+
+    charts_doc = parsed_htmls.get("charts.html")
+    kline_js_file = site_dir / "assets" / "kline.js"
+    if charts_doc is not None and 'id="kline-terminal-mount"' not in charts_doc.raw_text:
+        errors.append('[S5] charts.html: missing K-line terminal mount (#kline-terminal-mount)')
+    if kline_js_file.is_file():
+        try:
+            kline_js_txt = kline_js_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            kline_js_txt = ""
+        for k_tok, k_lbl in (
+            ('tabindex="0"', "keyboard focusable K-line canvas"),
+            ("ArrowLeft", "ArrowLeft keyboard crosshair navigation"),
+            ("ArrowRight", "ArrowRight keyboard crosshair navigation"),
+            ('aria-live="polite"', "aria-live polite crosshair readout"),
+            ('data-kl-view="toggle"', "accessible chart/table toggle"),
+            ('<caption class="sr-only"', "screen-reader caption on K-line data table"),
+            ('<th scope="col">', "semantic column headers on K-line data table"),
+        ):
+            if k_tok not in kline_js_txt:
+                errors.append(f"[S5] assets/kline.js: missing WCAG 2.2 AA K-line feature ({k_lbl})")
+
+    for tbl_page, tbl_cls in (
+        ("screener.html", "screener-table"),
+        ("etfs.html", "etf-table"),
+        ("channels.html", "compare-table"),
+    ):
+        t_doc = parsed_htmls.get(tbl_page)
+        if t_doc is None:
+            continue
+        m_tbl = re.search(
+            rf'<table\b[^>]*class="[^"]*\b{re.escape(tbl_cls)}\b[^"]*"[^>]*>(.*?)</table>',
+            t_doc.raw_text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if m_tbl is None:
+            errors.append(f"[S5] {tbl_page}: missing expected data table (.{tbl_cls})")
+        else:
+            tbl_inner = m_tbl.group(1)
+            if '<th scope="col"' not in tbl_inner:
+                errors.append(f"[S5] {tbl_page}: .{tbl_cls} missing semantic <th scope=\"col\"> headers")
+            if '<caption class="sr-only">' not in tbl_inner:
+                errors.append(f"[S5] {tbl_page}: .{tbl_cls} missing accessible <caption class=\"sr-only\">")
+
 
 def _load_json_if_present(
     path: Path, label: str, errors: list[str]
@@ -5206,6 +5293,41 @@ def _check_research_brief_and_updates(
     except (ValueError, KeyError, TypeError, OSError) as exc:
         errors.append(f"[S6] 逐标的证据校验失败：{exc}")
 
+    # Verify SSOT-driven novice guardrail card (#sec-do-not-act) on index.html & latest daily pages
+    dna_pages = (
+        "index.html",
+        DAILY_GOLD_LATEST_PAGE,
+        *(p for _, p in DAILY_EQUITY_LATEST_PAGES),
+    )
+    for dna_page in dna_pages:
+        dna_doc = parsed_htmls.get(dna_page)
+        if dna_doc is None:
+            continue
+        m_dna = re.search(
+            r'<section\b[^>]*id="sec-do-not-act"[^>]*>(.*?)</section>',
+            dna_doc.raw_text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if not m_dna:
+            errors.append(f"[S6] {dna_page}: missing SSOT guardrail section (#sec-do-not-act)")
+            continue
+        dna_inner = m_dna.group(1)
+        for req_id in ("gold_dual_track_lock", "pboc_doc42_crypto_ban", "macro_circuit_breakers"):
+            if f'data-dna-id="{req_id}"' not in dna_inner:
+                errors.append(f"[S6] {dna_page}: #sec-do-not-act missing required rule {req_id!r}")
+        if "银发〔2026〕42号" not in dna_inner:
+            errors.append(f"[S6] {dna_page}: #sec-do-not-act missing PBOC Doc 42 (银发〔2026〕42号) citation")
+
+
+def _check_correction_registry(repo_root: Path, errors: list[str]) -> None:
+    """Verify declarative correction manifests and target_source_sha256 bindings on disk."""
+    if not (repo_root / _CORRECTIONS_DIR).is_dir():
+        return
+    report = _verify_all_corrections(repo_root)
+    if not report.get("ok"):
+        for err in report.get("errors") or ["unknown correction registry verification failure"]:
+            errors.append(f"[S6] correction registry integrity failure: {err}")
+
 
 def _lint_site(site_dir: Path, *, strict: bool, requested_profile: str = "auto") -> int:
     errors: list[str] = []
@@ -5320,6 +5442,7 @@ def _lint_site(site_dir: Path, *, strict: bool, requested_profile: str = "auto")
             errors,
             profile=profile,
         )
+        _check_correction_registry(REPO_ROOT, errors)
 
         # Gate S7: K-Line shard integrity, multi-index priority ordering & charts.html integration.
         market_edition = market_state.get("edition_id") if market_state is not None else None

@@ -546,13 +546,20 @@ class TestLintSiteProfileAwareAndPromotionGate(unittest.TestCase):
         reader_gold_brief = build_site._strip_lab_links_for_reader(raw_gold_brief, base_prefix="../")
         reader_gold_update = build_site._strip_lab_links_for_reader(raw_gold_update, base_prefix="../")
         prev_disclosure = '<details class="disclosure-inline" id="previous-market-edition"><summary>上一班次</summary></details>'
+        dna_card = (
+            '<section class="dna-card" id="sec-do-not-act">'
+            '<article data-dna-id="gold_dual_track_lock">黄金双轨红灯锁</article>'
+            '<article data-dna-id="pboc_doc42_crypto_ban">依据央行等部门《银发〔2026〕42号》 · 配置严格 0%</article>'
+            '<article data-dna-id="macro_circuit_breakers">四大宏观熔断</article>'
+            '</section>'
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             site = Path(tmp)
-            index_html = _minimal_html("全球投研", f"<h1>全球投研</h1>{reader_front}").decode("utf-8")
+            index_html = _minimal_html("全球投研", f"<h1>全球投研</h1>{dna_card}{reader_front}").decode("utf-8")
             gold_html = _minimal_html(
                 "黄金日报",
-                f"<h1>黄金日报</h1>{reader_gold_update}{reader_gold_brief}{prev_disclosure}",
+                f"<h1>黄金日报</h1>{dna_card}{reader_gold_update}{reader_gold_brief}{prev_disclosure}",
             ).decode("utf-8")
 
             parsed = {
