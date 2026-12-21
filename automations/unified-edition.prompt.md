@@ -1,11 +1,11 @@
-执行北京时间 __RUN_SLOT__ 班次的黄金、A/港/美联合纯网页研报（工作区 __REPO_ROOT__）。按需触发并沿用每周 11 班参考命名（周一至周五 07:30、周日至周五 18:00，兼容手动 11:30，盘中可选 `scripts/realtime_monitor.py`），按阶段 0–4 严格串行交付 4 正文轨、6 市场门户（`--profile reader` 含 7+1 精算器与 PWA；内部 `--profile lab`）、12 渠道、181+ ETF、231 股与 480+ K 线。
+执行北京时间 __RUN_SLOT__ 班次的黄金、A/港/美联合纯网页研报（工作区 __REPO_ROOT__）。按需触发并沿用每周 11 班参考命名（周一至周五 07:30、周日至周五 18:00，兼容手动 11:30，盘中可选 `scripts/realtime_monitor.py`），按 Step 0–5 严格串行交付 4 正文轨、6 市场门户（`--profile reader` 含 7+1 精算器与 PWA；内部 `--profile lab`）、12 渠道、181+ ETF、231 股与 480+ K 线。
 本模板仅用于四轨日刊。开班前由维护者按 README 完成正式期号预检。跨日即时专题按独立手册执行，保留原日刊与交易授权边界。
-## 阶段 0｜抢锁、计划、冷启动、Due-Backfill Sweep 与原子写盘
+## Step 0–1｜抢锁、计划、冷启动、Due-Backfill Sweep 与原子写盘
 1. **抢锁与 PIT 对齐**：运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py begin --scheduled __RUN_SLOT__`（运行期无挂钟阻断；快照 `as_of_short`/`as_of_cst`/`as_of_full` 守档期 `[-5m, +6h]`：07:25–13:30、17:55–次日 00:00、手动 11:25–17:30 CST 且黄金 ≤ 权益 ≤6h）。仅返回 `edition_id`/`token` 后继续，禁 `recover`/`resume`/`complete-superseded`/`close-superseded`。
 2. **计划、冷启动与 Due-Backfill Sweep**：运行 `__PYTHON_BIN__ __REPO_ROOT__/equity/lint_equity.py --plan <edition_id>` 获取刊型与 `previous_backfills`，核黄金日历 ≥30d。读 `AGENTS.md`、双轨规则、5 项技能、`.agents/skills/equity-research-editorial-qa/references/master-research-and-sources-playbook.md`、`.agents/skills/clear-technical-writing/SKILL.md`、`.agents/skills/equity-research-editorial-qa/references/edition-research-steps.md`、双日历、基线快照及 `gold/daily/RSI_PLAYBOOK.md`、`equity/state/RSI_PLAYBOOK.md`。执行 **Due-Backfill Sweep**（待发项留原编号并填 `release_schedule`；仅数据源故障登 `publication_exceptions.markets`）。
 3. **原子写盘**：三库与 `policy_calendar` 写 `equity/state/_edition_patch.json` 走 `__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --apply`（首页 6–9 条 `home_featured: true`）；查库用 `__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --inspect <target>`；账本/归档/审计/滚存分走 `__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --prepend-gold-ledgers`、`__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --archive-gold-ledgers`、`__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --prepend-equity-audit`、`__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --rollover-equity-month`；进展调 `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py heartbeat <token>`。补丁键详规见 `equity-report-publishing/SKILL.md` 与 `rsi_self_review_protocol.md`。
 4. **D4/D5 采集与 `DAILY_VISUAL`**：依托 `l1_registry.py` 与标准库内核，逐次运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/publish_site.py --refresh-research collect --research-edition <edition_id>` 至完成（查进度 `__PYTHON_BIN__ __REPO_ROOT__/scripts/publish_site.py --refresh-research status --research-edition <edition_id>`）。研究退出 75 原命令续跑，其他非零先查失败记录。每刊嵌 1–2 张 `DAILY_VISUAL`（Schema 见 `chart_meta_schema.md`）。
-## 阶段 1｜10 路官源调研与独立红队交叉验证（10+1）
+## Step 2｜10 路官源调研与独立红队交叉验证（10+1）
 1. **10 路只读 research 子代理（≤12 KB/路）**：按 Playbook 4 级信源与 14 主题分派；美股 ETF 守白名单（`StockAnalysis`/`Investing`/SSGA/VanEck），**禁用 `Barchart`**。
    - ① 黄金贵金属：XAU/GC/AU0/Au99.99 同刻溢价、上金所递延费（`空付多↔多付空`）、上期所席位、`DFII10`/TIPS/`T10YIE` 独立观察日、央行购金与合规渠道。
    - ② A 股（上证 `000001` #1 领衔 12 指数）：官文、成交两融、中金所净空拆解、10:30 QDII 复牌。
@@ -15,16 +15,16 @@
    - ⑥–⑧B 辟谣、12 渠道（大额存单 20 万 vs 2027-03-21 10 万新规、10 元起 `qdii_mrf`/LOF 拟议退市、`511380` 0.20% vs `511180` 0.30%）、181+ ETF、焦点股 7 维与 24h 扫雷（含 `ASC 260` 拆股与诚实 `updated_at`）。
    - 各路区分实收、公布、已知、核验时刻。回溯至最近实际发布日刊，计入跨日、停刊和非美基准。完整零结果、部分、失败与标题分列。缺原件留待核，晚到材料不回填。
 2. **独立红队与 Cutoff Drift Guard**：标直读/摘要/失败，守官源四铁律；锁稿距暂定 `as_of` >45m 重扫定时官发；复核公式、A/H 物理、`## 关键结论与失效条件` 六项、禁套 `4-3-2-1`、黄金双轨锁、`银发〔2026〕42号`、`CHART_A2` 正号、QDII 五铁律、禁 `968118`/`00011`、警示 `968001`/`02840.HK`。
-## 阶段 2｜黄金 SSOT 优先落盘、D1 双轨与严检
+## Step 3｜黄金 SSOT 优先落盘、D1 双轨与严检
 1. 运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py advance <token> gold`。
 2. `write_file` 更新 `gold/data_snapshot.json`（6 项 `index_matrix`、`gold_dual_track` 4 态与 `gold_left_track_a_clause_allowed`、Gate G6 字段、VIX 10 日表、`DFII10`/`T10YIE` 独立观察日）、黄金日报（小白三层、`【事前验尸】`、全量新闻、3 SVG + 1–2 `DAILY_VISUAL`）与 `SCORECARD.md`；核查主报告 **5 大触发**，命中才同步主报告与 `master_snapshot.json`。
 3. 分核实物与动量的产品、分批、预算、行情窗口及暂停条件。结案注明带时区的可知时刻。走 `--prepend-gold-ledgers`（跨月先归档），运行 `__PYTHON_BIN__ __REPO_ROOT__/gold/lint_readability.py --strict <本刊绝对路径>` 必过 `0/0`。
-## 阶段 3｜权益三市落盘、4 点传播、晚班去残与严检
+## Step 4｜权益三市落盘、4 点传播、晚班去残与严检
 1. 运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py advance <token> equity`。
 2. 只读核黄金快照，贯彻 D1 `dual_track_signals.py` 三层解耦，写 `market_state.json`、三市日报（含 `【事前验尸】`、6 维、10 万/1 万试算、48h 剧本、1–2 `DAILY_VISUAL`、`#sec-market-news`）、`INDEX.md`/`CHANGELOG.md`/`SCORECARD.md`；走 `--prepend-equity-audit` 与月初 `--rollover-equity-month`（同步三份 `equity/report_meta_*.json`）。
 3. 核对盈利口径、公告覆盖、挂牌币种、申赎与停牌、正式及参考净值。逐轨记录模型证据、实审与授权，账户扣持仓及挂单后核股票与转债合计上限。
 4. 4 点跨库传播（全量兄弟字段）+ 18:00 **Evening Midday-Residue Sweep** → `--apply` → `__PYTHON_BIN__ __REPO_ROOT__/equity/lint_equity.py --strict`（`0/0`）→ 逐次运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/publish_site.py --refresh-research edition --research-edition <edition_id>` 至完成（含 `market_accuracy_audit.py`，退出 75 继续）。
-## 阶段 4｜刷新 K 线、封口前预检、冻结、盲审与发布
+## Step 5｜刷新 K 线、封口前预检、冻结、盲审与发布
 1. **K 线、预检与冻结**：运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/fetch_kline_data.py --scope all`（生成 ≥ 权益截点），封口前先跑 `__PYTHON_BIN__ __REPO_ROOT__/scripts/build_site.py --out __REPO_ROOT__/_site` 与 `__PYTHON_BIN__ __REPO_ROOT__/scripts/lint_site.py __REPO_ROOT__/_site --strict`，再依次运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/publish_site.py --refresh-research close --research-edition <edition_id>`（DAG 先 `stock-study`→`stock-challenger`→`challenger-trials`）与 `__PYTHON_BIN__ __REPO_ROOT__/scripts/publish_site.py --refresh-research verify --research-edition <edition_id>`。
 2. **独立盲审与 RSI**：运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --inspect review-candidate`，交独立审稿人按 6 维 `/30` + 5 项真核验 + 10 路覆盖 + `news_review` + `schedule_checks` + `backfill_rechecks` 复核（核 `news_previous_publication` 和 `news_search_floor_cst`。先落黄金，仅同一候选验签后可用 `reuse_gold_source_evidence: true`，各轨单列异议和结案），运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --append-gold-rsi` 与 `__PYTHON_BIN__ __REPO_ROOT__/scripts/patch_state_dbs.py --append-equity-rsi`（两份 `RSI_PLAYBOOK.md` ≤180 行）。
 3. **发布与验真**：运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py advance <token> publish` → `__PYTHON_BIN__ __REPO_ROOT__/scripts/publish_site.py --edition-token <token>`（排障可用 `__PYTHON_BIN__ -m unittest discover -s __REPO_ROOT__/tests`）→ `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py complete <token>`（返回 2 时核部署并用原令牌重试。运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py status`，仅无推送意图及回执且中止时运行 `__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py fail <token> <具体原因>`）。

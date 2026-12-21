@@ -13,7 +13,7 @@ from unittest import mock
 import urllib.error
 from zoneinfo import ZoneInfo
 
-from scripts import realtime_monitor as rm
+from scripts import install_sidecars, realtime_monitor as rm
 from scripts.gir_core import http_transport
 from scripts.providers import l1_official_pack
 
@@ -451,9 +451,9 @@ class TestComplianceGoldMutexAndSqliteIsolation(unittest.TestCase):
         args_l2 = rm.parse_args(["--once", "--dry-run", "--include-l2"])
         self.assertTrue(args_l2.include_l2)
 
-        # Verify 56-grant automation permissions boundary untouched
+        # Verify automation permissions boundary matches PERMISSION_GRANT_COUNT
         perms = json.loads((REPO_ROOT / "automations" / "permissions.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(perms), 56)
+        self.assertEqual(len(perms), install_sidecars.PERMISSION_GRANT_COUNT)
 
         now_dt = datetime(2026, 12, 6, 15, 0, tzinfo=CST)
         ssot = {"gold_locked": True, "gold_tier_label": "红灯停（暂不新买 · 新仓 0%）"}

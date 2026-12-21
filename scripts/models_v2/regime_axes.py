@@ -365,7 +365,7 @@ def compute_global_regime_axes(
     if cn_us_10y_bp is None and cn10y is not None and us10y is not None:
         cn_us_10y_bp = (cn10y - us10y) * 100.0
     us_2s10s_bp = _f("us_2s10s_slope_bp")
-    if "us_2s10s_slope_bp" not in inputs and us10y is not None and us2y is not None:
+    if "us_2s10s_slope_bp" not in raw and us10y is not None and us2y is not None:
         us_2s10s_bp = (us10y - us2y) * 100.0
     brent, ttf = _f("brent_usd"), _f("ttf_gas_eur")
     e_parts = [

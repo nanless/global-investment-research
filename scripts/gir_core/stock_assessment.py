@@ -8,7 +8,7 @@ from typing import Any
 PE_BASIS = {
     "px_eps": "annual", "px_xbrl": "annual", "px_vc_sec": "annual",
     "hk_px_eps": "annual", "sc_adj_ey": "adjusted", "cn_adj_eps": "adjusted",
-    "ah_pe": "ah_shared", "hk_qt": "rolling",
+    "ah_pe": "ah_shared", "hk_qt": "rolling", "cn_qt": "rolling",
 }
 PE_LABELS = {
     "annual": "年报静态市盈率", "adjusted": "股本调整后年报市盈率",

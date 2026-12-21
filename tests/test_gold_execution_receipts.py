@@ -12,8 +12,12 @@ from unittest.mock import patch
 from gold.dual_track_inputs import replay_gold_inputs, verify_gold_budget
 from scripts import lint_site, publish_site, run_realtime_evaluation
 from scripts.gir_core.gold_authorization import (
-    ENTRY_GATE_IDS, gold_buy_authorized, gold_dual_track_authorization, gold_snapshot_time,
+    ENTRY_GATE_IDS, GOLD_ACTIVE_TIERS, GOLD_HALT_TIER,
+    gold_buy_authorized, gold_dual_track_authorization, gold_snapshot_time,
     gold_left_track_a_clause_allowed,
+)
+from scripts.gir_core.gold_replay import (
+    dual_track_receipt_paths, right_receipt_paths, verified_dual_track_receipts,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +32,7 @@ def opened():
         "tier1_gates": [{"id": key, "passed": True} for key in ENTRY_GATE_IDS],
         "sge_same_ts_premium_rmb": 1.0, "vix_close": 20, "spread_2y_ff_bp": 15,
         "spot_gold_ny_close_usd": 4200, "spot_gold_live_usd": 3900, "spot_gold_2026_peak_usd": 5200,
+        "pboc_gold_reserves_nov_2026": {"consecutive_months_added": 18},
         "gold_dual_track": {"status": "ok", "track_a_pct": 5, "track_b_pct": 2,
                             "effective_vol_ann_pct": 21, "tsmom_clipped": 0.5, "macro_factor": 0.7},
     }
@@ -137,6 +142,77 @@ class GoldExecutionTests(TestCase):
             path.write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "digest"):
                 replay_gold_inputs(root, sample)
+
+    def test_unbounded_auth_fails_closed_unless_diagnostic_explicit(self):
+        original = opened()
+        self.assertEqual(GOLD_ACTIVE_TIERS, frozenset({"Tier 1", "Tier 2", "Tier 3"}))
+        self.assertEqual(GOLD_HALT_TIER, "Tier 0")
+        unbounded = gold_dual_track_authorization(original)
+        self.assertFalse(unbounded["time_valid"])
+        self.assertEqual(unbounded["mode"], "full_red_halt")
+        self.assertTrue(unbounded["hard_halted"])
+        self.assertFalse(unbounded["left_authorized"])
+        self.assertFalse(unbounded["right_authorized"])
+        self.assertEqual(unbounded["left_cap_pct"], 0.0)
+        self.assertEqual(unbounded["right_cap_pct"], 0.0)
+
+        diag = gold_dual_track_authorization(original, allow_unbounded_diagnostic=True)
+        self.assertTrue(diag["time_valid"])
+        self.assertEqual(diag["mode"], "dual_open")
+        self.assertTrue(diag["left_authorized"])
+        self.assertTrue(diag["right_authorized"])
+
+    def test_left_base_only_pins_both_d1_receipts_in_gold_replay(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            def put(relative, content, suffix):
+                digest = sha256(content).hexdigest()
+                path = root / relative / (digest + suffix)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+                return digest, path
+            day = date(2026, 12, 14)
+            clock = "2026-12-15T19:00:00+08:00"
+            pairs = [[(day - timedelta(days=i)).isoformat(), 4200 - i] for i in range(250, -1, -1)]
+            doc = {"captured_at": clock, "daily": {"cmd_XAU": {"pairs": pairs, "received_at": clock}}}
+            commodity, _ = put("equity/state/non_equity_commodities", json.dumps(doc).encode(), ".json")
+            csv = "observation_date,DFII10\n" + "".join(
+                f"{day - timedelta(days=i)},2.5\n" for i in range(2520, 0, -1)
+            )
+            rates, csv_path = put("gold/evidence", csv.encode(), ".csv")
+            evidence = {"commodity_sha256": commodity, "dfii10_sha256": rates, "dfii10_received_at": clock}
+            market = {"edition_id": KEY + "_r2", "as_of_cst": BOUND["cutoff"]}
+            sample = opened() | {
+                "edition_id": KEY + "_r2",
+                "tier_code": "Tier 0",
+                "new_buy_allowed": False,
+                "tier1_passed": 1,
+                "gvz_close": 21,
+                "dfii10_fred_observation_date": day.isoformat(),
+                "spot_gold_ny_close_date": day.isoformat(),
+                "gold_dual_track": {
+                    "mode": "left_base_only",
+                    "left_buy_allowed": True,
+                    "right_buy_allowed": False,
+                    "input_receipts": evidence,
+                },
+            }
+            model, _, _ = replay_gold_inputs(root, sample)
+            dt = sample["gold_dual_track"] | model
+            for key in ("track_a_pct", "track_b_pct", "total_gold_cap_pct"):
+                dt[key] = round(dt[key], 2)
+            sample["gold_dual_track"] = dt
+
+            paths = dual_track_receipt_paths(sample, market)
+            self.assertEqual(set(paths.keys()), {"gold_d1_commodity", "gold_d1_dfii10"})
+            self.assertEqual(right_receipt_paths(sample, market), {})
+            self.assertEqual(right_receipt_paths(sample | {"new_buy_allowed": True}, market), paths)
+            self.assertEqual(verified_dual_track_receipts(root, sample, market), paths)
+
+            # Tampered DFII10 receipt MUST fail verification even under left_base_only!
+            csv_path.write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                verified_dual_track_receipts(root, sample, market)
 
 
 class GoldProseTests(TestCase):

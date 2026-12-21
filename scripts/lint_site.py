@@ -47,6 +47,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from fetch_kline_data import (
     ALL_SHARDS_ORDER, CST, MIN_PUBLISHED_INSTRUMENTS, REQUIRED_PUBLISHED_SERIES, SCHEMA_VERSION,
+    UCITS_YAHOO_FALLBACK_SYMBOLS,
     InstrumentSpec, bar_close_change, cash_kline_market, load_instrument_specs,
 )
 import equity_accuracy_page
@@ -59,6 +60,10 @@ from quote_sessions import cash_bar_day_filter
 from source_links import policy_brief_links
 from inventory_evidence import ETF_FIELDS, inventory_evidence, load_research_json
 from reader_edition_language import clean_reader_html
+from gir_core.compliance_firewall import (
+    scan_crypto_violations as _fw_scan_crypto_violations,
+    scan_gold_violations as _fw_scan_gold_violations,
+)
 from gir_core.gold_authorization import (
     ASHARE_GOLD_LOCKED_STOCKS,
     GOLD_LOCKED_STOCK_CODES,
@@ -66,6 +71,11 @@ from gir_core.gold_authorization import (
     gold_dual_track_authorization,
     gold_left_track_a_clause_allowed,
     gold_track_a_conflict,
+)
+from gir_core.leak_patterns import (
+    CREDIT_RATING_EXEMPT_RE,
+    READER_INTERNAL_LEAK_RE,
+    VERSION_LEAK_RE,
 )
 from state_transaction import state_read_lock
 if __package__:
@@ -143,6 +153,10 @@ EXTERNAL_SCHEMES = (
     "https://",
     "mailto:",
     "tel:",
+)
+_SAME_ORIGIN_PAGES_RE = re.compile(
+    r"^https?://nanless\.github\.io/global-investment-research(?:/|$)",
+    re.IGNORECASE,
 )
 
 FORBIDDEN_URI_SCHEMES = (
@@ -560,13 +574,15 @@ GOLD_CTA_BUY_RE = re.compile(
     r"\b(?:buy\s+gold|accumulate\s+gold|dca\s+into\s+gold)\b)",
     re.IGNORECASE,
 )
+_GOLD_ADVERSATIVE_NEG_LA = r"(?!但|然而|不过|转而|改为|直接|立即)"
 GOLD_DEFER_GUARD_RE = re.compile(
-    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|先别|别|不能|不可|不得|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|暂停|无需|无须|(?<![0-9.])0%\s*(?:严禁|禁止|锁定)?|零配|未在[^。！？；，,]{0,12}|不)"
-    r"(?:现在|今天|今日|当下|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|同步|进行|尝试|建议|允许|任何|新增|直接|冲动|抢跑|追高|凭感觉|猜底|盲目|提前)*"
-    r"\s*(?:补|买|加|建|抄|配置|配仓|定投|低吸|布局|上车|开启|启动|吸纳|购入)"
-    r"|(?:严禁|禁止|不得|不可|切忌|切勿|勿|暂不|不要|别)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,16}(?:与|及|和|或|、|/|／)(?:抢跑|盲目|提前|追高|再|去|主动|新)*\s*(?:补|买|加|建|抄|配置|配仓|定投|低吸|布局|上车|吸纳|购入)"
-    r"|(?:待|等).{0,18}(?:黄灯|绿灯|解锁)|(?:黄灯|绿灯|解锁|过四关|全部过关)(?:亮起|确认)?后|"
-    r"\b(?:do\s+not|never|should\s+not|must\s+not|hold\s+off|pause)\s+(?:buy|add|accumulat|dca)",
+    rf"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|先别|别|不能|不可|不得|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|暂停|无需|无须|(?<![0-9.])0%\s*(?:严禁|禁止|锁定)?|零配|未在(?:{_GOLD_ADVERSATIVE_NEG_LA}[^。！？；，,|]){{0,12}}|不)"
+    r"(?:现在|今天|今日|当下|任何|急于|再|去|主动|新|分批|小批|继续|同步|进行|尝试|建议|允许|新增|冲动|抢跑|追高|凭感觉|猜底|盲目|提前|趁急跌)*"
+    r"(?:(?:新买|买入|买进|加仓|加配|抄底|定投|配置|配仓|建仓|补齐|补足|低吸|布局|上车|吸纳|购入)[/／、与及和或])?[\s“‘「\"*_]*$"
+    rf"|(?:严禁|禁止|不得|不可|切忌|切勿|勿|暂不|不要|别)(?:(?!但|然而|不过|转而|改为|直接|立即|可|应|须|宜|若|建议|推荐|放心|大胆)[^。！？；，,|]){{0,16}}(?:与|及|和|或|、|/|／)(?:抢跑|盲目|提前|追高|再|去|主动|新)*[\s“‘「\"*_]*$"
+    rf"|(?:待|等)(?:{_GOLD_ADVERSATIVE_NEG_LA}[^。！？；，,|]){{0,18}}(?:黄灯|绿灯|解锁)(?:亮起|确认)?(?:后)?(?:再|才|方可|才可)?(?:分批|择机|恢复|重启|小批|再)*[\s“‘「\"*_]*$"
+    rf"|(?:黄灯|绿灯|解锁|过四关|全部过关)(?:亮起|确认)?后(?:{_GOLD_ADVERSATIVE_NEG_LA}[^。！？；，,|]){{0,12}}[\s“‘「\"*_]*$"
+    r"|\b(?:do\s+not|never|should\s+not|must\s+not|hold\s+off|pause)(?:\s+(?:from|on|to))?\s*$",
     re.IGNORECASE,
 )
 _CRYPTO_ACTIVE_BUY_RE = re.compile(
@@ -1356,13 +1372,13 @@ def _check_channel_overview_summaries(parsed: dict[str, ParsedHtml], errors: lis
 
 PCAL_RAW_TIER_RE = re.compile(r"(?<![A-Za-z0-9_])P[012](?![A-Za-z0-9_])")
 
-# The Federal Reserve calls its lower-rated commercial paper series A2/P2.
-# Mask only this qualified credit label, retaining offsets for error excerpts.
-_CP_RATING_RE = re.compile(r"(?<![A-Za-z0-9_])A2/P2(?=级|评级)")
+_PROSE_CREDIT_RATING_EXEMPT_RE = re.compile(r"(?<![A-Za-z0-9_])A2/P2(?=\s*(?:级|评级))")
 
 
 def _prose_priority_tag(text: str) -> re.Match[str] | None:
-    return PCAL_RAW_TIER_RE.search(_CP_RATING_RE.sub(lambda m: " " * len(m[0]), text))
+    masked = CREDIT_RATING_EXEMPT_RE.sub(lambda m: " " * len(m[0]), text)
+    masked = _PROSE_CREDIT_RATING_EXEMPT_RE.sub(lambda m: " " * len(m[0]), masked)
+    return PCAL_RAW_TIER_RE.search(masked)
 
 
 @dataclass
@@ -1797,6 +1813,57 @@ def _is_promotion_gate_unpromoted(
     return True
 
 
+_KNOWN_PROMOTION_TRACKS: tuple[str, ...] = (
+    "a_share",
+    "hk_stock",
+    "us_stock",
+    "non_us_satellites",
+    "commodities",
+    "fixed_income",
+)
+
+
+def _resolve_promoted_tracks(site_manifest: dict | None) -> tuple[bool, dict[str, bool]]:
+    """Return `(all_promoted, promoted_by_track)` from `manifest["promotion_gate_status"]` (fail-closed)."""
+    all_promoted = not _is_promotion_gate_unpromoted(site_manifest)
+    pg = site_manifest.get("promotion_gate_status") if isinstance(site_manifest, dict) else None
+    per_track: dict[str, bool] = {}
+
+    if isinstance(pg, dict):
+        if pg.get("tampered_tracks"):
+            per_track = {tid: False for tid in _KNOWN_PROMOTION_TRACKS}
+            per_track["rates_channels"] = False
+            return False, per_track
+        pbt = pg.get("promoted_by_track")
+        if isinstance(pbt, dict) and pbt:
+            for k, v in pbt.items():
+                per_track[str(k)] = bool(v is True)
+        elif isinstance(pg.get("tracks"), dict) and pg["tracks"]:
+            for k, v in pg["tracks"].items():
+                if isinstance(v, bool):
+                    per_track[str(k)] = v
+                elif isinstance(v, dict):
+                    per_track[str(k)] = bool(v.get("promoted") is True)
+                else:
+                    per_track[str(k)] = False
+        else:
+            for tid in (*_KNOWN_PROMOTION_TRACKS, "rates_channels"):
+                if tid in pg:
+                    v = pg[tid]
+                    if isinstance(v, bool):
+                        per_track[tid] = v
+                    elif isinstance(v, dict):
+                        per_track[tid] = bool(v.get("promoted") is True)
+                    else:
+                        per_track[tid] = False
+
+    if not per_track:
+        per_track = {tid: all_promoted for tid in _KNOWN_PROMOTION_TRACKS}
+    if "rates_channels" not in per_track:
+        per_track["rates_channels"] = bool(per_track.get("fixed_income", all_promoted))
+    return all_promoted, per_track
+
+
 # ---------------------------------------------------------------------------
 # Gate runners
 # ---------------------------------------------------------------------------
@@ -1982,7 +2049,13 @@ def run_gate_s2(
                     f"[S2] {rel_path}:{link.lineno}: forbidden URI scheme in <{link.tag} {link.attr}>: {raw_ref!r}"
                 )
                 continue
-            if lower_ref.startswith(EXTERNAL_SCHEMES):
+            same_origin_m = _SAME_ORIGIN_PAGES_RE.match(raw_ref)
+            effective_ref = (
+                "/" + raw_ref[same_origin_m.end():].lstrip("/")
+                if same_origin_m
+                else raw_ref
+            )
+            if not same_origin_m and lower_ref.startswith(EXTERNAL_SCHEMES):
                 continue
             if raw_ref.startswith("//"):
                 errors.append(
@@ -1991,10 +2064,10 @@ def run_gate_s2(
                 continue
 
             # Pure "#" is a standard HTML top-of-page / interactive anchor.
-            if raw_ref == "#":
+            if effective_ref == "#":
                 continue
 
-            parsed = urllib.parse.urlsplit(raw_ref)
+            parsed = urllib.parse.urlsplit(effective_ref)
             if parsed.scheme:
                 errors.append(
                     f"[S2] {rel_path}:{link.lineno}: unsupported URI scheme '{parsed.scheme}:' in <{link.tag} {link.attr}>: {raw_ref!r}"
@@ -2094,6 +2167,30 @@ def _iter_json_dicts(obj: object, prefix: str = "") -> Iterable[tuple[str, dict]
             yield from _iter_json_dicts(v, f"{prefix}[{idx}]")
 
 
+def _is_benign_gold_firewall_hit(v: dict) -> bool:
+    """Exclude explicit 0% lock declarations (e.g. '新增黄金配置严格0%') and rumor-debunked '抄底价' nouns."""
+    if v.get("rule") != "gold_red_light":
+        return False
+    match = str(v.get("match") or "")
+    snippet = str(v.get("snippet") or "")
+    if not match or not snippet:
+        return False
+    if re.search(rf"{re.escape(match)}\s*(?:严格|严锁|锁定|保持|维持|均为|仍为)?\s*(?:为|在)?\s*0(?:\.0+)?\s*%", snippet):
+        return True
+    if match.endswith("配置") and re.search(
+        rf"{re.escape(match)}\s*(?:仍|均|仍旧|一律)?(?:取决于|受限于|受制于|以[^。！？；，,]{{0,8}}为准|按[^。！？；，,]{{0,8}}规则)",
+        snippet,
+    ):
+        return True
+    if (
+        match.endswith("抄底")
+        and re.search(rf"{re.escape(match)}价(?:格|位)?", snippet)
+        and re.search(r"误导|谣言|证伪|辟谣|警惕|勿信", snippet)
+    ):
+        return True
+    return False
+
+
 def _scan_embedded_json_payload(
     rel_path: str,
     json_id: str,
@@ -2163,53 +2260,32 @@ def _scan_embedded_json_payload(
                     restricted_hits += 1
                     break
         if check_eng and crypto_hits < 5:
-            for raw_seg in re.split(r"[\n。！？；，,]+", val):
-                seg = " ".join(raw_seg.split())
-                if not seg:
-                    continue
-                for m_c in _CRYPTO_ACTIVE_BUY_RE.finditer(seg):
-                    if not _crypto_action_is_guarded(seg, m_c):
-                        win = seg[max(0, m_c.start() - 36) : min(len(seg), m_c.end() + 36)]
-                        errors.append(
-                            f"[{gate_tag}] {rel_path}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
-                            f"in #{json_id} ({field_path}): {win!r}"
-                        )
-                        crypto_hits += 1
-                        break
+            for v_c in _fw_scan_crypto_violations(val):
+                errors.append(
+                    f"[{gate_tag}] {rel_path}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
+                    f"in #{json_id} ({field_path}): {v_c['snippet']!r}"
+                )
+                crypto_hits += 1
                 if crypto_hits >= 5:
                     break
         if check_gold_tier0 and gold_hits < 5:
-            for raw_sent in re.split(r"[\n。！？；|]+", val):
-                sent = " ".join(raw_sent.split())
-                if not sent:
+            for v_g in _fw_scan_gold_violations(
+                val,
+                allow_left_track_a=allow_gold_left_track_a,
+                max_cap_pct=gold_left_cap_pct,
+            ):
+                if _is_benign_gold_firewall_hit(v_g):
                     continue
-                prev_seg = ""
-                for raw_seg in re.split(r"[，,]+", sent):
-                    seg = " ".join(raw_seg.split())
-                    if not seg:
-                        continue
-                    if gold_track_a_conflict(seg, allowed=allow_gold_left_track_a, cap=gold_left_cap_pct):
-                        errors.append(f"[{gate_tag}] {rel_path}: Gold Tier 0 mutex violation in #{json_id}: {seg!r}")
-                        gold_hits += 1
-                        continue
-                    for m_g in GOLD_ACTIVE_BUY_RE.finditer(seg):
-                        if not _gold_action_is_guarded(
-                            seg,
-                            m_g,
-                            allow_left_track_a=allow_gold_left_track_a,
-                            max_cap_pct=gold_left_cap_pct,
-                            prev_seg=prev_seg,
-                        ):
-                            win = seg[max(0, m_g.start() - 36) : min(len(seg), m_g.end() + 36)]
-                            errors.append(
-                                f"[{gate_tag}] {rel_path}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
-                                f"in #{json_id} ({field_path}): {win!r}"
-                            )
-                            gold_hits += 1
-                            break
-                    prev_seg = seg
-                    if gold_hits >= 5:
-                        break
+                if v_g["rule"] == "gold_track_a_conflict":
+                    errors.append(
+                        f"[{gate_tag}] {rel_path}: Gold Tier 0 mutex violation in #{json_id}: {v_g['snippet']!r}"
+                    )
+                else:
+                    errors.append(
+                        f"[{gate_tag}] {rel_path}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
+                        f"in #{json_id} ({field_path}): {v_g['snippet']!r}"
+                    )
+                gold_hits += 1
                 if gold_hits >= 5:
                     break
 
@@ -2224,6 +2300,7 @@ def run_gate_s3(
     gold_new_buy_blocked: bool = False,
     allow_gold_left_track_a: bool = False,
     gold_left_cap_pct: float = 7.0,
+    profile: str = "lab",
 ) -> None:
     """Gate S3: Zero PII, local paths, secrets, unresolved directives, raw Markdown, NaN/[object Object], or JSON payload leaks."""
     for p in all_files:
@@ -2324,6 +2401,23 @@ def run_gate_s3(
                 errors.append(
                     f"[S3] {rel_path}: leaked internal engineering/tier/path term in public prose -> {snippet!r}"
                 )
+            if profile == "reader" and not rel_path.startswith("research/snapshots/"):
+                m_ver = VERSION_LEAK_RE.search(doc.visible_text)
+                if m_ver:
+                    snippet = " ".join(
+                        doc.visible_text[max(0, m_ver.start() - 18) : min(len(doc.visible_text), m_ver.end() + 18)].split()
+                    )
+                    errors.append(
+                        f"[S3] {rel_path}: leaked internal version tag ({m_ver.group(0)}) in reader HTML -> {snippet!r}"
+                    )
+                m_rleak = READER_INTERNAL_LEAK_RE.search(doc.visible_text)
+                if m_rleak:
+                    snippet = " ".join(
+                        doc.visible_text[max(0, m_rleak.start() - 18) : min(len(doc.visible_text), m_rleak.end() + 18)].split()
+                    )
+                    errors.append(
+                        f"[S3] {rel_path}: leaked internal reader-forbidden term ({m_rleak.group(0)}) in reader HTML -> {snippet!r}"
+                    )
             m_pcal_tier = _prose_priority_tag(doc.visible_text)
             if m_pcal_tier:
                 snippet = " ".join(
@@ -2836,49 +2930,35 @@ def _crypto_action_is_guarded(text: str, action: re.Match) -> bool:
 
 
 def _check_crypto_firewall(doc: ParsedHtml, errors: list[str], *, gate_tag: str = "S6") -> None:
-    """Enforce PBOC Doc 42 (银发〔2026〕42号) across visible HTML text, CTAs, and wrapped SVG <text> lines."""
+    """Enforce PBOC Doc 42 (银发〔2026〕42号) via unified compliance_firewall across CTAs, HTML, and SVG."""
     page = doc.rel_path
     hits = 0
     for cta in doc.ctas:
-        for m in _CRYPTO_ACTIVE_BUY_RE.finditer(cta.text):
-            if not _crypto_action_is_guarded(cta.text, m):
-                errors.append(
-                    f"[{gate_tag}] {page}:{cta.lineno}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
-                    f"in CTA <{cta.tag}>: {cta.text!r}"
-                )
-                hits += 1
-                break
+        if _fw_scan_crypto_violations(cta.text):
+            errors.append(
+                f"[{gate_tag}] {page}:{cta.lineno}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
+                f"in CTA <{cta.tag}>: {cta.text!r}"
+            )
+            hits += 1
+            if hits >= 5:
+                return
+    for v in _fw_scan_crypto_violations(doc.visible_text):
+        errors.append(
+            f"[{gate_tag}] {page}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
+            f"in visible text: {v['snippet']!r}"
+        )
+        hits += 1
         if hits >= 5:
             return
-    for raw_line in re.split(r"[\n。！？；，,]+", doc.visible_text):
-        line = " ".join(raw_line.split())
-        if not line:
-            continue
-        for m in _CRYPTO_ACTIVE_BUY_RE.finditer(line):
-            if not _crypto_action_is_guarded(line, m):
-                win = line[max(0, m.start() - 45) : min(len(line), m.end() + 45)]
-                errors.append(
-                    f"[{gate_tag}] {page}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
-                    f"in visible text: {win!r}"
-                )
-                hits += 1
-                if hits >= 5:
-                    return
     for svg_line in _extract_svg_joined_lines(doc.raw_text):
-        for raw_seg in re.split(r"[\n。！？；，,]+", svg_line):
-            seg = " ".join(raw_seg.split())
-            if not seg:
-                continue
-            for m in _CRYPTO_ACTIVE_BUY_RE.finditer(seg):
-                if not _crypto_action_is_guarded(seg, m):
-                    win = seg[max(0, m.start() - 45) : min(len(seg), m.end() + 45)]
-                    errors.append(
-                        f"[{gate_tag}] {page}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
-                        f"in SVG text: {win!r}"
-                    )
-                    hits += 1
-                    if hits >= 5:
-                        return
+        for v in _fw_scan_crypto_violations(svg_line):
+            errors.append(
+                f"[{gate_tag}] {page}: PBOC Doc 42 (银发〔2026〕42号) crypto firewall violation "
+                f"in SVG text: {v['snippet']!r}"
+            )
+            hits += 1
+            if hits >= 5:
+                return
 
 
 def _resolve_gold_left_track_a_policy(gold_snap: dict | None, market_state: dict | None) -> tuple[bool, float]:
@@ -2924,12 +3004,19 @@ def _check_gold_tier0_mutex(
 
     # 2. Check all buttons / links for unguarded active buy-gold CTAs.
     for cta in doc.ctas:
-        if any(
+        cta_hit = bool(
+            _fw_scan_gold_violations(
+                cta.text,
+                allow_left_track_a=allow_gold_left_track_a,
+                max_cap_pct=gold_left_cap_pct,
+            )
+        ) or any(
             not _gold_action_is_guarded(
                 cta.text, match, allow_left_track_a=allow_gold_left_track_a, max_cap_pct=gold_left_cap_pct
             )
             for match in GOLD_CTA_BUY_RE.finditer(cta.text)
-        ):
+        )
+        if cta_hit:
             errors.append(
                 f"[S6] {page}:{cta.lineno}: Gold Tier 0 mutex violation — active buy-gold "
                 f"CTA <{cta.tag}>: {cta.text!r}"
@@ -2964,66 +3051,43 @@ def _check_gold_tier0_mutex(
             if gold_track_a_conflict(part, allowed=allow_gold_left_track_a, cap=gold_left_cap_pct):
                 errors.append(f"[S6] {page}: unauthorized Track A: {part[:160]!r}")
 
-    # 3. Scan visible prose per sub-clause (zero whole-sentence short-circuiting!).
+    # 3. Scan visible prose via unified compliance_firewall (NFKC, zero-width, asset-before-verb, pivots).
     prose_hits = 0
-    for raw_sent in re.split(r"[\n。！？；|]+", vis):
-        sent = " ".join(raw_sent.split())
-        if not sent:
+    for v in _fw_scan_gold_violations(
+        vis,
+        allow_left_track_a=allow_gold_left_track_a,
+        max_cap_pct=gold_left_cap_pct,
+    ):
+        if _is_benign_gold_firewall_hit(v):
             continue
-        prev_seg = ""
-        for raw_line in re.split(r"[，,]+", sent):
-            line = " ".join(raw_line.split())
-            if not line:
-                continue
-            if page != "scorecard.html" and gold_track_a_conflict(line, allowed=allow_gold_left_track_a, cap=gold_left_cap_pct):
-                errors.append(f"[S6] {page}: Gold Tier 0 mutex violation — unauthorized Track A: {line[:160]!r}")
-                continue
-            for m in GOLD_ACTIVE_BUY_RE.finditer(line):
-                win = line[max(0, m.start() - 45) : min(len(line), m.end() + 45)]
-                if not _gold_action_is_guarded(
-                    line,
-                    m,
-                    allow_left_track_a=allow_gold_left_track_a,
-                    max_cap_pct=gold_left_cap_pct,
-                    prev_seg=prev_seg,
-                ):
-                    errors.append(
-                        f"[S6] {page}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
-                        f"in visible text: {win!r}"
-                    )
-                    prose_hits += 1
-                    if prose_hits >= 5:
-                        return
-            prev_seg = line
+        if v["rule"] == "gold_track_a_conflict":
+            if page != "scorecard.html":
+                errors.append(f"[S6] {page}: Gold Tier 0 mutex violation — unauthorized Track A: {v['snippet']!r}")
+            continue
+        errors.append(
+            f"[S6] {page}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
+            f"in visible text: {v['snippet']!r}"
+        )
+        prose_hits += 1
+        if prose_hits >= 5:
+            return
 
-    # 4. Also scan joined wrapped <text> lines inside <svg> charts (closes wrapped SVG line-break bypass).
+    # 4. Also scan joined wrapped <text> lines inside <svg> charts via unified compliance_firewall.
     for svg_line in _extract_svg_joined_lines(doc.raw_text):
-        for raw_sent in re.split(r"[\n。！？；|]+", svg_line):
-            sent = " ".join(raw_sent.split())
-            if not sent:
+        for v in _fw_scan_gold_violations(
+            svg_line,
+            allow_left_track_a=allow_gold_left_track_a,
+            max_cap_pct=gold_left_cap_pct,
+        ):
+            if _is_benign_gold_firewall_hit(v):
                 continue
-            prev_seg = ""
-            for raw_seg in re.split(r"[，,]+", sent):
-                seg = " ".join(raw_seg.split())
-                if not seg:
-                    continue
-                for m in GOLD_ACTIVE_BUY_RE.finditer(seg):
-                    if not _gold_action_is_guarded(
-                        seg,
-                        m,
-                        allow_left_track_a=allow_gold_left_track_a,
-                        max_cap_pct=gold_left_cap_pct,
-                        prev_seg=prev_seg,
-                    ):
-                        win = seg[max(0, m.start() - 45) : min(len(seg), m.end() + 45)]
-                        errors.append(
-                            f"[S6] {page}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
-                            f"in wrapped SVG text: {win!r}"
-                        )
-                        prose_hits += 1
-                        if prose_hits >= 5:
-                            return
-                prev_seg = seg
+            errors.append(
+                f"[S6] {page}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
+                f"in wrapped SVG text: {v['snippet']!r}"
+            )
+            prose_hits += 1
+            if prose_hits >= 5:
+                return
 
 
 def _gold_action_is_guarded(
@@ -3036,8 +3100,7 @@ def _gold_action_is_guarded(
 ) -> bool:
     """A nearby mention of the red light or past holdings cannot excuse an action."""
     before = re.split(r"[。！？；，,\n|]", text[:action.start()])[-1]
-    scoped = before[-28:] + action.group()
-    if GOLD_DEFER_GUARD_RE.search(scoped):
+    if GOLD_DEFER_GUARD_RE.search(before[-28:]):
         return True
     if not allow_left_track_a:
         return False
@@ -4134,24 +4197,262 @@ def run_gate_s6(
                     f"[S6] {path}: expected exactly 1 <h1> heading for accessibility, found {doc.h1_count}"
                 )
 
-    # 8b. Reader profile Promotion Gate enforcement (Gate S6; empty <tbody> is enforced once in Gate S5).
-    if profile == "reader":
-        all_tracks_unpromoted = _is_promotion_gate_unpromoted(site_manifest, parsed_htmls)
-        for path, doc in sorted(parsed_htmls.items()):
-            if path.startswith("research/snapshots/"):
-                continue
+    # 8b. Reader profile Promotion Gate real DOM enforcement & Gold Track A whitelist enforcement (Gate S6).
+    _REQUIRED_REGIME_AXES = (
+        "global_usd_liquidity",
+        "china_credit_policy",
+        "inflation_real_rates",
+        "cross_asset_vol_stress",
+        "global_growth_capex_supply",
+    )
+    _NON_WHITELIST_GOLD_ETF_RE = re.compile(
+        r"(?<![A-Za-z0-9])(?:"
+        + "|".join(re.escape(c) for c in sorted(GOLD_ETF_CODES - {"518660", "518850"}))
+        + r")(?![A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+    _FORBIDDEN_UNPROMOTED_BADGE_RE = re.compile(r"偏空承压|偏多托底")
+    _FORBIDDEN_UNPROMOTED_VAL_RE = re.compile(r"(?:本期相对估值|综合估值偏离)\s*[+-]\d+(?:\.\d+)?%")
+    _TRACK_A_CLAIM_RE = re.compile(
+        r"实物金左侧\s*Track\s*A|Track\s*A\s*[·•]|左侧底仓\s*≤|Track\s*A\s*实物金上限",
+        re.IGNORECASE,
+    )
+    _TRACK_A_CARD_CLASS_RE = re.compile(
+        r"(?:^|[-_])(?:card|tile|item|row|pill|badge|etf|gold|box|panel|banner)(?:$|[-_])",
+        re.IGNORECASE,
+    )
+
+    all_tracks_promoted, promoted_by_track = _resolve_promoted_tracks(site_manifest)
+    any_track_unpromoted = not all_tracks_promoted
+    a_share_promoted = bool(promoted_by_track.get("a_share", all_tracks_promoted))
+
+    class _DomSliceExtractor(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=True)
+            self._depth = 0
+            self._rt_depth: int | None = None
+            self._causal_depth: int | None = None
+            self._causal_th_depth: int | None = None
+            self._card_depth: int | None = None
+            self._cur_card_track_id = ""
+            self._cur_card_promoted = False
+            self._tr_depth: int | None = None
+            self._regime_depth: int | None = None
+            # Stack of non-table block/card units: (depth, has_nested_table, chunks)
+            self._unit_stack: list[list[object]] = []
+            self.rt_non_promoted_texts: list[str] = []
+            self.causal_texts: list[str] = []
+            self.causal_th_texts: list[str] = []
+            self._cur_causal_th_text: list[str] = []
+            self.causal_has_val_cls = False
+            self.score_cards: list[tuple[str, str, bool]] = []
+            self._cur_card_text: list[str] = []
+            self._cur_card_has_val_cls = False
+            self.tr_rows: list[str] = []
+            self._cur_tr_text: list[str] = []
+            self.card_units: list[str] = []
+            self.regime_axis_ids: set[str] = set()
+            self.regime_section_count_attr: str | None = None
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            t = tag.lower()
+            is_void = t in VOID_ELEMENTS
+            if not is_void:
+                self._depth += 1
+            adict = {k.lower(): (v or "") for k, v in attrs}
+            elem_id = adict.get("id", "")
+            cls_set = set(adict.get("class", "").split())
+            if self._rt_depth is None and ("rt-eval-section" in cls_set or elem_id == "sec-realtime-eval"):
+                self._rt_depth = self._depth if not is_void else None
+            if self._causal_depth is None and ("causal-panel" in cls_set or elem_id == "sec-ashare-causal"):
+                self._causal_depth = self._depth if not is_void else None
+            if self._causal_depth is not None:
+                if t == "th" and self._causal_th_depth is None and not is_void:
+                    self._causal_th_depth = self._depth
+                    self._cur_causal_th_text = []
+                if t == "td" and ("val-pos" in cls_set or "val-neg" in cls_set):
+                    self.causal_has_val_cls = True
+            if self._regime_depth is None and elem_id == "sec-regime-axes":
+                self._regime_depth = self._depth if not is_void else None
+                self.regime_section_count_attr = adict.get("data-regime-axes")
+            if self._regime_depth is not None and adict.get("data-axis-id"):
+                self.regime_axis_ids.add(adict["data-axis-id"])
+            if self._card_depth is None and "gaa-score-card" in cls_set and self._regime_depth is None:
+                self._card_depth = self._depth if not is_void else None
+                tid = adict.get("data-track-id", "").strip()
+                self._cur_card_track_id = tid
+                if tid:
+                    promo_key = "fixed_income" if tid == "rates_channels" else tid
+                    self._cur_card_promoted = bool(
+                        promoted_by_track.get(tid, promoted_by_track.get(promo_key, False))
+                    )
+                else:
+                    self._cur_card_promoted = all_tracks_promoted
+                self._cur_card_text = []
+                self._cur_card_has_val_cls = False
+            elif self._card_depth is not None and ("val-pos" in cls_set or "val-neg" in cls_set):
+                self._cur_card_has_val_cls = True
+            if t == "tr" and self._tr_depth is None and not is_void:
+                self._tr_depth = self._depth
+                self._cur_tr_text = []
+            if t == "table":
+                for entry in self._unit_stack:
+                    entry[1] = True
+            if not is_void and (
+                t in ("article", "aside", "li", "p", "figcaption")
+                or (t == "div" and any(_TRACK_A_CARD_CLASS_RE.search(c) for c in cls_set))
+                or (t == "section" and any(_TRACK_A_CARD_CLASS_RE.search(c) for c in cls_set))
+            ):
+                self._unit_stack.append([self._depth, False, []])
+
+        def handle_endtag(self, tag: str) -> None:
+            t = tag.lower()
+            if t in VOID_ELEMENTS:
+                return
+            if self._unit_stack and self._unit_stack[-1][0] == self._depth:
+                _, has_table, chunks = self._unit_stack.pop()
+                if not has_table:
+                    unit_txt = " ".join("".join(chunks).split())  # type: ignore[arg-type]
+                    if unit_txt and len(unit_txt) <= 600:
+                        self.card_units.append(unit_txt)
+            if self._tr_depth is not None and self._depth == self._tr_depth:
+                self.tr_rows.append(" ".join("".join(self._cur_tr_text).split()))
+                self._tr_depth = None
+            if self._card_depth is not None and self._depth == self._card_depth:
+                self.score_cards.append(
+                    (
+                        self._cur_card_track_id,
+                        " ".join("".join(self._cur_card_text).split()),
+                        self._cur_card_has_val_cls,
+                    )
+                )
+                self._card_depth = None
+                self._cur_card_track_id = ""
+                self._cur_card_promoted = False
+            if self._causal_th_depth is not None and self._depth == self._causal_th_depth:
+                self.causal_th_texts.append(" ".join("".join(self._cur_causal_th_text).split()))
+                self._causal_th_depth = None
+            if self._regime_depth is not None and self._depth == self._regime_depth:
+                self._regime_depth = None
+            if self._causal_depth is not None and self._depth == self._causal_depth:
+                self._causal_depth = None
+            if self._rt_depth is not None and self._depth == self._rt_depth:
+                self._rt_depth = None
+            self._depth = max(0, self._depth - 1)
+
+        def handle_data(self, data: str) -> None:
+            if not data:
+                return
+            if self._rt_depth is not None:
+                in_promoted_card = self._card_depth is not None and self._cur_card_promoted
+                in_promoted_causal = self._causal_depth is not None and a_share_promoted
+                if not in_promoted_card and not in_promoted_causal:
+                    self.rt_non_promoted_texts.append(data)
+            if self._causal_depth is not None:
+                self.causal_texts.append(data)
+            if self._causal_th_depth is not None:
+                self._cur_causal_th_text.append(data)
+            if self._card_depth is not None:
+                self._cur_card_text.append(data)
+            if self._tr_depth is not None:
+                self._cur_tr_text.append(data)
+            for entry in self._unit_stack:
+                entry[2].append(data)  # type: ignore[attr-defined]
+
+    for path, doc in sorted(parsed_htmls.items()):
+        if path.startswith("research/snapshots/"):
+            continue
+        extractor = _DomSliceExtractor()
+        extractor.feed(doc.raw_text)
+        extractor.close()
+
+        # Non-whitelist gold ETFs (e.g. 518880) must NEVER carry Track A authorization in any profile
+        # across table rows AND non-table cards/sections.
+        track_a_violated = False
+        for unit_txt in (*extractor.tr_rows, *extractor.card_units):
+            if _TRACK_A_CLAIM_RE.search(unit_txt):
+                m_non_wl = _NON_WHITELIST_GOLD_ETF_RE.search(unit_txt)
+                if m_non_wl and "518660" not in unit_txt and "518850" not in unit_txt:
+                    errors.append(
+                        f"[S6] {path}: non-whitelist gold ETF {m_non_wl.group(0)} illegally carries Track A badge -> {unit_txt[:80]!r}"
+                    )
+                    track_a_violated = True
+                    break
+        if track_a_violated:
+            pass
+
+        if profile == "reader":
             for problem in _dual_track_reader_issues(path, doc.raw_text):
                 errors.append(f"[S6] {path}: {problem}")
             if UNPROMOTED_DIRECTIONAL_RE.search(doc.raw_text):
                 detail = (
                     "promotion_gate_status is not fully promoted"
-                    if all_tracks_unpromoted
+                    if any_track_unpromoted
                     else "unpromoted directional markers are unconditionally forbidden in reader profile"
                 )
                 errors.append(
                     f"[S6] {path}: forbidden unpromoted directional prediction badge "
                     f"(data-unpromoted-directional) rendered in reader profile ({detail})"
                 )
+            if "sec-realtime-eval" in doc.ids and 'data-model-build-state="unavailable"' not in doc.raw_text:
+                if "sec-regime-axes" not in doc.ids:
+                    errors.append(f"[S6] {path}: missing #sec-regime-axes 5-axis panel inside #sec-realtime-eval")
+                else:
+                    missing_axes = [a for a in _REQUIRED_REGIME_AXES if a not in extractor.regime_axis_ids]
+                    if extractor.regime_section_count_attr != "5" or missing_axes:
+                        errors.append(
+                            f"[S6] {path}: #sec-regime-axes incomplete (data-regime-axes={extractor.regime_section_count_attr!r}, missing={missing_axes})"
+                        )
+            if any_track_unpromoted:
+                rt_blob = " ".join("".join(extractor.rt_non_promoted_texts).split())
+                if rt_blob:
+                    m_b = _FORBIDDEN_UNPROMOTED_BADGE_RE.search(rt_blob)
+                    if m_b:
+                        errors.append(
+                            f"[S6] {path}: unpromoted reader #sec-realtime-eval leaked directional badge {m_b.group(0)!r}"
+                        )
+                    m_v = _FORBIDDEN_UNPROMOTED_VAL_RE.search(rt_blob)
+                    if m_v:
+                        errors.append(
+                            f"[S6] {path}: unpromoted reader #sec-realtime-eval leaked signed relative valuation {m_v.group(0)!r}"
+                        )
+            if not a_share_promoted:
+                causal_blob = " ".join("".join(extractor.causal_texts).split())
+                if causal_blob:
+                    m_b = _FORBIDDEN_UNPROMOTED_BADGE_RE.search(causal_blob)
+                    if m_b:
+                        errors.append(
+                            f"[S6] {path}: unpromoted reader #sec-ashare-causal leaked directional badge {m_b.group(0)!r}"
+                        )
+                    m_v = _FORBIDDEN_UNPROMOTED_VAL_RE.search(causal_blob)
+                    if m_v:
+                        errors.append(
+                            f"[S6] {path}: unpromoted reader #sec-ashare-causal leaked signed relative valuation {m_v.group(0)!r}"
+                        )
+                if any(th == "本期相对估值" for th in extractor.causal_th_texts):
+                    errors.append(
+                        f"[S6] {path}: unpromoted reader #sec-ashare-causal leaked directional table header <th>本期相对估值</th>"
+                    )
+                if extractor.causal_has_val_cls:
+                    errors.append(
+                        f"[S6] {path}: unpromoted reader #sec-ashare-causal leaked directional valuation cell (.val-pos/.val-neg)"
+                    )
+            for card_tid, card_txt, has_val_cls in extractor.score_cards:
+                if card_tid:
+                    promo_key = "fixed_income" if card_tid == "rates_channels" else card_tid
+                    card_is_promoted = bool(
+                        promoted_by_track.get(card_tid, promoted_by_track.get(promo_key, False))
+                    )
+                else:
+                    card_is_promoted = all_tracks_promoted
+                if card_is_promoted:
+                    continue
+                m_cv = _FORBIDDEN_UNPROMOTED_VAL_RE.search(card_txt)
+                if m_cv or has_val_cls:
+                    errors.append(
+                        f"[S6] {path}: unpromoted reader .gaa-score-card leaked directional valuation ({m_cv.group(0) if m_cv else 'val-pos/val-neg'}) -> {card_txt[:70]!r}"
+                    )
+                    break
 
     # 9. Permanent-invariant scan on reports/*.html & guide.html (Gate S6).
     for path, doc in sorted(parsed_htmls.items()):
@@ -4235,34 +4536,16 @@ def run_gate_s6(
                     )
                 if gold_new_buy_blocked:
                     pcal_gold_hits = 0
-                    for raw_sent in re.split(r"[\n。！？；|]+", pcal_snap.inner_text):
-                        sent = " ".join(raw_sent.split())
-                        if not sent:
-                            continue
-                        prev_seg = ""
-                        for raw_line in re.split(r"[，,]+", sent):
-                            line = " ".join(raw_line.split())
-                            if not line:
-                                continue
-                            for m_g in GOLD_ACTIVE_BUY_RE.finditer(line):
-                                if not _gold_action_is_guarded(
-                                    line,
-                                    m_g,
-                                    allow_left_track_a=allow_gold_left_track_a,
-                                    max_cap_pct=gold_left_cap_pct,
-                                    prev_seg=prev_seg,
-                                ):
-                                    win = line[max(0, m_g.start() - 40) : min(len(line), m_g.end() + 40)]
-                                    errors.append(
-                                        f"[S6] index.html: #sec-policy-calendar Gold Tier 0 mutex violation — "
-                                        f"unguarded buy-gold directive: {win!r}"
-                                    )
-                                    pcal_gold_hits += 1
-                                    if pcal_gold_hits >= 5:
-                                        break
-                            prev_seg = line
-                            if pcal_gold_hits >= 5:
-                                break
+                    for v_g in _fw_scan_gold_violations(
+                        pcal_snap.inner_text,
+                        allow_left_track_a=allow_gold_left_track_a,
+                        max_cap_pct=gold_left_cap_pct,
+                    ):
+                        errors.append(
+                            f"[S6] index.html: #sec-policy-calendar Gold Tier 0 mutex violation — "
+                            f"unguarded buy-gold directive: {v_g['snippet']!r}"
+                        )
+                        pcal_gold_hits += 1
                         if pcal_gold_hits >= 5:
                             break
         # 10b. Verify uncapped per-market news radar (#sec-market-news) on latest daily pages
@@ -4288,33 +4571,15 @@ def run_gate_s6(
                 )
             if gold_new_buy_blocked:
                 m_gold_hits = 0
-                for raw_sent in re.split(r"[\n。！？；|]+", m_snap.inner_text):
-                    sent = " ".join(raw_sent.split())
-                    if not sent:
-                        continue
-                    prev_seg = ""
-                    for raw_line in re.split(r"[，,]+", sent):
-                        line = " ".join(raw_line.split())
-                        if not line:
-                            continue
-                        for m_g in GOLD_ACTIVE_BUY_RE.finditer(line):
-                            if not _gold_action_is_guarded(
-                                line,
-                                m_g,
-                                allow_left_track_a=allow_gold_left_track_a,
-                                max_cap_pct=gold_left_cap_pct,
-                                prev_seg=prev_seg,
-                            ):
-                                win = line[max(0, m_g.start() - 40) : min(len(line), m_g.end() + 40)]
-                                errors.append(
-                                    f"[S6] {m_daily_path}: #sec-market-news Gold Tier 0 mutex violation: {win!r}"
-                                )
-                                m_gold_hits += 1
-                                if m_gold_hits >= 5:
-                                    break
-                        prev_seg = line
-                        if m_gold_hits >= 5:
-                            break
+                for v_g in _fw_scan_gold_violations(
+                    m_snap.inner_text,
+                    allow_left_track_a=allow_gold_left_track_a,
+                    max_cap_pct=gold_left_cap_pct,
+                ):
+                    errors.append(
+                        f"[S6] {m_daily_path}: #sec-market-news Gold Tier 0 mutex violation: {v_g['snippet']!r}"
+                    )
+                    m_gold_hits += 1
                     if m_gold_hits >= 5:
                         break
 
@@ -4368,8 +4633,14 @@ def check_s7_roster(
             for field in ("code", "name", "shard", "group", "market", "currency", "unit", "market_label", "category", "dossier_key")
         ):
             errors.append(f"[S7] K-line instrument {symbol!r} has mismatched canonical metadata")
-        if row is not None and spec.kind == "ucits_ft" and row.get("provider") != "ft_chartapi":
-            errors.append(f"[S7] K-line instrument {symbol!r} must use the listed FT market-price series")
+        if row is not None and spec.kind == "ucits_ft":
+            allowed_providers = (
+                {"ft_chartapi", "yahoo_lse_usd"}
+                if spec.provider_symbol in UCITS_YAHOO_FALLBACK_SYMBOLS
+                else {"ft_chartapi"}
+            )
+            if row.get("provider") not in allowed_providers:
+                errors.append(f"[S7] K-line instrument {symbol!r} must use the listed FT market-price series")
         failure = failures.get(symbol)
         if failure is not None and (
             failure.get("shard") != spec.shard
@@ -4971,6 +5242,7 @@ def _lint_site(site_dir: Path, *, strict: bool, requested_profile: str = "auto")
             gold_new_buy_blocked=gold_new_buy_blocked,
             allow_gold_left_track_a=allow_gold_left_track_a,
             gold_left_cap_pct=gold_left_cap_pct,
+            profile=profile,
         )
 
         # Gate S4: Vector SVG chart integrity.

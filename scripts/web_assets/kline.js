@@ -72,6 +72,7 @@
     ft_batch: "离岸ETF日线",
     ft_chartapi: "离岸ETF日线",
     ft: "离岸ETF日线",
+    yahoo_lse_usd: "雅虎财经（伦交所美元）",
     coinbase: "离岸现货参考(只读)",
     coinbase_candles: "离岸现货参考(只读)",
     cnbc_harmony: "国际公开日线",

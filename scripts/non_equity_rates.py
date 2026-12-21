@@ -19,9 +19,11 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.http_transport import HostRateLimiter, fetch_bytes as transport_fetch_bytes
     from .providers import fed_h15
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from gir_core.http_transport import HostRateLimiter, fetch_bytes as transport_fetch_bytes
     from providers import fed_h15
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -38,6 +40,8 @@ NY_API = "https://markets.newyorkfed.org/api/rates"
 CF_API = "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/"
 ECB_API = "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP+JPY+HKD+CNY+KRW+CHF+CAD+AUD+INR.EUR.SP00.A"
 HK_API = "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity"
+HK_GOVBOND_API = "https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/gov-bond/instit-bond-price-yield-daily"
+HK_EFBN_API = "https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/efbn/efbn-yield-daily"
 SSE_API = "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/204001?select=date,open,high,low,close,volume&begin=-500&end=-1"
 FDR_API = "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/FrrHis"
 METHODS = {
@@ -45,6 +49,7 @@ METHODS = {
     "treasury": "https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics",
     "funding": "https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates",
     "hkma": "https://apidocs.hkma.gov.hk/documentation/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity/",
+    "hk_govbond": "https://apidocs.hkma.gov.hk/documentation/market-data-and-statistics/monthly-statistical-bulletin/gov-bond/instit-bond-price-yield-daily/",
     "ecb": "https://data.ecb.europa.eu/methodology/exchange-rates",
     "dr": "https://www.chinamoney.com.cn/chinese/index.html",
     "fdr": "https://www.chinamoney.org.cn/chinese/bkfrr/",
@@ -208,6 +213,15 @@ def official_requests(day):
                 "GET",
             ),
             "hk": (HK_API + "?pagesize=600&sortby=end_of_date&sortorder=desc", "GET"),
+            "hk_govbond": (
+                HK_GOVBOND_API
+                + "?segment=Benchmark&pagesize=600&sortby=end_of_date&sortorder=desc",
+                "GET",
+            ),
+            "hk_efbn": (
+                HK_EFBN_API + "?pagesize=600&sortby=end_of_date&sortorder=desc",
+                "GET",
+            ),
             "gc": (SSE_API, "GET"),
             "dr": (CF_API + "currency/prr-md.json", "GET"),
             "fx_book": (CF_API + "fx/rfx-sp-quot.json", "GET"),
@@ -218,6 +232,18 @@ def official_requests(day):
     return result
 
 
+_NO_RATE_LIMIT = HostRateLimiter(default_interval_s=0.0, host_intervals={})
+
+
+def _parse_cfets_dt(value: str) -> datetime:
+    """Parse CFETS showDateCN strings, normalizing unpadded morning hours like '2026-12-16 9:30'."""
+    normalized = re.sub(r"([\sT])(\d):", r"\g<1>0\2:", str(value).strip())
+    stamp = datetime.fromisoformat(normalized)
+    if stamp.tzinfo is not None:
+        raise ValueError("中国货币网当地时间不应含额外时区")
+    return stamp.replace(tzinfo=BJ)
+
+
 def download(entry):
     key, (url, method) = entry
     ref = {
@@ -226,45 +252,51 @@ def download(entry):
         "sina": "https://finance.sina.com.cn/",
         "fdr": "https://www.chinamoney.com.cn/chinese/bkfrr/",
     }.get(key.split("_")[0], url)
-    req = Request(
-        url,
-        data=b"" if method == "POST" else None,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Investment Research)",
-            "Referer": ref,
-            "Accept": "*/*",
-        },
-    )
-    for attempt in range(2):
-        try:
-            with urlopen(req, timeout=18) as res:
-                raw = res.read()
-            return (
-                key,
-                {
-                    "url": url,
-                    "method": method,
-                    "received_at": datetime.now(timezone.utc).isoformat(
-                        timespec="seconds"
-                    ),
-                    "sha256": sha(raw),
-                },
-                raw,
-            )
-        except OSError as exc:
-            if attempt:
-                return (
-                    key,
-                    {
-                        "url": url,
-                        "method": method,
-                        "received_at": datetime.now(timezone.utc).isoformat(
-                            timespec="seconds"
-                        ),
-                        "issue": type(exc).__name__,
-                    },
-                    None,
-                )
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Investment Research)",
+        "Referer": ref,
+        "Accept": (
+            "application/vnd.sdmx.data+csv;version=1.0.0"
+            if key in ("ecb", "eurocurve")
+            else "*/*"
+        ),
+    }
+    try:
+        raw = transport_fetch_bytes(
+            url,
+            headers=headers,
+            data=b"" if method == "POST" else None,
+            timeout=18,
+            retries=1,
+            backoff_base=0.3,
+            rate_limiter=_NO_RATE_LIMIT,
+            opener=urlopen,
+        )
+        return (
+            key,
+            {
+                "url": url,
+                "method": method,
+                "received_at": datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                ),
+                "sha256": sha(raw),
+            },
+            raw,
+        )
+    except OSError as exc:
+        return (
+            key,
+            {
+                "url": url,
+                "method": method,
+                "received_at": datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                ),
+                "issue": type(exc).__name__,
+            },
+            None,
+        )
 
 
 def num(value):
@@ -303,6 +335,7 @@ def is_chinabond_history_url(url):
 
 def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None, observation_receipts=None):
     book, details, links = {}, {}, {}
+    hk_efbn_fallback = []
     for source, ref in manifest["sources"].items():
         if "issue" in ref:
             continue
@@ -442,6 +475,23 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
                 ):
                     continue
                 add(kind, day, row["percentRate"])
+        elif source == "hk_govbond":
+            if not obj["header"]["success"]:
+                raise ValueError("金管局政府债券接口异常")
+            for row in obj["result"]["records"]:
+                day = row["end_of_date"]
+                val = row.get("closing_ref_rate_10y")
+                if num(val) is None:
+                    val = row.get("ind_pricing_10y")
+                add("hk_10Y", day, val, BJ, time(18))
+        elif source == "hk_efbn":
+            if not obj["header"]["success"]:
+                raise ValueError("金管局外汇基金债券接口异常")
+            for row in obj["result"]["records"]:
+                day = row["end_of_date"]
+                val = row.get("efn_10y")
+                if num(val) is not None and is_available(day, received, BJ, time(18)):
+                    hk_efbn_fallback.append((day, val, ref))
         elif kind == "hk":
             if not obj["header"]["success"]:
                 raise ValueError("金管局接口异常")
@@ -504,9 +554,7 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
                     details[key] = {"source_timestamp": stamped.isoformat(), **extra}
 
             if kind == "dr":
-                when = datetime.fromisoformat(obj["data"]["showDateCN"]).replace(
-                    tzinfo=BJ
-                )
+                when = _parse_cfets_dt(obj["data"]["showDateCN"])
                 if when > received:
                     raise ValueError("资金行情在接收后")
                 for row in obj["records"]:
@@ -563,9 +611,7 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
                     cutoff=time(16, 30),
                 )
             else:
-                when = datetime.fromisoformat(obj["data"]["showDateCN"]).replace(
-                    tzinfo=BJ
-                )
+                when = _parse_cfets_dt(obj["data"]["showDateCN"])
                 if when > received + timedelta(seconds=5):
                     raise ValueError("外汇行情时刻超前")
                 for row in obj["records"]:
@@ -587,6 +633,21 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
                         ask=ask / lot,
                         lot=lot,
                     )
+    for day, val, efbn_ref in hk_efbn_fallback:
+        day_iso = date.fromisoformat(day).isoformat()
+        if day_iso in book.get("hk_10Y", {}):
+            continue
+        hist_add(book, "hk_10Y", day_iso, val)
+        links.setdefault("hk_10Y", {})[day_iso] = (efbn_ref["url"], efbn_ref["received_at"])
+        if observation_receipts is not None:
+            observation_receipts.setdefault("hk_10Y", {})[day_iso] = {
+                "source_class": "official_source",
+                "url": efbn_ref["url"],
+                "received_at": efbn_ref["received_at"],
+                "response_sha256": efbn_ref["sha256"],
+                "observation_date": day_iso,
+                "input_series": [],
+            }
     return (
         book,
         details,
@@ -797,6 +858,21 @@ def definitions():
             ],
             "yield" if field.startswith("hibor") else None,
         )
+    row(
+        "hk_10Y",
+        "香港10年期政府债券基准收益率",
+        "港元利率",
+        "%",
+        "hk_govbond",
+        "香港金管局机构债券发行计划每日10年期基准收市参考收益率，缺数时回退至外汇基金债券10年期收益率。",
+        "香港交易日收市后由金管局统计月报公开接口公布。",
+        [
+            "联系汇率制度下美债长端收益率传导",
+            "香港银行体系总结余与港元流动性",
+            "香港特区政府债券发行与久期供需",
+        ],
+        "yield",
+    )
     row(
         "gc",
         "上交所隔夜国债逆回购收盘利率 GC001",

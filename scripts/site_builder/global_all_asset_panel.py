@@ -128,7 +128,12 @@ def _short_label(text: str, max_len: int = 14) -> str:
     return (cut or s[:max_len]) + "…"
 
 
-def _driver_pills(drivers: list[dict[str, Any]] | None, *, limit: int = 2) -> str:
+def _driver_pills(
+    drivers: list[dict[str, Any]] | None,
+    *,
+    limit: int = 2,
+    suppress_directional: bool = False,
+) -> str:
     out: list[str] = []
     for d in drivers or []:
         if len(out) >= limit or not isinstance(d, dict):
@@ -137,7 +142,9 @@ def _driver_pills(drivers: list[dict[str, Any]] | None, *, limit: int = 2) -> st
         if not full_nm:
             continue
         short_nm = _short_label(full_nm, max_len=13)
-        if d.get("vol_only"):
+        if suppress_directional:
+            tag = f"{short_nm}（波动观察）"
+        elif d.get("vol_only"):
             tag = f"{short_nm}（波动警戒）"
         else:
             eff = d.get("eff_val_pct")
@@ -243,6 +250,7 @@ def _render_scoreboard_cards(
     detail_href: str,
     models: dict[str, Any],
     is_reader: bool = False,
+    promoted_by_track: dict[str, bool] | None = None,
 ) -> str:
     equity_anchors = {
         "a_share": ("ashare_panoramic", "indices_12", "000001"),
@@ -250,10 +258,15 @@ def _render_scoreboard_cards(
         "hk_stock": ("hk_panoramic", "indices", "HSI"),
         "non_us_satellites": ("global_satellites_panoramic", "indices", "TOPIX"),
     }
+    promo_map = promoted_by_track if isinstance(promoted_by_track, dict) else {}
     cards: list[str] = []
     for c in scoreboard or []:
         if not isinstance(c, dict):
             continue
+        track_id = str(c.get("track_id") or "")
+        promo_key = "fixed_income" if track_id == "rates_channels" else track_id
+        track_promoted = bool(promo_map.get(track_id, promo_map.get(promo_key, False)))
+        suppress_directional = is_reader and not track_promoted
         bt = c.get("backtest") or {}
         c5 = bt.get("cov80_5d_pct")
         c20 = bt.get("cov80_20d_pct")
@@ -263,25 +276,29 @@ def _render_scoreboard_cards(
             bt_parts.append(f"5日80%覆盖 {c5:.1f}%")
         if isinstance(c20, (int, float)):
             bt_parts.append(f"20日 {c20:.1f}%")
-        if isinstance(sk20, (int, float)):
+        if not suppress_directional and isinstance(sk20, (int, float)):
             bt_parts.append(f"概率误差技巧 {sk20:+.1f}%")
         bt_line = " · ".join(bt_parts) if bt_parts else "实时样本持续积累中"
 
         status = str(c.get("status_zh") or "")
-        equity = equity_anchors.get(c.get("track_id"))
+        equity = equity_anchors.get(track_id)
         if equity:
             model, group, code = equity
             rows = (models.get(model) or {}).get(group) or []
             anchor = next((row for row in rows if row.get("code") == code), {})
             adj = equity_current_valuation(anchor)
             status = equity_status(anchor)
-            metric = f"本期相对估值 {_fmt_signed(adj)}"
+            metric = "波动观察（未获方向授权）" if suppress_directional else f"本期相对估值 {_fmt_signed(adj)}"
         else:
             adj = c.get("adjusted_mispricing_pct")
-            metric = f"综合估值偏离 {_fmt_signed(adj)}" if isinstance(adj, (int, float)) else "利率与渠道综合评分"
-        adj_html = f'<span class="gaa-card-metric {_val_cls(adj)}">{_esc(metric)}</span>'
+            if suppress_directional:
+                metric = "波动观察（未获方向授权）"
+            else:
+                metric = f"综合估值偏离 {_fmt_signed(adj)}" if isinstance(adj, (int, float)) else "利率与渠道综合评分"
+        val_cls_txt = "" if suppress_directional else f" {_val_cls(adj)}" if _val_cls(adj) else ""
+        adj_html = f'<span class="gaa-card-metric{val_cls_txt}">{_esc(metric)}</span>'
         cards.append(
-            '<div class="gaa-score-card">'
+            f'<div class="gaa-score-card" data-track-id="{_esc(track_id)}">'
             f'<div class="gaa-card-top"><strong>{_esc(c.get("title_zh"))}</strong>'
             f'{_status_chip(status)}</div>'
             f'<div class="gaa-card-anchor">{_esc(c.get("anchor_label_zh"))} · {adj_html}</div>'
@@ -405,7 +422,7 @@ def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool, lin
     )
 
 
-def _render_us_pane(us: dict[str, Any] | None) -> str:
+def _render_us_pane(us: dict[str, Any] | None, *, suppress_directional: bool = False) -> str:
     if not isinstance(us, dict):
         return '<p class="sec-sub">美股全览数据暂未就绪。</p>'
     indices = us.get("indices") or []
@@ -417,30 +434,50 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
     for x in indices:
         pe_txt = f"{x['est_fwd_pe']:.1f}x" if isinstance(x.get("est_fwd_pe"), (int, float)) else "波动曲面"
         erp_txt = _fmt_signed(x.get("erp_fwd_pct")) if isinstance(x.get("erp_fwd_pct"), (int, float)) else "—"
+        comp_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td>'
+            if suppress_directional
+            else equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")
+        )
+        val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else equity_valuation_cell(x)
+        )
         idx_rows.append(
             "<tr>"
             f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
             f'<td class="num-cell">{_esc(pe_txt)} / {_esc(erp_txt)}</td>'
-            f'{equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")}'
-            f'{equity_valuation_cell(x)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(x)}'
             f'<td>{_status_chip(equity_status(x))}</td>'
-            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None)}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None, suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
     sec_rows: list[str] = []
     for s in sectors:
+        comp_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td>'
+            if suppress_directional
+            else equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")
+        )
+        val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else equity_valuation_cell(s)
+        )
         sec_rows.append(
             "<tr>"
             f'<td><strong>{_esc(s.get("sector_zh"))}</strong> <span class="sec-sub">{_esc(s.get("spdr_etf"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(s.get("spdr_close"))}</td>'
-            f'{equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")}'
-            f'{equity_valuation_cell(s)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(s)}'
             f'<td>{_status_chip(equity_status(s))}</td>'
-            f'<td>{_driver_pills(s.get("top_drivers") if equity_current_valuation(s) is not None else None)}</td>'
+            f'<td>{_driver_pills(s.get("top_drivers") if equity_current_valuation(s) is not None else None, suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
@@ -466,16 +503,22 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
             f'<div class="sec-sub">底层回报假设 {underlying}</div>'
             if annual != "待核" and underlying != "待核" else ""
         )
+        etf_val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+        )
+        etf_ann_cell = '<td class="num-cell">—</td>' if suppress_directional else f'<td class="num-cell">{annual}{annual_basis}</td>'
         q = _clean_text(f"{code} {nm} {ch} {e.get('action_status_zh')}").lower()
         etf_rows.append(
             f'<tr data-gaa-row="us_etf" data-gaa-q="{_esc(q)}">'
             f'<td><strong>{_esc(code)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(ch)} · 年费 {_fmt_num(e.get("fee_pct"), "%")}</div>{tag_html}</td>'
             f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
             f'<td class="num-cell">{_esc(prem_txt)}</td>'
-            f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{annual}{annual_basis}</td>'
+            f'{etf_val_cell}'
+            f'{etf_ann_cell}'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(e.get("top_drivers"))}</td>'
+            f'<td>{_driver_pills(e.get("top_drivers"), suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
@@ -490,19 +533,31 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         met_zh = _US_METRIC_ZH.get(raw_met, _clean_text(st.get("val_method_zh") or "综合估值"))
         mult = st.get("active_multiple")
         met_txt = f"{_esc(met_zh)} {_fmt_num(mult, 'x', 1)}" if isinstance(mult, (int, float)) else _esc(met_zh)
+        comp_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td>'
+            if suppress_directional
+            else equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")
+        )
+        val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else equity_valuation_cell(st)
+        )
         q = _clean_text(f"{tk} {nm} {sec} {equity_status(st)}").lower()
         stk_rows.append(
             f'<tr data-gaa-row="us_stk" data-gaa-q="{_esc(q)}">'
             f'<td><strong>{_esc(tk)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(sec)} · {met_txt}</div>{cav_html}</td>'
             f'<td class="num-cell">{_fmt_num(st.get("close"))}</td>'
-            f'{equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")}'
-            f'{equity_valuation_cell(st)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(st)}'
             f'<td>{_status_chip(equity_status(st))}</td>'
-            f'<td>{_driver_pills(st.get("top_drivers") if equity_current_valuation(st) is not None else None)}</td>'
+            f'<td>{_driver_pills(st.get("top_drivers") if equity_current_valuation(st) is not None else None, suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
+    val_col_hdr = "方向授权状态" if suppress_directional else "本期相对估值"
+    etf_val_hdr = "方向授权状态" if suppress_directional else "修正估值"
     return (
         '<div class="gaa-sub-wrap" data-gaa-subtabs="us">'
         '<div class="causal-toolbar">'
@@ -513,10 +568,10 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="us_stk">{len(stocks)} 只美股核心龙头</button>'
         "</div></div>"
         '<div role="tabpanel" data-gaa-subpane="us_idx"><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>指数</th><th>收盘</th><th>前瞻PE/ERP</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>指数</th><th>收盘</th><th>前瞻PE/ERP</th><th>基础估值</th><th>因果修正</th><th>{val_col_hdr}</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="us_sec" hidden><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>GICS 板块</th><th>SPDR 收盘</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>GICS 板块</th><th>SPDR 收盘</th><th>基础估值</th><th>因果修正</th><th>{val_col_hdr}</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(sec_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="us_etf" hidden>'
         '<div class="causal-toolbar">'
@@ -526,7 +581,7 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         '<p class="sec-sub">一年收益为条件情景，由底层回报假设扣减模型所列费用与税费等摩擦后得到。'
         '部分底层假设使用固定输入，实际账户税费以适用规则及到账记录为准。</p>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>参考溢价</th><th>修正估值</th><th>1年收益情景</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>ETF / 通道</th><th>收盘</th><th>参考溢价</th><th>{etf_val_hdr}</th><th>1年收益情景</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
         f'<tbody>{"".join(etf_rows)}<tr class="causal-empty-row" data-gaa-empty="us_etf" hidden><td colspan="7">未匹配到符合条件的美股/跨境 ETF。</td></tr></tbody></table></div></div>'
         '<div role="tabpanel" data-gaa-subpane="us_stk" hidden>'
         '<div class="causal-toolbar">'
@@ -534,13 +589,13 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         f'<span class="sec-sub" data-gaa-count="us_stk">显示 {len(stocks)} / {len(stocks)} 只</span>'
         "</div>"
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>美股龙头 / 估值法</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>美股龙头 / 估值法</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>{val_col_hdr}</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f'<tbody>{"".join(stk_rows)}<tr class="causal-empty-row" data-gaa-empty="us_stk" hidden><td colspan="8">未匹配到符合条件的美股龙头。</td></tr></tbody></table></div></div>'
         "</div>"
     )
 
 
-def _render_hk_pane(hk: dict[str, Any] | None) -> str:
+def _render_hk_pane(hk: dict[str, Any] | None, *, suppress_directional: bool = False) -> str:
     if not isinstance(hk, dict):
         return '<p class="sec-sub">港股全览数据暂未就绪。</p>'
     indices = hk.get("indices") or []
@@ -555,30 +610,50 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
             if isinstance(x.get("erp_usd_pct"), (int, float))
             else "A/H比价分位"
         )
+        comp_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td>'
+            if suppress_directional
+            else equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")
+        )
+        val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else equity_valuation_cell(x)
+        )
         idx_rows.append(
             "<tr>"
             f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
             f'<td class="num-cell">{_esc(erp_txt)}</td>'
-            f'{equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")}'
-            f'{equity_valuation_cell(x)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(x)}'
             f'<td>{_status_chip(equity_status(x))}</td>'
-            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None)}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None, suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
     sec_rows: list[str] = []
     for s in sectors:
+        comp_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td>'
+            if suppress_directional
+            else equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")
+        )
+        val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else equity_valuation_cell(s)
+        )
         sec_rows.append(
             "<tr>"
             f'<td><strong>{_esc(s.get("sector_zh"))}</strong> <span class="sec-sub">{_esc(s.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(s.get("pe"), "x", 1)} / {_fmt_num(s.get("pb"), "x", 2)}</td>'
-            f'{equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")}'
-            f'{equity_valuation_cell(s)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(s)}'
             f'<td>{_status_chip(equity_status(s))}</td>'
-            f'<td>{_driver_pills(s.get("top_drivers") if equity_current_valuation(s) is not None else None)}</td>'
+            f'<td>{_driver_pills(s.get("top_drivers") if equity_current_valuation(s) is not None else None, suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
@@ -590,16 +665,21 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         dev = e.get("deviation_pct")
         dev_txt = _fmt_signed(dev) if isinstance(dev, (int, float)) else "待核"
         ter = e.get("look_through_ter_pct") or e.get("fee_pct")
+        etf_val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+        )
         q = _clean_text(f"{code} {nm} {ch} {e.get('action_status_zh')}").lower()
         etf_rows.append(
             f'<tr data-gaa-row="hk_etf" data-gaa-q="{_esc(q)}">'
             f'<td><strong>{_esc(code)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(ch)} · 穿透费率 {_fmt_num(ter, "%")}</div></td>'
             f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
             f'<td class="num-cell">{_esc(dev_txt)}</td>'
-            f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'{etf_val_cell}'
             f'<td class="num-cell">{_esc(_cone_range_txt(e.get("cone_5d")))}</td>'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(e.get("top_drivers"))}</td>'
+            f'<td>{_driver_pills(e.get("top_drivers"), suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
@@ -613,19 +693,31 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         ah_txt = f" · A/H溢价 {ah:+.1f}%" if isinstance(ah, (int, float)) else ""
         cav = str(st.get("valuation_caveat_zh") or "")
         cav_html = f'<div class="causal-caveat">{_esc(cav)}</div>' if cav else ""
+        comp_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td>'
+            if suppress_directional
+            else equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")
+        )
+        val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else equity_valuation_cell(st)
+        )
         q = _clean_text(f"{tk} {nm} {sec} {equity_status(st)}").lower()
         stk_rows.append(
             f'<tr data-gaa-row="hk_stk" data-gaa-q="{_esc(q)}">'
             f'<td><strong>{_esc(tk)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(sec)} · {_esc(tax_note + ah_txt)}</div>{cav_html}</td>'
             f'<td class="num-cell">{_fmt_num(st.get("close"))}</td>'
-            f'{equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")}'
-            f'{equity_valuation_cell(st)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(st)}'
             f'<td>{_status_chip(equity_status(st))}</td>'
-            f'<td>{_driver_pills(st.get("top_drivers") if equity_current_valuation(st) is not None else None)}</td>'
+            f'<td>{_driver_pills(st.get("top_drivers") if equity_current_valuation(st) is not None else None, suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
+    val_col_hdr = "方向授权状态" if suppress_directional else "本期相对估值"
+    etf_val_hdr = "方向授权状态" if suppress_directional else "修正估值"
     return (
         '<div class="gaa-sub-wrap" data-gaa-subtabs="hk">'
         '<div class="causal-toolbar">'
@@ -636,10 +728,10 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="hk_stk">{len(stocks)} 只港股核心龙头</button>'
         "</div></div>"
         '<div role="tabpanel" data-gaa-subpane="hk_idx"><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>港股指数</th><th>收盘</th><th>双分母 ERP</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>港股指数</th><th>收盘</th><th>双分母 ERP</th><th>基础估值</th><th>因果修正</th><th>{val_col_hdr}</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="hk_sec" hidden><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>恒生行业</th><th>自下而上PE/PB</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>恒生行业</th><th>自下而上PE/PB</th><th>基础估值</th><th>因果修正</th><th>{val_col_hdr}</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(sec_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="hk_etf" hidden>'
         '<div class="causal-toolbar">'
@@ -647,7 +739,7 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         f'<span class="sec-sub" data-gaa-count="hk_etf">显示 {len(etfs)} / {len(etfs)} 只</span>'
         "</div>"
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>折溢价</th><th>修正估值</th><th>5日80%区间</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>ETF / 通道</th><th>收盘</th><th>折溢价</th><th>{etf_val_hdr}</th><th>5日80%区间</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
         f'<tbody>{"".join(etf_rows)}<tr class="causal-empty-row" data-gaa-empty="hk_etf" hidden><td colspan="7">未匹配到符合条件的港股 ETF。</td></tr></tbody></table></div></div>'
         '<div role="tabpanel" data-gaa-subpane="hk_stk" hidden>'
         '<div class="causal-toolbar">'
@@ -655,13 +747,13 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         f'<span class="sec-sub" data-gaa-count="hk_stk">显示 {len(stocks)} / {len(stocks)} 只</span>'
         "</div>"
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>港股龙头 / 税制与AH</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>港股龙头 / 税制与AH</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>{val_col_hdr}</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f'<tbody>{"".join(stk_rows)}<tr class="causal-empty-row" data-gaa-empty="hk_stk" hidden><td colspan="8">未匹配到符合条件的港股龙头。</td></tr></tbody></table></div></div>'
         "</div>"
     )
 
 
-def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
+def _render_satellites_pane(gs: dict[str, Any] | None, *, suppress_directional: bool = False) -> str:
     if not isinstance(gs, dict):
         return '<p class="sec-sub">非美全球卫星数据暂未就绪。</p>'
     indices = list(gs.get("indices") or [])
@@ -671,17 +763,27 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
 
     idx_rows: list[str] = []
     for x in indices:
+        comp_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td>'
+            if suppress_directional
+            else equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")
+        )
+        val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else equity_valuation_cell(x)
+        )
         idx_rows.append(
             "<tr>"
             f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("region_zh"))} · {_esc(x.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(x.get("close"))}'
             f'<div class="sec-sub">{_esc(x.get("as_of_date") or "待核")}</div></td>'
-            f'{equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")}'
-            f'{equity_valuation_cell(x)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(x)}'
             f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_20d")))}</td>'
             f'<td>{_status_chip(equity_status(x))}</td>'
-            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None)}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None, suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
@@ -704,6 +806,11 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
         )
         fee_text = ("计费基数待核，模型情景 " + _fmt_num(e.get("fee_scenario_pct"), "%")
                     if e.get("fee_basis_disputed") else "费用估算 " + _fmt_num(e.get("lookthrough_ter_pct"), "%"))
+        etf_val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+        )
         etf_rows.append(
             "<tr>"
             f'<td><strong>{_esc(e.get("listing_code") or e.get("code"))}</strong> {_esc(e.get("name"))}'
@@ -711,22 +818,24 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
             f'<td class="num-cell">{_fmt_num(e.get("close"))}'
             f'<div class="sec-sub">{_esc(e.get("as_of_date") or "待核")}</div></td>'
             f'<td class="num-cell">{_esc(prem_txt)}</td>'
-            f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'{etf_val_cell}'
             f'<td class="num-cell">{_esc(_cone_range_txt(e.get("cone_5d")))}</td>'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(e.get("top_drivers"))}</td>'
+            f'<td>{_driver_pills(e.get("top_drivers"), suppress_directional=suppress_directional)}</td>'
             "</tr>"
         )
 
+    val_col_hdr = "方向授权状态" if suppress_directional else "本期相对估值"
+    etf_val_hdr = "方向授权状态" if suppress_directional else "修正估值"
     return (
         '<h4 class="gaa-subhead">一、日 / 欧 / 韩 / 台 / 印 / 沙特 9+1 全球卫星指数（450 日拼接风险锥）</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>区域指数</th><th>入模收盘与日期</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>20日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>区域指数</th><th>入模收盘与日期</th><th>基础估值</th><th>因果修正</th><th>{val_col_hdr}</th><th>5日80%区间</th><th>20日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只非美与全球宽基 ETF（精准穿透国家权重 · 异步公允净值 · 费率税楔）</h4>'
         '<div class="causal-caveat">表中标为目录参考的同刻净值缺少独立凭证，仅供观察。</div>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 通道</th><th>行情与日期</th><th>参考溢价</th><th>修正估值</th><th>5日80%区间</th><th>风控与操作灯</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>ETF / 通道</th><th>行情与日期</th><th>参考溢价</th><th>{etf_val_hdr}</th><th>5日80%区间</th><th>风控与操作灯</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
     )
 
@@ -770,7 +879,7 @@ def _commodity_price_basis(row: dict[str, Any]) -> str:
     return price_html + f'<div class="sec-sub">区间起点 {_esc(day)} · {closing_price} {_esc(row.get("unit"))}</div>'
 
 
-def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
+def _render_commodities_pane(cm: dict[str, Any] | None, *, suppress_directional: bool = False) -> str:
     if not isinstance(cm, dict):
         return '<p class="sec-sub">黄金与大宗商品数据暂未就绪。</p>'
     bms = cm.get("benchmarks") or []
@@ -834,21 +943,28 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         cones = b.get("cones") or {}
         roll = b.get("shfe_roll_yield_ann_pct")
         roll_txt = _fmt_signed(roll, "%", 1) if isinstance(roll, (int, float)) else "—"
+        bm_val_cells = (
+            '<td class="num-cell">—</td><td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else (
+                f'<td class="num-cell {_val_cls(val.get("base_mispricing_pct"))}">{_fmt_signed(val.get("base_mispricing_pct"))}</td>'
+                f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
+            )
+        )
         bm_rows.append(
             "<tr>"
             f'<td><strong>{_esc(b.get("name_zh"))}</strong> <span class="sec-sub">{_esc(b.get("symbol"))} · {_esc(b.get("unit"))}</span></td>'
             f'<td class="num-cell">{_commodity_price_basis(b)}</td>'
             f'<td class="num-cell">{_esc(roll_txt)}</td>'
-            f'<td class="num-cell {_val_cls(val.get("base_mispricing_pct"))}">{_fmt_signed(val.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'{bm_val_cells}'
             f'<td class="num-cell">{_esc(_cone_range_txt(cones.get("5d")))}</td>'
             f'<td class="num-cell">{_esc(_cone_range_txt(cones.get("20d")))}</td>'
             f'<td>{_status_chip(str(b.get("action_status_zh") or val.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(val.get("top_drivers"))}{_commodity_news_assessments(b)}</td>'
+            f'<td>{_driver_pills(val.get("top_drivers"), suppress_directional=suppress_directional)}{_commodity_news_assessments(b)}</td>'
             "</tr>"
         )
 
-    _miner_codes = {"517520", "159562", "GDX", "GDXJ"}
+    _track_a_whitelist_codes = {"518660", "518850"}
     etf_rows: list[str] = []
     for e in etfs:
         val = e.get("valuation") or {}
@@ -856,8 +972,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         notes: list[str] = []
         if e.get("gold_locked"):
             ecode_u = str(e.get("code") or "").strip().upper()
-            is_miner_e = ecode_u in _miner_codes or "金矿" in str(e.get("name_zh") or "") or "黄金股" in str(e.get("name_zh") or "")
-            if g_left_only and not is_miner_e and not fr.get("us_estate_tax_situs_risk"):
+            if g_left_only and ecode_u in _track_a_whitelist_codes:
                 notes.append(f"实物金左侧Track A(≤{g_left_cap:.2f}%) · 右侧锁0%")
             else:
                 notes.append("红灯互斥锁·右侧/金矿新仓0%" if g_left_only else "红灯互斥锁·新仓0%")
@@ -866,32 +981,38 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         if fr.get("us_estate_tax_situs_risk"):
             notes.append("美籍遗产税提示")
         note_html = f'<div class="causal-caveat">{_esc(" · ".join(notes))}</div>' if notes else ""
+        etf_val_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else f'<td class="num-cell"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong><div class="sec-sub">商品模型情景</div></td>'
+        )
         etf_rows.append(
             "<tr>"
             f'<td><strong>{_esc(e.get("code"))}</strong> {_esc(e.get("name_zh"))}'
             f'<div class="sec-sub">{_esc(e.get("channel"))} · {_esc(e.get("currency"))}</div>{note_html}</td>'
             f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
             f'<td class="num-cell">{_fmt_signed(e.get("premium_pct"))}</td>'
-            f'<td class="num-cell"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong>'
-            '<div class="sec-sub">商品模型情景</div></td>'
+            f'{etf_val_cell}'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(val.get("top_drivers"))}{_commodity_news_assessments(e)}</td>'
+            f'<td>{_driver_pills(val.get("top_drivers"), suppress_directional=suppress_directional)}{_commodity_news_assessments(e)}</td>'
             "</tr>"
         )
 
     n_gold_etf = sum(1 for e in etfs if isinstance(e, dict) and e.get("gold_locked"))
     n_non_gold_cmd = len(etfs) - n_gold_etf
+    bm_val_hdr = "方向授权状态" if suppress_directional else "修正估值"
+    etf_val_hdr = "方向授权状态" if suppress_directional else "商品估值情景"
     return (
         f"{pol_banner}{pmi_note}"
         f'<h4 class="gaa-subhead">一、本期 {len(bms)} 个黄金、贵金属与大宗商品价格基准</h4>'
         f'<p class="sec-sub">{_esc(live_model)} {_esc(historical_model)} '
         '<a href="non-equity-research.html#commodities">查看原始报价、历史研究与回验记录 →</a></p>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>商品基准</th><th>估值价与区间起点</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%收益区间</th><th>20日80%收益区间</th><th>合规与状态</th><th>估值与预测依据</th></tr></thead>"
+        f"<thead><tr><th>商品基准</th><th>估值价与区间起点</th><th>展期年化</th><th>基础估值</th><th>{bm_val_hdr}</th><th>5日80%收益区间</th><th>20日80%收益区间</th><th>合规与状态</th><th>估值与预测依据</th></tr></thead>"
         f"<tbody>{''.join(bm_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（{n_gold_etf} 只{"黄金双轨管控" if g_left_only else "黄金红灯锁"} + {n_non_gold_cmd} 只商品期货溢价/展期）</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>同日净值折溢价</th><th>商品估值情景</th><th>合规与交易状态</th><th>核心驱动</th></tr></thead>"
+        f"<thead><tr><th>ETF / 通道</th><th>收盘</th><th>同日净值折溢价</th><th>{etf_val_hdr}</th><th>合规与交易状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
     )
 
@@ -967,7 +1088,7 @@ def _rate_clock_cell(observation: dict, label: str) -> str:
             f'<br>项目实收 {_esc(received)}' + (f"<br>{links}" if links else "") + "</div></td>")
 
 
-def _render_rates_pane(fi: dict[str, Any] | None) -> str:
+def _render_rates_pane(fi: dict[str, Any] | None, *, suppress_directional: bool = False) -> str:
     if not isinstance(fi, dict):
         return '<p class="sec-sub">全球国债与固收 ETF 数据暂未就绪。</p>'
     l1 = fi.get("layer1_sovereign_curves") or {}
@@ -1038,15 +1159,22 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
         type_label = _CURVE_BASIS_LABEL.get(basis, "来源待核") if isinstance(basis, str) else "来源待核"
         if k == "T10YIE":
             type_label = "名义和实际利率相减，两条输入齐备时点"
+        dir_cells = (
+            '<td class="num-cell">—</td><td class="num-cell">—</td><td class="num-cell"><span class="sec-sub">波动观察</span></td>'
+            if suppress_directional
+            else (
+                f'<td class="num-cell">{_fmt_signed(n.get("mispricing_bp"), "bp", 1)}</td>'
+                f'<td class="num-cell">{_fmt_signed(n.get("forecast_5d_delta_bp"), "bp", 1)}</td>'
+                f'<td class="num-cell">{_fmt_signed(n.get("forecast_20d_delta_bp"), "bp", 1)}</td>'
+            )
+        )
         node_rows.append(
             "<tr>"
             f'<td><strong>{_esc(k)}</strong></td>'
             f'<td class="num-cell">{_fmt_num(n.get("live_yield_pct"), "%", 3)}</td>'
             f'{_rate_clock_cell(observations.get(k, {}), type_label)}'
             f'<td class="num-cell">{_fmt_num(n.get("fair_yield_pct"), "%", 3)}</td>'
-            f'<td class="num-cell">{_fmt_signed(n.get("mispricing_bp"), "bp", 1)}</td>'
-            f'<td class="num-cell">{_fmt_signed(n.get("forecast_5d_delta_bp"), "bp", 1)}</td>'
-            f'<td class="num-cell">{_fmt_signed(n.get("forecast_20d_delta_bp"), "bp", 1)}</td>'
+            f'{dir_cells}'
             f'<td class="num-cell">{_esc(band_txt)}</td>'
             "</tr>"
         )
@@ -1055,6 +1183,11 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
     for code, e in l3.items():
         if not isinstance(e, dict):
             continue
+        ret_cell = (
+            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            if suppress_directional
+            else f'<td class="num-cell {_val_cls(e.get("expected_return_20d_pct"))}"><strong>{_fmt_signed(e.get("expected_return_20d_pct"))}</strong></td>'
+        )
         etf_rows.append(
             "<tr>"
             f'<td><strong>{_esc(code)}</strong> {_esc(e.get("name"))}'
@@ -1062,7 +1195,7 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
             f'<td class="num-cell">{_fmt_num(e.get("modified_duration"), "年", 2)}</td>'
             f'<td class="num-cell">{_fmt_num(e.get("dv01_per_10k"), "元", 2)}</td>'
             f'<td class="num-cell">{_fmt_num(e.get("net_carry_roll_1y_pct"), "%", 2)}</td>'
-            f'<td class="num-cell {_val_cls(e.get("expected_return_20d_pct"))}"><strong>{_fmt_signed(e.get("expected_return_20d_pct"))}</strong></td>'
+            f'{ret_cell}'
             f'<td class="num-cell">{_fmt_signed(e.get("shock_plus25bp_instant_price_pct"))}</td>'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
             "</tr>"
@@ -1088,6 +1221,7 @@ def render_global_all_asset_panel(
     compact: bool = False,
     detail_href: str = "equity-accuracy.html#global-all-asset-panel",
     site_profile: str = "lab",
+    promoted_by_track: dict[str, bool] | None = None,
 ) -> str:
     """Render compact cross-asset summary on homepage or full 6-tab cockpit on equity-accuracy.html."""
     if not isinstance(global_all_assets, dict) or not global_all_assets.get("cross_asset_scoreboard"):
@@ -1096,6 +1230,8 @@ def render_global_all_asset_panel(
         site_profile == "reader"
         or detail_href.strip().lower().split("#", 1)[0].endswith("scorecard.html")
     )
+    promo_map = promoted_by_track if isinstance(promoted_by_track, dict) else {}
+    any_promoted = any(bool(v) for v in promo_map.values())
 
     counts = global_all_assets.get("universe_counts") or {}
     scoreboard = global_all_assets.get("cross_asset_scoreboard") or []
@@ -1123,6 +1259,11 @@ def render_global_all_asset_panel(
             else '<span class="status-chip chip-ok">黄金四关齐备放行</span>'
         )
     )
+    mode_badge = (
+        '<span class="status-chip chip-warn">波动观察模式（未获方向授权 · 保留风险区间覆盖）</span>'
+        if (is_reader and not any_promoted)
+        else '<span class="status-chip chip-neutral">分资产独立建模 · 正(+%)偏低估 · 负(-%)偏高估</span>'
+    )
 
     header_html = (
         '<div class="sec-head" id="global-all-asset-panel">'
@@ -1133,22 +1274,44 @@ def render_global_all_asset_panel(
         "</div>"
         f'<div class="gaa-audit-strip">{gold_badge}'
         '<span class="status-chip chip-neutral">加密资产遵守银发〔2026〕42号·只读配置0%</span>'
-        '<span class="status-chip chip-neutral">分资产独立建模 · 正(+%)偏低估 · 负(-%)偏高估</span>'
+        f"{mode_badge}"
         "</div>"
     )
 
     cards_html = _render_scoreboard_cards(
-        scoreboard, compact=compact, detail_href=detail_href, models=global_all_assets, is_reader=is_reader,
+        scoreboard,
+        compact=compact,
+        detail_href=detail_href,
+        models=global_all_assets,
+        is_reader=is_reader,
+        promoted_by_track=promo_map,
     )
     if compact:
         ch_strip = "" if is_reader else _render_channels_12_strip(ch12, compact=True)
         return f'<div class="gaa-panel">{header_html}{cards_html}{ch_strip}</div>'
 
-    us_pane = _render_us_pane(global_all_assets.get("us_panoramic"))
-    hk_pane = _render_hk_pane(global_all_assets.get("hk_panoramic"))
-    sat_pane = _render_satellites_pane(global_all_assets.get("global_satellites_panoramic"))
-    cmd_pane = _render_commodities_pane(global_all_assets.get("commodities_panoramic"))
-    rates_pane = _render_rates_pane(global_all_assets.get("fixed_income_panoramic"))
+    us_pane = _render_us_pane(
+        global_all_assets.get("us_panoramic"),
+        suppress_directional=(is_reader and not bool(promo_map.get("us_stock", False))),
+    )
+    hk_pane = _render_hk_pane(
+        global_all_assets.get("hk_panoramic"),
+        suppress_directional=(is_reader and not bool(promo_map.get("hk_stock", False))),
+    )
+    sat_pane = _render_satellites_pane(
+        global_all_assets.get("global_satellites_panoramic"),
+        suppress_directional=(is_reader and not bool(promo_map.get("non_us_satellites", False))),
+    )
+    cmd_pane = _render_commodities_pane(
+        global_all_assets.get("commodities_panoramic"),
+        suppress_directional=(is_reader and not bool(promo_map.get("commodities", False))),
+    )
+    rates_pane = _render_rates_pane(
+        global_all_assets.get("fixed_income_panoramic"),
+        suppress_directional=(
+            is_reader and not bool(promo_map.get("fixed_income", promo_map.get("rates_channels", False)))
+        ),
+    )
     ch_pane = _render_channels_12_strip(ch12, compact=False)
 
     gs_obj = global_all_assets.get("global_satellites_panoramic") or {}

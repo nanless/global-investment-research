@@ -4,7 +4,7 @@
 
 ## 1. 冷启动与环境边界
 - Codex 建议在 `~/.codex/config.toml` 设 `project_doc_max_bytes = 65536`。先读上述规范和相关技能。Python 3.12+，CI 固定 PyMuPDF 并校验散列。前端需 Node.js，浏览器实测另见[验收手册](EDITION_INTEGRITY.md)。
-- 发布前确认 `gh auth status`、主线推送权限和网络。运行代码和规则单独提交。日刊账本与大库经 `scripts/patch_state_dbs.py` 写入，保留 56 项授权边界。
+- 发布前确认 `gh auth status`、主线推送权限和网络。运行代码和规则单独提交。日刊账本与大库经 `scripts/patch_state_dbs.py` 写入，保留 57 项授权边界。
 
 ## 2. 本地研发验收
 ```bash

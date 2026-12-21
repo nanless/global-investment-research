@@ -11,15 +11,18 @@ from zoneinfo import ZoneInfo
 
 if __package__ and "." in __package__:
     from ..equity_research_page import stamp, table
+    from ..models_v2 import promotion_gate
     from ..models_v2.scoring import QUANTILE_SCORE_VERSION
     from ..quote_sessions import valid_iso_date
 else:
     from equity_research_page import stamp, table
+    from models_v2 import promotion_gate
     from models_v2.scoring import QUANTILE_SCORE_VERSION
     from quote_sessions import valid_iso_date
 
 from .ashare_causal_panel import render_ashare_causal_panel
 from .global_all_asset_panel import render_global_all_asset_panel
+from .regime_axes_panel import render_regime_axes_panel
 
 _BENCHMARK_LABELS: dict[str, tuple[str, str]] = {
     "a_share_shcomp": ("🇨🇳 上证指数", "000001"),
@@ -445,6 +448,35 @@ _ASHARE_FUND_LINK_RE = re.compile(
 )
 
 
+def _verified_promoted_by_track(eval_report: dict[str, Any] | None) -> dict[str, bool]:
+    """Fail-closed per-track promotion lookup verified against `promotion_gate.verified_verdict`."""
+    out: dict[str, bool] = {tid: False for tid in promotion_gate.TRACK_IDS}
+    if not isinstance(eval_report, dict):
+        out["rates_channels"] = False
+        return out
+    ga = eval_report.get("global_all_assets")
+    if not isinstance(ga, dict):
+        out["rates_channels"] = False
+        return out
+    pmap = ga.get("promotion_gate_status")
+    edition = ga.get("edition_id") or eval_report.get("edition_id")
+    if not isinstance(pmap, dict) or set(pmap) != set(promotion_gate.TRACK_IDS) or not edition:
+        out["rates_channels"] = False
+        return out
+    gold_blocked = bool(eval_report.get("gold_locked"))
+    for tid in promotion_gate.TRACK_IDS:
+        val = pmap.get(tid)
+        if not isinstance(val, dict) or val.get("promoted") is not True:
+            out[tid] = False
+            continue
+        if tid == "commodities" and gold_blocked:
+            out[tid] = False
+            continue
+        out[tid] = bool(promotion_gate.verified_verdict(tid, val, edition=edition))
+    out["rates_channels"] = out["fixed_income"]
+    return out
+
+
 def _adapt_ashare_panel_for_reader(causal_html: str) -> str:
     """Replace lab-only expansion CTAs inside the compact A-share panel with honest reader targets."""
     if not causal_html:
@@ -742,24 +774,55 @@ def render_realtime_eval_panel(
         if isinstance(rp.get("portfolio_ann_vol_pct"), (int, float))
         else ""
     )
+    promoted_by_track = _verified_promoted_by_track(eval_report)
+    overall_dir_mode = (
+        "promoted_directional"
+        if any(promoted_by_track.get(tid, False) for tid in promotion_gate.TRACK_IDS)
+        else "vol_only"
+    )
+    eff_profile = "reader" if is_reader else "lab"
+
     causal_html = render_ashare_causal_panel(
         eval_report.get("ashare_panoramic"),
         compact=compact,
         detail_href="equity-accuracy.html#ashare-causal-panel",
         gold_left_base_only=gold_left_base_only,
+        site_profile=eff_profile,
+        track_promoted=bool(promoted_by_track.get("a_share", False)),
     )
     if is_reader and compact:
         causal_html = _adapt_ashare_panel_for_reader(causal_html)
-    gaa_payload = eval_report.get("global_all_assets")
-    if isinstance(gaa_payload, dict) and dt_gauth:
-        gaa_payload = {**gaa_payload, "gold_dual_track_auth": dt_gauth}
-        if isinstance(gaa_payload.get("commodities_panoramic"), dict):
-            gaa_payload["commodities_panoramic"] = {**gaa_payload["commodities_panoramic"], "gold_dual_track_auth": dt_gauth}
+    raw_gaa = eval_report.get("global_all_assets")
+    gaa_payload = dict(raw_gaa) if isinstance(raw_gaa, dict) else raw_gaa
+    if isinstance(gaa_payload, dict):
+        if not gaa_payload.get("ashare_panoramic") and isinstance(eval_report.get("ashare_panoramic"), dict):
+            gaa_payload["ashare_panoramic"] = eval_report["ashare_panoramic"]
+        if dt_gauth:
+            gaa_payload["gold_dual_track_auth"] = dt_gauth
+            if isinstance(gaa_payload.get("commodities_panoramic"), dict):
+                gaa_payload["commodities_panoramic"] = {
+                    **gaa_payload["commodities_panoramic"],
+                    "gold_dual_track_auth": dt_gauth,
+                }
+    regime_axes_src = (
+        (gaa_payload.get("regime_axes_summary") if isinstance(gaa_payload, dict) else None)
+        or (
+            (eval_report.get("ashare_panoramic") or {}).get("regime_axes_summary")
+            if isinstance(eval_report.get("ashare_panoramic"), dict)
+            else None
+        )
+    )
+    regime_axes_html = render_regime_axes_panel(
+        regime_axes_src,
+        direction_mode=overall_dir_mode,
+        compact=compact,
+    )
     global_all_html = render_global_all_asset_panel(
         gaa_payload,
         compact=compact,
         detail_href="screener.html" if is_reader else "equity-accuracy.html#global-all-asset-panel",
-        site_profile="reader" if is_reader else "lab",
+        site_profile=eff_profile,
+        promoted_by_track=promoted_by_track,
     )
     global_all_html = global_all_html or '<div id="global-all-asset-panel"><span id="commodity-model"></span>本期跨资产估值未生成。</div>'
     causal_html = causal_html or '<div id="ashare-causal-panel">本期 A 股估值未生成。</div>'
@@ -816,6 +879,7 @@ def render_realtime_eval_panel(
         "</div>"
         "</div>"
         f"{tables_html}{method_card}"
+        f"{regime_axes_html}"
         f"{global_all_html}"
         f"{causal_html}"
         "</section>"

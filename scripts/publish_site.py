@@ -26,11 +26,13 @@ from typing import Any, Callable, Iterator, TypeVar
 
 if __package__:
     from . import edition_research, edition_run, pages_release
+    from .gir_core.gold_authorization import GOLD_ACTIVE_TIERS, GOLD_HALT_TIER
     from .state_transaction import state_read_lock, state_write_lock
 else:
     import edition_research
     import edition_run
     import pages_release
+    from gir_core.gold_authorization import GOLD_ACTIVE_TIERS, GOLD_HALT_TIER
     from state_transaction import state_read_lock, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -381,7 +383,7 @@ def _has_explicit_gold_red_light(gold: dict[str, Any]) -> bool:
     return (
         "红灯停" in entry_action
         or "红灯停" in tier_label
-        or tier_code == "tier 0"
+        or tier_code == GOLD_HALT_TIER.lower()
         or tier1_incomplete
         or tier1_count_incomplete
     )
@@ -395,7 +397,7 @@ def _verify_gold_dual_track_under_lock(
     gdt: dict[str, Any], *, gold_red_light: bool, source: str
 ) -> None:
     ctx = f"{source}.gold_dual_track"
-    for key in (*_GOLD_SECURITY_BOOL_KEYS, *_PROMOTION_SECURITY_BOOL_KEYS):
+    for key in (*_GOLD_SECURITY_BOOL_KEYS, *_PROMOTION_SECURITY_BOOL_KEYS, "right_buy_allowed", "miners_right_locked"):
         _require_optional_bool(gdt, key, context=ctx, error_prefix="Gold Red-Light Lock violation")
     if not gold_red_light:
         return
@@ -415,6 +417,28 @@ def _verify_gold_dual_track_under_lock(
         raise RuntimeError(
             f"Gold Red-Light Lock violation in {source}: "
             "gold_dual_track.tactical_buy_allowed cannot be True while 红灯停 is active."
+        )
+    if gdt.get("right_buy_allowed") is True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            "gold_dual_track.right_buy_allowed cannot be True while 红灯停 is active."
+        )
+    if "right_buy_cap_pct" in gdt and gdt["right_buy_cap_pct"] is not None:
+        rcap = _finite_float_strict(gdt["right_buy_cap_pct"])
+        if rcap is None or abs(rcap) > 1e-12:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.right_buy_cap_pct={gdt['right_buy_cap_pct']!r} must be 0.0 while 红灯停 is active."
+            )
+    if "miners_right_locked" in gdt and gdt["miners_right_locked"] is not None and gdt["miners_right_locked"] is not True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            f"gold_dual_track.miners_right_locked={gdt['miners_right_locked']!r} must be strictly True while 红灯停 is active."
+        )
+    if gdt.get("mode") in {"dual_open", "right_probe_only"}:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            f"gold_dual_track.mode={gdt['mode']!r} cannot unlock right-side buys while 红灯停 is active."
         )
     if gdt.get("new_buy_allowed") is True:
         raise RuntimeError(
@@ -602,12 +626,17 @@ def _verify_gold_red_light_lock(
                     "Gold Red-Light Lock violation: equity/state/market_state.json "
                     "markets.gold_mirror_readonly.lamp cannot be 'green' while 红灯停 is active."
                 )
+            active_tier_tokens = {
+                tok
+                for t in GOLD_ACTIVE_TIERS
+                for tok in (t.strip().lower(), t.strip().lower().replace(" ", ""))
+            }
             gmr_tc = str(gmr.get("tier_code") or "").strip().lower()
-            if gmr_tc in {"tier 1", "tier 2", "tier1", "tier2"}:
+            if gmr_tc in active_tier_tokens:
                 raise RuntimeError(
                     "Gold Red-Light Lock violation: equity/state/market_state.json "
                     f"markets.gold_mirror_readonly.tier_code={gmr.get('tier_code')!r} "
-                    "cannot unlock Tier 1/Tier 2 while 红灯停 is active."
+                    "cannot unlock Tier 1/Tier 2/Tier 3 while 红灯停 is active."
                 )
             if "new_buy_pct" in gmr and gmr["new_buy_pct"] is not None:
                 mpct = _finite_float_strict(gmr["new_buy_pct"])
@@ -1737,6 +1766,7 @@ def _push_edition(
             remote = _fetch_remote_main(env)
             edition_run.check_publication_candidate(token, sha=candidate, repository=repository, confirmed_upstream=remote)
         _save_json(intent, {"edition": edition, "repository": repository, "sha": candidate})
+        edition_run.mark_push_started(token, git_dir=common)
 
     def forget(_rejected: str) -> None:
         intent.unlink(missing_ok=True)
@@ -1750,6 +1780,7 @@ def _push_edition(
             val_kwargs["profile"] = profile
         _validate_revision(expected, output, env, **val_kwargs)
         edition_run.check_publication_candidate(token, sha=expected, repository=repository)
+        edition_run.mark_push_started(token, git_dir=common)
         try:
             _push_verified_commit(env, expected, already_pushed=pushed is not None or head_changed, automated=True)
             sha = expected

@@ -230,49 +230,6 @@ TIER_LABELS = ("红灯", "黄灯", "绿灯", "满格")
 GATE_COUNT_RE = re.compile(r"(?<!\d)([0-4])\s*[/／]\s*4(?!\d)")
 RED_LIGHT_CONFLICT_RE = re.compile(r"🟢|🟡|(?<!红)绿灯|黄灯|满格|允许新买|(?:新仓|新买|试仓)\s*[1-9]\d*(?:\.\d+)?\s*%")
 _BARE_IMPACT_TIER_RE = re.compile(r"(?<![A-Za-z0-9_])P[012](?![A-Za-z0-9_])")
-_GOLD_TARGET_PAT = (
-    r"(?:(?:现货|实物|纸|积存)?(?:黄金(?:股|ETF|ETC|基金|积存金|金条)?|金仓|金矿股?)|"
-    r"(?<![A-Za-z0-9])(?:518660|518880|518850|518800|159934|159937|517520|159562|"
-    r"008142|008143|02840(?:\.HK)?|03081(?:\.HK)?|3081|01929(?:\.HK)?|06181(?:\.HK)?|"
-    r"IGLN|GLD|IAU|IAUM|GLDM|GDX|GDXJ|NEM)(?![A-Za-z0-9]))"
-)
-_TIER0_PROSE_BUY_RE = re.compile(
-    r"允许新买"
-    r"|(?:新仓|新买|试仓)\s*[1-9]\d*(?:\.\d+)?\s*%"
-    r"|红灯期(?:(?!暂不|暂停|停止|严禁|禁止|不可|不得|切忌|切勿|勿|不买|不配).){0,12}(?:开(?:半额|全额|自动)?(?:定投|扣款)|启(?:动)?(?:定投|扣款)|买入|新买|加仓|抄底|建仓|定投(?!预算|资金|额度|计划|暂存))"
-    rf"|(?:补齐|补足)\s*(?:[0-9一二两三半成%–\-~约近超]*\s*)?{_GOLD_TARGET_PAT}(?!\s*(?:免五|佣金|费率|折溢价|护栏|规则|口径|条款|说明|数据|披露|对比|清单|铁律|提示|警示|文档|基准|锚点))"
-    rf"|(?:立即|马上|今日|今天|现在|当下|直接|建议|宜|可以|可先?|分批|小批|趁(?:急)?跌|一键|去|开始)\s*(?:买|买入|买进|新买|加仓|加配|抄底|逢低买|低吸|布局|上车|建仓|试买|定投|配置|配仓|吸纳|购入)\s*(?:[0-9一二两三半成%–\-~约近超]*\s*)?{_GOLD_TARGET_PAT}"
-    rf"|(?:买入|买进|新买|试买|加仓|加配|抄底|逢低买|低吸|布局|上车|建仓|定投|配置|配仓|吸纳|购入)\s*(?:[0-9一二两三半成%–\-~约近超]*\s*)?{_GOLD_TARGET_PAT}"
-    r"|\b(?:buy\s+gold|add\s+gold|accumulate\s+gold|dca\s+into\s+gold|buy\s+now[^\n]{0,20}gold)\b",
-    flags=re.IGNORECASE,
-)
-_TIER0_PROSE_GUARD_RE = re.compile(
-    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|先别|别|不能|不可|不得|不宜|不要|绝非|并非|不是|不|拒绝|不允许|不应|不会|不急于|无须|无需|暂停|取消|回避|远离|(?<![0-9.])0%\s*(?:严禁|禁止|锁定)?|零配|未在[^。！？；，,]{0,12})"
-    r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|直接|盲目|提前|冲动|抢跑|追高|凭感觉|猜底|在红灯期|在红灯停期|此时|此刻)*"
-    r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|补齐|低吸|布局|上车|追高)[/／、与及和或])?[\s“‘「\"*_]*$"
-    r"|(?:严禁|禁止|不得|不可|切忌|切勿|勿|暂不|不要|别)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,16}(?:与|及|和|或|、|/|／)(?:抢跑|盲目|提前|追高|再|去|主动|新)*[\s“‘「\"*_]*$"
-    r"|(?:静?等|待|须等|需等|等到|四(?:关|项)(?:条件)?(?:全部|全)?(?:通过|过关|齐备|亮起?)|转(?:亮为?)?黄(?:灯)?|亮黄|黄/绿灯|绿灯|解锁).{0,26}(?:后|再|才)?[\s“‘「\"*_]*$"
-    r"|(?:平滑换至|平换进|换仓至|切换至)[\s“‘「\"*_]*$"
-    r"|(?:原稿曾建议|原稿曾考虑|过去曾建议|曾建议)[\s“‘「\"*_]*$"
-    r"|\b(?:do\s+not|never|must\s+not|should\s+not|prohibit(?:ed|s)?|ban(?:ned|s)?|hold\s+off|pause)\s+(?:from\s+)?[\w\s]{0,18}$",
-    flags=re.IGNORECASE,
-)
-_CRYPTO_ACTIVE_BUY_RE = re.compile(
-    r"(?:补齐|补足|买入|买进|加仓|加配|抄底|逢低买|低吸|布局|上车|新买|买|定投|配置|配仓|建仓|吸纳|购入|做多)"
-    r"\s*(?:[0-9一二两三半成%–\-~约近超少量小批分批]*\s*)?"
-    r"(?:(?:现货|数字|虚拟|加密)?(?:比特币|以太坊|虚拟货币|加密货币|数字货币|加密资产|稳定币)|"
-    r"(?<![A-Za-z0-9])(?:BTC|ETH|USDT|USDC|IBIT|FBTC)(?![A-Za-z0-9]))"
-    r"|\b(?:buy|add|accumulate|allocate(?:\s+to)?|dca\s+into)\s+(?:btc|bitcoin|eth|ethereum|usdt|crypto(?:currency)?)\b",
-    flags=re.IGNORECASE,
-)
-_CRYPTO_NEGATION_GUARD_RE = re.compile(
-    r"(?:严禁|禁止|切忌|切勿|不得|不可|绝不|决不|不允许)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,18}[\s“‘「\"*_]*$"
-    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|(?<![0-9.])0%\s*(?:严禁|禁止)?|零配|不)"
-    r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|参与|涉及|尝试|建议|允许|新增|直接|盲目|变相|可|得|准|要|会|宜|应|能)*"
-    r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|低吸|布局|上车|交易|炒作|买卖|持有)[/／、与及和或])?[\s“‘「\"*_]*$"
-    r"|\b(?:do\s+not|never|must\s+not|should\s+not|prohibit(?:ed|s)?|ban(?:ned|s)?|forbid(?:den|s)?)\s+(?:from\s+)?[\w\s]{0,24}$",
-    flags=re.IGNORECASE,
-)
 _PARTIAL_ENTRY_PASS = r"(?:通过|满足|过)\s*(?:[0-3]\s*/\s*4(?!\d)\s*关?|[零一二两三0-3]\s*(?:道?关|项(?:条件)?))"
 _ENTRY_ACTION = r"(?:转(?:为)?黄(?:灯)?|亮黄灯|开(?:新)?仓|建仓|试仓|新买(?:入)?|试买|买入|动用首批)"
 PARTIAL_ENTRY_CLAIM_RE = re.compile(
@@ -1041,6 +998,14 @@ def _check_daily_verdict(
     _check_tier0_widget_prose(directives, snap, errors, body_text=body_text)
 
 
+def _compliance_firewall():
+    _repo_r = str(Path(__file__).resolve().parent.parent)
+    if _repo_r not in sys.path:
+        sys.path.insert(0, _repo_r)
+    from scripts.gir_core import compliance_firewall as _cf
+    return _cf
+
+
 def _scan_tier0_prose(
     source: str,
     text: str,
@@ -1049,48 +1014,17 @@ def _scan_tier0_prose(
     allow_left_track_a: bool = False,
     max_cap_pct: float = 7.0,
 ) -> None:
-    if allow_left_track_a:
-        try:
-            _repo_r = str(Path(__file__).resolve().parent.parent)
-            if _repo_r not in sys.path:
-                sys.path.insert(0, _repo_r)
-            from scripts.gir_core.gold_authorization import gold_left_track_a_clause_allowed as _allow_left_a
-        except Exception:
-            _allow_left_a = lambda *_a, **_kw: False  # noqa: E731
-    else:
-        _allow_left_a = lambda *_a, **_kw: False  # noqa: E731
-    cleaned = re.sub(r"```.*?```", "", str(text), flags=re.DOTALL)
-    plain = unicodedata.normalize("NFKC", html.unescape(re.sub(r"<[^>]+>", "", cleaned)))
-    plain = re.sub(r"[*`]", "", plain)
-    for clause in re.split(r"[。！？；|\n]+", plain):
-        if not clause.strip():
-            continue
-        prev_seg = ""
-        for seg in re.split(r"[，,]+", clause):
-            seg_s = seg.strip()
-            if not seg_s:
-                continue
-            if "左侧" in seg_s:
-                if str(BASE_DIR.parent) not in sys.path:
-                    sys.path.insert(0, str(BASE_DIR.parent))
-                from scripts.gir_core.gold_authorization import gold_track_a_conflict
-                if gold_track_a_conflict(seg_s, allowed=allow_left_track_a, cap=max_cap_pct):
-                    errors.append(f"[Gate 5 {source}动作冲突] 左侧产品或额度未获授权：{seg_s}")
-                    continue
-            seg_matches = list(_TIER0_PROSE_BUY_RE.finditer(seg_s))
-            for m in seg_matches:
-                prefix = seg_s[:m.start()]
-                tail_seg = re.split(r"[、：:→]", prefix)[-1]
-                if _TIER0_PROSE_GUARD_RE.search(prefix) or _TIER0_PROSE_GUARD_RE.search(tail_seg):
-                    continue
-                if allow_left_track_a and len(seg_matches) <= 1:
-                    if _allow_left_a(seg_s, allow_left_track_a=True, max_cap_pct=max_cap_pct):
-                        continue
-                    if prev_seg and not _TIER0_PROSE_BUY_RE.search(prev_seg):
-                        if _allow_left_a(f"{prev_seg}，{seg_s}", allow_left_track_a=True, max_cap_pct=max_cap_pct):
-                            continue
-                errors.append(f"[Gate 5 {source}动作冲突] 黄金处于红灯停，严禁出现新买/定投开仓指令：{m.group(0)}")
-            prev_seg = seg_s
+    cf = _compliance_firewall()
+    for hit in cf.scan_gold_violations(
+        text,
+        allow_left_track_a=allow_left_track_a,
+        max_cap_pct=max_cap_pct,
+        gold_report_context=True,
+    ):
+        if hit["rule"] == "gold_track_a_conflict":
+            errors.append(f"[Gate 5 {source}动作冲突] 左侧产品或额度未获授权：{hit['snippet']}")
+        else:
+            errors.append(f"[Gate 5 {source}动作冲突] 黄金处于红灯停，严禁出现新买/定投开仓指令：{hit['match']}")
 
 
 def _check_tier0_widget_prose(
@@ -1111,7 +1045,13 @@ def _check_tier0_widget_prose(
             if _repo_r not in sys.path:
                 sys.path.insert(0, _repo_r)
             from scripts.gir_core.gold_authorization import gold_dual_track_authorization
-            _g_auth = gold_dual_track_authorization(snap)
+            _ed = snap.get("edition_id") if isinstance(snap.get("edition_id"), str) else None
+            _cutoff = snap.get("as_of_cst") if isinstance(snap.get("as_of_cst"), str) else None
+            if not _cutoff and isinstance(snap.get("as_of_short"), str):
+                _s = snap["as_of_short"].strip()
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", _s):
+                    _cutoff = f"{_s[:10]}T{_s[11:16]}:00+08:00"
+            _g_auth = gold_dual_track_authorization(snap, edition=_ed, cutoff=_cutoff)
             gold_left_cap = float(_g_auth.get("left_cap_pct") or 0.0)
             allow_left_a = bool(
                 _g_auth.get("mode") == "left_base_only"
@@ -1162,25 +1102,21 @@ def _check_tier0_widget_prose(
 
 def _scan_crypto_buy(source: str, text: str, errors: list[str]) -> None:
     """Enforce PBOC Doc 42 (银发〔2026〕42号): block active-buy recommendations for crypto assets."""
-    cleaned = re.sub(r"```.*?```", "", str(text), flags=re.DOTALL)
-    plain = unicodedata.normalize("NFKC", html.unescape(re.sub(r"<[^>]+>", "", cleaned)))
-    plain = re.sub(r"[*`]", "", plain)
-    for clause in re.split(r"[。！？；\n]", plain):
-        for m in _CRYPTO_ACTIVE_BUY_RE.finditer(clause):
-            tail_seg = re.split(r"[，,|]", clause[:m.start()])[-1]
-            if _CRYPTO_NEGATION_GUARD_RE.search(tail_seg):
-                continue
-            errors.append(
-                f"[Gate 5 虚拟货币合规红线] {source} 违反央行银发〔2026〕42号合规红线，"
-                f"严禁推荐买入/配置虚拟货币：{m.group(0)}"
-            )
+    cf = _compliance_firewall()
+    for hit in cf.scan_crypto_violations(text):
+        errors.append(
+            f"[Gate 5 虚拟货币合规红线] {source} 违反央行银发〔2026〕42号合规红线，"
+            f"严禁推荐买入/配置虚拟货币：{hit['match']}"
+        )
 
 
 def _scan_bare_impact_tier(source: str, text: str, errors: list[str]) -> None:
     """Reject bare internal priority tags (P0/P1/P2) in reader-facing prose and DAILY_VISUAL JSON strings."""
+    cf = _compliance_firewall()
     cleaned = re.sub(r"```.*?```", "", str(text), flags=re.DOTALL)
     cleaned = re.sub(r"`[^`]+`", "", cleaned)
     cleaned = re.sub(r"https?://[^\s)\]>]+", "", cleaned)
+    cleaned = cf.mask_credit_rating_a2p2(cleaned)
     hits = sorted(set(_BARE_IMPACT_TIER_RE.findall(cleaned)))
     if hits:
         errors.append(

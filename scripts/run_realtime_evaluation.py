@@ -746,8 +746,10 @@ def _evaluate_locked(
         dual_track_res = None
 
     tracks = dict(all_assets_res or {})
-    aggregated_ashare = tracks.pop("ashare_panoramic", None)
+    aggregated_ashare = tracks.get("ashare_panoramic")
     panoramic = panoramic or aggregated_ashare
+    if panoramic is not None:
+        tracks["ashare_panoramic"] = panoramic
     model_status = {
         "ashare": "ready" if panoramic else (
             "unavailable" if include_ashare_panoramic or include_global_all_assets else "disabled"

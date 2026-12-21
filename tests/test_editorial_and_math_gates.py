@@ -1319,6 +1319,8 @@ class Wave2TripleLinterComplianceTests(unittest.TestCase):
                 GOLD_SNAPSHOT_PATH=gold_snap_p,
                 DAILY_DIR=t / "no_daily_dir",
                 STATE_PATH=ms_p,
+                MULTI_ASSET_PATH=t / "no_multi_asset.json",
+                ETF_UNIVERSE_PATH=t / "no_etf_universe.json",
             ):
                 c2_bad, _ = eq_lint._check_cross_project_gold([bad_daily], precheck=True)
                 self.assertTrue(any("DAILY_VISUAL#1" in e for e in c2_bad), c2_bad)

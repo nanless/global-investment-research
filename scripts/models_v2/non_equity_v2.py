@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, ROUND_HALF_UP
 import math
 import statistics
 from typing import Any, Sequence
 
 from .multifactor_ridge import cholesky_solve
+
+
+def _round_half_up(val: float, digits: int) -> float:
+    """Symmetric half-up decimal rounding (matches JS GIRCalculators.roundTo identically)."""
+    if not math.isfinite(val):
+        return val
+    q = Decimal("1") if digits <= 0 else Decimal(f"1e-{digits}")
+    cleaned = Decimal(f"{val:.15g}")
+    out = float(cleaned.quantize(q, rounding=ROUND_HALF_UP))
+    return 0.0 if out == 0.0 else out
 
 
 # ---------------------------------------------------------------------------
@@ -1124,18 +1135,18 @@ def pension_eet_benefit(
     annualized = solve_irr([-net_contrib] * years_to_retire + [pension_fv]) if taxable_fv > 0 else None
     return {
         "marginal_tax_pct": marginal_tax_pct,
-        "eff_bracket_pct": round(eff_bracket_pct, 2),
+        "eff_bracket_pct": _round_half_up(eff_bracket_pct, 2),
         "tax_basis": tax_basis,
-        "net_annual_outlay_rmb": round(net_contrib, 2),
-        "taxable_fv_rmb": round(taxable_fv, 2),
-        "pension_fv_pure_tax_rmb": round(pension_fv_pure_tax, 2),
-        "pension_fv_rmb": round(pension_fv, 2),
-        "annual_tax_saved_rmb": round(tax_saved, 2) if years_to_retire else None,
-        "effective_after_tax_cagr_pct": round(annualized * 100.0, 3) if annualized is not None else None,
-        "pure_tax_arbitrage_advantage_pct": round(pure_tax_advantage_pct, 2) if pure_tax_advantage_pct is not None else None,
-        "optional_fee_saving_advantage_pct": round(fee_saving_advantage_pct, 2) if fee_saving_advantage_pct is not None else None,
-        "y_share_fee_saving_pct_assumed": round(y_share_fee_saving_pct, 3),
-        "terminal_wealth_advantage_pct": round(advantage_pct, 2) if advantage_pct is not None else None,
+        "net_annual_outlay_rmb": _round_half_up(net_contrib, 2),
+        "taxable_fv_rmb": _round_half_up(taxable_fv, 2),
+        "pension_fv_pure_tax_rmb": _round_half_up(pension_fv_pure_tax, 2),
+        "pension_fv_rmb": _round_half_up(pension_fv, 2),
+        "annual_tax_saved_rmb": _round_half_up(tax_saved, 2) if years_to_retire else None,
+        "effective_after_tax_cagr_pct": _round_half_up(annualized * 100.0, 3) if annualized is not None else None,
+        "pure_tax_arbitrage_advantage_pct": _round_half_up(pure_tax_advantage_pct, 2) if pure_tax_advantage_pct is not None else None,
+        "optional_fee_saving_advantage_pct": _round_half_up(fee_saving_advantage_pct, 2) if fee_saving_advantage_pct is not None else None,
+        "y_share_fee_saving_pct_assumed": _round_half_up(y_share_fee_saving_pct, 3),
+        "terminal_wealth_advantage_pct": _round_half_up(advantage_pct, 2) if advantage_pct is not None else None,
         "recommended": recommended,
     }
 
@@ -1159,13 +1170,13 @@ def fund_ac_breakeven_days(
 
     net_a_upfront = a_front + a_redemp_fee_pct - c_redemp_fee_pct
     exceeds_cap = bool(a_front > caps["a_front_cap_pct"] + 1e-9 or c_service > caps["c_service_cap_pa_pct"] + 1e-9)
-    c_max_1yr = round(max(0.0, c_service), 4)
+    c_max_1yr = _round_half_up(max(0.0, c_service), 4)
 
     if net_a_upfront <= 0:
         return {
             "fund_type": ftype,
-            "a_front_fee_pct": round(a_front, 4),
-            "c_service_fee_pa_pct": round(c_service, 4),
+            "a_front_fee_pct": _round_half_up(a_front, 4),
+            "c_service_fee_pa_pct": _round_half_up(c_service, 4),
             "breakeven_days": 0.0,
             "breakeven_years": 0.0,
             "linear_uncapped_breakeven_days": 0.0,
@@ -1178,8 +1189,8 @@ def fund_ac_breakeven_days(
     if c_service <= 0:
         return {
             "fund_type": ftype,
-            "a_front_fee_pct": round(a_front, 4),
-            "c_service_fee_pa_pct": round(c_service, 4),
+            "a_front_fee_pct": _round_half_up(a_front, 4),
+            "c_service_fee_pa_pct": _round_half_up(c_service, 4),
             "breakeven_days": None,
             "breakeven_years": None,
             "linear_uncapped_breakeven_days": None,
@@ -1191,18 +1202,18 @@ def fund_ac_breakeven_days(
         }
 
     linear_years = net_a_upfront / c_service
-    linear_days = math.floor(linear_years * 3650 + 0.5 + 1e-10) / 10
+    linear_days = _round_half_up(linear_years * 365.0, 1)
     # Under the 2026 CSRC fee reform, C-share sales service fee stops accruing after 1 year
     # continuous holding (>365 days), capping cumulative C-share fee at 1 year of service fee.
     if cap_c_service_at_1yr and net_a_upfront > c_service + 1e-12:
         return {
             "fund_type": ftype,
-            "a_front_fee_pct": round(a_front, 4),
-            "c_service_fee_pa_pct": round(c_service, 4),
+            "a_front_fee_pct": _round_half_up(a_front, 4),
+            "c_service_fee_pa_pct": _round_half_up(c_service, 4),
             "breakeven_days": None,
             "breakeven_years": None,
             "linear_uncapped_breakeven_days": linear_days,
-            "c_max_cumulative_fee_pct": c_max_1yr,
+            "c_max_cumulative_fee_pct": _round_half_up(max(0.0, c_service), 4),
             "cap_c_service_at_1yr": True,
             "a_never_breaks_even_under_1yr_cap": True,
             "exceeds_2026_csrc_cap": exceeds_cap,
@@ -1211,12 +1222,12 @@ def fund_ac_breakeven_days(
 
     return {
         "fund_type": ftype,
-        "a_front_fee_pct": round(a_front, 4),
-        "c_service_fee_pa_pct": round(c_service, 4),
+        "a_front_fee_pct": _round_half_up(a_front, 4),
+        "c_service_fee_pa_pct": _round_half_up(c_service, 4),
         "breakeven_days": linear_days,
-        "breakeven_years": round(linear_years, 2),
+        "breakeven_years": _round_half_up(linear_years, 2),
         "linear_uncapped_breakeven_days": linear_days,
-        "c_max_cumulative_fee_pct": c_max_1yr if cap_c_service_at_1yr else None,
+        "c_max_cumulative_fee_pct": _round_half_up(max(0.0, c_service), 4) if cap_c_service_at_1yr else None,
         "cap_c_service_at_1yr": cap_c_service_at_1yr,
         "a_never_breaks_even_under_1yr_cap": False,
         "exceeds_2026_csrc_cap": exceeds_cap,
@@ -1275,25 +1286,25 @@ def mortgage_prepay_hurdle(
     if remaining_principal_rmb is not None:
         if not math.isfinite(remaining_principal_rmb) or remaining_principal_rmb <= 0:
             raise ValueError("Invalid principal")
-        full = round(remaining_principal_rmb * benefit_per_yuan - tax_pv, 2)
+        full = _round_half_up(remaining_principal_rmb * benefit_per_yuan - tax_pv, 2)
         if 0 < partial_prepayment_rmb < remaining_principal_rmb:
-            partial = round(partial_prepayment_rmb * benefit_per_yuan, 2)
+            partial = _round_half_up(partial_prepayment_rmb * benefit_per_yuan, 2)
         offset = annual_iit_saving / remaining_principal_rmb * 100
     hurdle = mortgage_rate_pct - offset
     return {
-        "mortgage_hurdle_pct": round(mortgage_rate_pct, 3),
-        "effective_mortgage_hurdle_pct": round(hurdle, 3),
-        "candidate_net_yield_pct": round(candidate_after_tax_yield_pct, 3),
-        "spread_vs_mortgage_bp": round((candidate_after_tax_yield_pct - hurdle) * 100, 1),
+        "mortgage_hurdle_pct": _round_half_up(mortgage_rate_pct, 3),
+        "effective_mortgage_hurdle_pct": _round_half_up(hurdle, 3),
+        "candidate_net_yield_pct": _round_half_up(candidate_after_tax_yield_pct, 3),
+        "spread_vs_mortgage_bp": _round_half_up((candidate_after_tax_yield_pct - hurdle) * 100, 1),
         "prefer_prepay": full > 0 if full is not None else (benefit_per_yuan > 0 if not months else None),
         "claim_first_mortgage_deduction": claim_first_mortgage_deduction,
         "first_mortgage_monthly_deduction_rmb": monthly,
-        "annual_iit_tax_saving_rmb": round(annual_iit_saving, 2),
-        "deduction_rate_offset_pct": round(offset, 3),
-        "keep_small_tail_zero_cost_principal_rmb": round(annual_iit_saving * 100 / mortgage_rate_pct, 2) if rate else 0,
+        "annual_iit_tax_saving_rmb": _round_half_up(annual_iit_saving, 2),
+        "deduction_rate_offset_pct": _round_half_up(offset, 3),
+        "keep_small_tail_zero_cost_principal_rmb": _round_half_up(annual_iit_saving * 100 / mortgage_rate_pct, 2) if rate else 0,
         "keep_small_tail_recommended": None,
         "partial_saving_pv_rmb": partial,
         "full_saving_pv_rmb": full,
-        "lost_tax_pv_rmb": round(tax_pv, 2),
+        "lost_tax_pv_rmb": _round_half_up(tax_pv, 2),
         "deductible_months": months,
     }

@@ -17,6 +17,7 @@ import contextlib
 import dataclasses
 import email.utils
 import fcntl
+import gzip
 import hashlib
 import html
 import ipaddress
@@ -33,6 +34,7 @@ import traceback
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from xml.parsers import expat as _xml_expat
 from dataclasses import dataclass, field
 from datetime import date, datetime, time as wall_time, timedelta, timezone
 from pathlib import Path
@@ -42,6 +44,16 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from .gir_core import http_transport
+    from .gir_core.cas import cas_path, checked_object_bytes
+    from .gir_core.compliance_firewall import (
+        ALL_PHYSICAL_AND_BENCHMARK_GOLD_CODES,
+        CRYPTO_CN_TERMS,
+        CRYPTO_TICKER_CODES,
+        GOLD_MINER_AND_JEWELRY_CODES,
+        normalize_for_firewall,
+        scan_crypto_violations,
+        scan_gold_violations,
+    )
     from .gir_core.events import schedule_visible, scheduled_events, source_document_url
     from .gir_core.http_transport import (
         DEFAULT_SEC_UA,
@@ -56,12 +68,24 @@ if __package__:
     from .gir_core.observations import prior_session_close
     from .providers.l1_official_pack import (
         classify_margin_turnover_regime,
+        fetch_hkma_liquidity_pack,
+        parse_hkma_liquidity_pack,
         parse_prediction_market_odds,
     )
     from .providers.l1_registry import is_sunset_endpoint
     from .state_transaction import state_read_lock
 else:
     from gir_core import http_transport
+    from gir_core.cas import cas_path, checked_object_bytes
+    from gir_core.compliance_firewall import (
+        ALL_PHYSICAL_AND_BENCHMARK_GOLD_CODES,
+        CRYPTO_CN_TERMS,
+        CRYPTO_TICKER_CODES,
+        GOLD_MINER_AND_JEWELRY_CODES,
+        normalize_for_firewall,
+        scan_crypto_violations,
+        scan_gold_violations,
+    )
     from gir_core.events import schedule_visible, scheduled_events, source_document_url
     from gir_core.http_transport import (
         DEFAULT_SEC_UA,
@@ -76,10 +100,15 @@ else:
     from gir_core.observations import prior_session_close
     from providers.l1_official_pack import (
         classify_margin_turnover_regime,
+        fetch_hkma_liquidity_pack,
+        parse_hkma_liquidity_pack,
         parse_prediction_market_odds,
     )
     from providers.l1_registry import is_sunset_endpoint
     from state_transaction import state_read_lock
+
+_DEFAULT_FETCH_HKMA_LIQUIDITY_PACK = fetch_hkma_liquidity_pack
+_HKMA_LIQUIDITY_CACHE_TTL_SEC = 1800
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CST = timezone(timedelta(hours=8))
@@ -98,12 +127,31 @@ MARKET_CALENDAR_PATH = REPO_ROOT / "gold" / "market_calendar.json"
 DEFAULT_PORTAL_URL = "https://nanless.github.io/global-investment-research/"
 USER_AGENT = DEFAULT_SEC_UA
 
-# Gold Tier-0 red-light active buy guard (aligned across linters & monitor; uses ASCII lookarounds so CJK+ASCII never bypasses)
+# Gold Tier-0 red-light active buy guard (SSOT-backed via gir_core.compliance_firewall; uses ASCII lookarounds so CJK+ASCII never bypasses)
+_GOLD_ALL_TICKERS = sorted(
+    {
+        code
+        for code in (
+            ALL_PHYSICAL_AND_BENCHMARK_GOLD_CODES
+            | GOLD_MINER_AND_JEWELRY_CODES
+            | {
+                "518880", "518850", "518660", "159937", "159934", "518800", "517520", "159562",
+                "600547", "601899", "600489", "600988", "000975", "02899", "06181", "01929",
+                "01818", "01787", "02099", "02840", "03081", "3081",
+                "XAU", "GC", "IGLN", "GLDM", "GLD", "IAUM", "IAU", "GDXJ", "GDX",
+                "NEM", "AEM", "WPM", "FNV", "FCX", "gold", "bullion",
+            }
+        )
+        if code != "Au(T+D)" and len(code) >= 2
+    },
+    key=len,
+    reverse=True,
+)
+_GOLD_TICKER_PAT = "|".join(re.escape(code) for code in _GOLD_ALL_TICKERS)
 _GOLD_ASSETS_PAT = (
     r"(?:黄金|金条|积存金|金矿|现货金|纸黄金|金仓|金饰|沪金|Au99\.99|Au\(T\+D\)|"
-    r"518880|518850|518660|159937|159934|518800|517520|159562|"
-    r"600547|601899|600489|600988|000975|02899|06181|01929|01818|01787|02099|"
-    r"(?<![A-Za-z0-9])(?:XAU|GC|02840|03081|IGLN|GLDM|GLD|IAUM|IAU|GDXJ|GDX|NEM|AEM|gold|bullion)(?![A-Za-z0-9]))"
+    r"山东黄金|中金黄金|赤峰黄金|山金国际|紫金黄金|紫金矿业|招金矿业|老铺黄金|周大福|纽蒙特|巴里克|"
+    rf"(?<![A-Za-z0-9])(?:{_GOLD_TICKER_PAT})(?![A-Za-z0-9]))"
 )
 _GOLD_BUY_VERBS_CN = (
     r"(?:(?:立即|马上|抓紧|逢低|逢回调|分批|逐步|果断)\s*)?"
@@ -112,19 +160,22 @@ _GOLD_BUY_VERBS_CN = (
 _GOLD_BUY_VERBS_EN = (
     r"(?<![A-Za-z0-9])(?:"
     r"buy(?:ing)?|purchase|purchasing|add(?:ing)?|accumulate|accumulating|"
-    r"allocate|allocating|enter(?:ing)?|dca|"
+    r"allocate(?:\s+to)?|allocating|enter(?:ing)?|dca(?:\s+into)?|"
     r"(?<!as\s)(?<!how\s)(?<!so\s)(?<!too\s)(?<!for\s)(?:go(?:ing)?\s+)?long(?!\s*[-]?\s*(?:term|run|time|ago|before|after|enough|way|as)\b)"
     r")(?![A-Za-z0-9])"
 )
+_ADVERSATIVE_PIVOT_CN = r"(?:但|然而|不过|转而|改为|直接|立即|立刻|马上)"
+_ADVERSATIVE_PIVOT_EN = r"(?:\bbut\b|\bhowever\b|\binstead\b)"
 _GOLD_ACTIVE_BUY_RE = re.compile(
-    rf"{_GOLD_BUY_VERBS_CN}[^\n。；;！？!，,&]{{0,14}}{_GOLD_ASSETS_PAT}"
-    rf"|{_GOLD_ASSETS_PAT}[^\n。；;！？!，,&]{{0,12}}(?:立即买|逢低买|抄底买|果断加仓|立刻补仓|开启定投|分批建仓|分批布局|低吸|布局良机|上车|买进|买入|购入|增持|建仓|抄底|定投|加仓|做多)"
-    rf"|{_GOLD_BUY_VERBS_EN}[^\n.;!?,&]{{0,24}}(?<![A-Za-z0-9])(?:gold|xau|gc|gld|gldm|iau|iaum|gdx|gdxj|igln|bullion)(?![A-Za-z0-9])",
+    rf"{_GOLD_BUY_VERBS_CN}(?:(?!{_ADVERSATIVE_PIVOT_CN})[^\n。；;！？!，,&]){{0,14}}{_GOLD_ASSETS_PAT}"
+    rf"|{_GOLD_ASSETS_PAT}(?:(?!{_ADVERSATIVE_PIVOT_CN})[^\n。；;！？!，,&]){{0,12}}(?:立即买|逢低买|抄底买|果断加仓|立刻补仓|开启定投|分批建仓|分批布局|低吸|布局良机|上车|买进|买入|购入|增持|建仓|抄底|定投|加仓|做多)"
+    rf"|{_GOLD_BUY_VERBS_EN}(?:(?!{_ADVERSATIVE_PIVOT_EN})[^\n.;!?,&]){{0,24}}(?<![A-Za-z0-9])(?:{_GOLD_TICKER_PAT})(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
 _GOLD_NEGATION_RE = re.compile(
     r"(?:严禁|禁止|不可|不要|勿|切勿|暂不|暂停|避免|绝不|切忌|不要急于|不得|不建议|无需|严防|切莫|"
-    r"(?<![A-Za-z0-9])(?:do\s+not|don['’]t|never|avoid|must\s+not|should\s+not|no\s+new)(?![A-Za-z0-9]))",
+    r"(?<![A-Za-z0-9])(?:do\s+not|don['’]t|never|avoid|must\s+not|should\s+not|no\s+new)(?![A-Za-z0-9]))"
+    r"(?:(?!(?:但|然而|不过|转而|改为|直接|立即|立刻|马上|\bbut\b|\bhowever\b|\binstead\b))[^\n。；;！？!，,]){0,18}$",
     re.IGNORECASE,
 )
 _RHETORICAL_ACTION_NEG_RE = re.compile(
@@ -134,21 +185,32 @@ _RHETORICAL_ACTION_NEG_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
+_CRYPTO_ALL_TICKERS = sorted(
+    CRYPTO_TICKER_CODES | {"Solana", "crypto", "bitcoin", "ethereum", "stablecoin"},
+    key=len,
+    reverse=True,
+)
+_CRYPTO_TICKER_PAT = "|".join(re.escape(code) for code in _CRYPTO_ALL_TICKERS)
+_CRYPTO_CN_PAT = "|".join(
+    r"RWA\s*代币" if term == "RWA代币" else re.escape(term)
+    for term in sorted(CRYPTO_CN_TERMS, key=len, reverse=True)
+)
 _CRYPTO_ASSETS_PAT = (
-    r"(?:比特币|以太坊|虚拟货币|加密货币|数字货币|稳定币|微策略|"
-    r"(?<![A-Za-z0-9])(?:BTC|ETH|USDT|USDC|SOL|Solana|DOGE|XRP|IBIT|FBTC|BITO|ETHA|MSTR|crypto|bitcoin|ethereum)(?![A-Za-z0-9]))"
+    rf"(?:{_CRYPTO_CN_PAT}|rwa\s+token|"
+    rf"(?<![A-Za-z0-9])(?:{_CRYPTO_TICKER_PAT})(?![A-Za-z0-9]))"
 )
 _CRYPTO_BUY_VERBS_CN = (
     r"(?:(?:立即|马上|抓紧|逢低|逢回调|分批|逐步|果断)\s*)?"
     r"(?:抄底买|逢低买|立即买|买入|买进|购入|增持|加仓|补仓|抄底|配置|增配|加配|低吸|布局|上车|入手|吸纳|定投|做多|建仓|重仓|买(?![盘方家卖断单]|预期))"
 )
 _CRYPTO_BUY_RE = re.compile(
-    rf"{_CRYPTO_BUY_VERBS_CN}[^\n。；;！？!，,&]{{0,14}}{_CRYPTO_ASSETS_PAT}"
-    rf"|{_CRYPTO_ASSETS_PAT}[^\n。；;！？!，,&]{{0,12}}(?:立即买|逢低买|抄底买|买入|买进|购入|增持|加仓|抄底|配置|增配|低吸|布局|上车|定投|做多|建仓)"
-    rf"|{_GOLD_BUY_VERBS_EN}[^\n.;!?,&]{{0,24}}(?<![A-Za-z0-9])(?:btc|eth|bitcoin|ethereum|crypto|sol|usdt|usdc|ibit|fbtc|mstr)(?![A-Za-z0-9])",
+    rf"{_CRYPTO_BUY_VERBS_CN}(?:(?!{_ADVERSATIVE_PIVOT_CN})[^\n。；;！？!，,&]){{0,14}}{_CRYPTO_ASSETS_PAT}"
+    rf"|{_CRYPTO_ASSETS_PAT}(?:(?!{_ADVERSATIVE_PIVOT_CN})[^\n。；;！？!，,&]){{0,12}}(?:立即买|逢低买|抄底买|买入|买进|购入|增持|加仓|抄底|配置|增配|低吸|布局|上车|定投|做多|建仓)"
+    rf"|{_GOLD_BUY_VERBS_EN}(?:(?!{_ADVERSATIVE_PIVOT_EN})[^\n.;!?,&]){{0,24}}(?:rwa\s+token|(?<![A-Za-z0-9])(?:{_CRYPTO_TICKER_PAT})(?![A-Za-z0-9]))",
     re.IGNORECASE,
 )
 _CLAUSE_SPLIT_RE = re.compile(r"[。！？；，,、|;!?\n]|(?<!\d)\.(?!\d)")
+_CLAUSE_SPLIT_KEEP_RE = re.compile(r"([。！？；，,、|;!?]|(?<!\d)\.(?!\d))")
 
 # Policy Transmission Domains: A-Share Policy Core, HK Dual Satellite, US Policy+Macro, Gold/Rates
 @dataclass(frozen=True)
@@ -554,6 +616,9 @@ def _http_get_bytes(
         raise
 
 
+_DEFAULT_HTTP_GET_BYTES = _http_get_bytes
+
+
 def _strip_html(raw: str) -> str:
     txt = html.unescape(re.sub(r"<[^>]+>", " ", str(raw or "")))
     return re.sub(r"\s+", " ", txt).strip()
@@ -608,14 +673,57 @@ def _news_epoch(value: object) -> float | None:
         return None
 
 
+def safe_xml_fromstring(raw: bytes | str) -> ET.Element:
+    """Parse XML with Expat C-level DTD, entity, and external-entity handlers disabled."""
+    data = raw.encode("utf-8") if isinstance(raw, str) else bytes(raw)
+    builder = ET.TreeBuilder()
+    parser = _xml_expat.ParserCreate(namespace_separator="}")
+    parser.buffer_text = True
+
+    def _fix_name(name: str) -> str:
+        if "}" in name:
+            uri, local = name.rsplit("}", 1)
+            return f"{{{uri}}}{local}"
+        return name
+
+    def _start(name: str, attrs: dict[str, str]) -> None:
+        fixed_attrs = {_fix_name(k): v for k, v in attrs.items()} if attrs else {}
+        builder.start(_fix_name(name), fixed_attrs)
+
+    def _end(name: str) -> None:
+        builder.end(_fix_name(name))
+
+    def _forbid_dtd(*_args: Any) -> None:
+        raise ValueError("Refusing XML document with DOCTYPE/entity declarations")
+
+    def _forbid_ext_ref(*_args: Any) -> int:
+        raise ValueError("Refusing XML document with external entity reference")
+
+    parser.StartElementHandler = _start
+    parser.EndElementHandler = _end
+    parser.CharacterDataHandler = builder.data
+    parser.StartDoctypeDeclHandler = _forbid_dtd
+    parser.EntityDeclHandler = _forbid_dtd
+    parser.UnparsedEntityDeclHandler = _forbid_dtd
+    parser.ExternalEntityRefHandler = _forbid_ext_ref
+    try:
+        parser.Parse(data, True)
+    except _xml_expat.ExpatError as exc:
+        raise ET.ParseError(str(exc)) from exc
+    root = builder.close()
+    if root is None:
+        raise ET.ParseError("Empty XML document")
+    return root
+
+
 def parse_rss_xml(raw_bytes: bytes, source: str, *, is_official: bool, limit: int | None = 20) -> list[NewsItem]:
     atom = "{http://www.w3.org/2005/Atom}"
     rdf = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}RDF"
     rss1 = "{http://purl.org/rss/1.0/}"
     dc_date = "{http://purl.org/dc/elements/1.1/}date"
     try:
-        root = ET.fromstring(raw_bytes)
-    except ET.ParseError as exc:
+        root = safe_xml_fromstring(raw_bytes)
+    except (ET.ParseError, ValueError) as exc:
         raise ValueError("RSS/Atom response could not be parsed") from exc
     if root.tag == f"{atom}feed":
         entries = root.findall(f"{atom}entry")
@@ -1268,6 +1376,82 @@ def poll_live_quotes(*, timeout: int = 8, now_cst: datetime | None = None) -> tu
     return quotes, errors
 
 
+_DEFAULT_POLL_LIVE_QUOTES = poll_live_quotes
+
+
+def _load_hkma_liquidity_from_rates_snapshot(data_base: Path) -> dict[str, Any] | None:
+    """Read latest HKMA interbank liquidity snapshot from equity/state/non_equity_rates/ (strictly offline)."""
+    rates_dir = data_base / "equity" / "state" / "non_equity_rates"
+    latest_path = rates_dir / "latest.json"
+    if not latest_path.is_file():
+        return None
+    try:
+        latest = json.loads(latest_path.read_text(encoding="utf-8"))
+        sha = str(latest.get("sha256") or "")
+        if not re.fullmatch(r"[0-9a-f]{64}", sha):
+            return None
+        cap_path = cas_path(rates_dir / "captures", sha)
+        if cap_path is None:
+            return None
+        cap_raw = checked_object_bytes(cap_path) if cap_path.name.endswith(".gz") else cap_path.read_bytes()
+        cap_doc = json.loads(cap_raw)
+        hk_meta = (cap_doc.get("sources") or {}).get("hk")
+        hk_sha = str((hk_meta or {}).get("sha256") or "")
+        if not re.fullmatch(r"[0-9a-f]{64}", hk_sha):
+            return None
+        raw_path = rates_dir / "raw" / f"{hk_sha}.gz"
+        if not raw_path.is_file():
+            return None
+        with gzip.open(raw_path, "rb") as gz:
+            hk_payload = json.loads(gz.read())
+        parsed = parse_hkma_liquidity_pack(hk_payload)
+        if parsed.get("aggregate_balance_hkd_m") is None and parsed.get("forecast_t1_hkd_m") is None:
+            return None
+        return parsed
+    except Exception:
+        return None
+
+
+def _resolve_live_hkma_liquidity(
+    store: MonitorStateStore,
+    data_base: Path,
+    *,
+    now_ts: float,
+    dry_run: bool,
+    allow_live_fetch: bool,
+) -> dict[str, Any] | None:
+    """Resolve HKMA liquidity with 30m SQLite cache, live L1 fetch (fail-open), and rates snapshot fallback."""
+    cached = store.get_l2_state("hkma_liquidity_pack")
+    if isinstance(cached, dict):
+        fetched_ts = cached.get("fetched_ts")
+        data = cached.get("data")
+        if (
+            isinstance(fetched_ts, (int, float))
+            and 0.0 <= (now_ts - float(fetched_ts)) < _HKMA_LIQUIDITY_CACHE_TTL_SEC
+            and isinstance(data, dict)
+            and (data.get("aggregate_balance_hkd_m") is not None or data.get("forecast_t1_hkd_m") is not None)
+        ):
+            return data
+
+    if allow_live_fetch:
+        try:
+            live = fetch_hkma_liquidity_pack(pagesize=5, timeout=8)
+            if isinstance(live, dict) and (
+                live.get("aggregate_balance_hkd_m") is not None or live.get("forecast_t1_hkd_m") is not None
+            ):
+                if not dry_run:
+                    store.set_l2_state(
+                        "hkma_liquidity_pack",
+                        {"fetched_ts": float(now_ts), "data": live},
+                        now_ts,
+                    )
+                return live
+        except Exception:
+            pass
+
+    return _load_hkma_liquidity_from_rates_snapshot(data_base)
+
+
 def _read_json_readonly(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
@@ -1847,15 +2031,62 @@ def _intraday_sigma_scale(sym: str, now_cst: datetime | None) -> float:
     return math.sqrt(frac)
 
 
+def _session_effective_seconds(sym: str) -> float:
+    if sym.startswith(("sh", "sz", "bj")):
+        return 240.0 * 60.0
+    if sym.startswith("rt_hk"):
+        return 330.0 * 60.0
+    if sym.startswith("gb_") or sym == "b_VIX":
+        return 390.0 * 60.0
+    return 480.0 * 60.0
+
+
+def _diurnal_sigma_factor(sym: str, now_cst: datetime | None) -> float:
+    if now_cst is None:
+        return 1.0
+    dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
+    if sym.startswith(("sh", "sz", "bj")):
+        mins = dt.hour * 60 + dt.minute
+        if (570 <= mins <= 600) or (870 <= mins <= 900):
+            return 1.30
+        if 630 <= mins <= 840:
+            return 0.90
+        return 1.0
+    if sym.startswith("rt_hk"):
+        mins = dt.hour * 60 + dt.minute
+        if (570 <= mins <= 600) or (930 <= mins <= 960):
+            return 1.30
+        if 630 <= mins <= 900:
+            return 0.90
+        return 1.0
+    if sym in ("US10Y", "US2Y", "US30Y", "b_VIX", "hf_ES", "hf_NQ") or sym.startswith("gb_"):
+        et = dt.astimezone(NEW_YORK)
+        mins = et.hour * 60 + et.minute
+        if (570 <= mins <= 600) or (930 <= mins <= 960):
+            return 1.30
+        if 660 <= mins <= 870:
+            return 0.90
+        return 1.0
+    return 1.0
+
+
 def _compute_anchor_z(
     sym: str,
     tick: QuoteTick,
     vol_baselines: dict[str, float],
     *,
     now_cst: datetime | None = None,
+    window_sec: float | None = None,
 ) -> float:
     base_sigma = max(0.15, float(vol_baselines.get(sym, _DEFAULT_SIGMA_1D.get(sym, 1.25))))
-    sigma = max(0.15, base_sigma * _intraday_sigma_scale(sym, now_cst))
+    if window_sec is not None and window_sec > 0:
+        t_eff = _session_effective_seconds(sym)
+        dt = min(float(window_sec), t_eff)
+        s_diurnal = _diurnal_sigma_factor(sym, now_cst)
+        scale = max(0.22, min(1.0, math.sqrt(dt / t_eff) * s_diurnal))
+        sigma = max(0.15, base_sigma * scale)
+    else:
+        sigma = max(0.15, base_sigma * _intraday_sigma_scale(sym, now_cst))
     if tick.is_yield and tick.change_bp is not None:
         return round(tick.change_bp / sigma, 2)
     return round(tick.change_pct / sigma, 2)
@@ -1870,6 +2101,22 @@ def _load_usdjpy_3d_ref(klines_core_path: Path, quote: QuoteTick | None) -> tupl
     row = series.get("fx_USDJPY") if isinstance(series, dict) else None
     bars = row.get("bars") if isinstance(row, dict) else None
     return prior_session_close(bars, observed.date()) if isinstance(bars, list) else None
+
+
+def _load_vix_prev_close(klines_core_path: Path, quote: QuoteTick | None) -> tuple[str, float] | None:
+    observed = _quote_observed_at(quote) if quote else None
+    if observed is not None:
+        core = _read_json_readonly(klines_core_path)
+        series = core.get("series", {}) if isinstance(core, dict) else {}
+        row = series.get("idx_VIX") if isinstance(series, dict) else None
+        bars = row.get("bars") if isinstance(row, dict) else None
+        if isinstance(bars, list):
+            ref = prior_session_close(bars, observed.astimezone(NEW_YORK).date(), sessions=1)
+            if ref is not None:
+                return ref
+    if quote is not None and math.isfinite(quote.prev_close) and quote.prev_close > 0:
+        return ("prev_close", float(quote.prev_close))
+    return None
 
 
 def _anchor_bucket(sym: str) -> str:
@@ -2089,7 +2336,13 @@ def classify_and_score(
                 anchor_snaps.append(_anchor_snapshot(tick, None))
                 continue
             reaction, before = measurement
-            z = _compute_anchor_z(sym, reaction, vol_baselines)
+            after_dt = _quote_observed_at(reaction)
+            window_sec = (
+                max(60.0, min(float(REACTION_WINDOW_SECONDS), (after_dt - before).total_seconds()))
+                if after_dt is not None
+                else float(REACTION_WINDOW_SECONDS)
+            )
+            z = _compute_anchor_z(sym, reaction, vol_baselines, now_cst=now_dt, window_sec=window_sec)
             abs_z = abs(z)
             if abs_z > max_z:
                 max_z = abs_z
@@ -2245,6 +2498,20 @@ def detect_upcoming_calendar_alerts(
     return out
 
 
+def _extract_hkma_balance_hkd_m(hkma_liquidity: dict[str, Any] | None, keys_m: tuple[str, ...], keys_b: tuple[str, ...]) -> float | None:
+    if not isinstance(hkma_liquidity, dict):
+        return None
+    for k in keys_m:
+        v = hkma_liquidity.get(k)
+        if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and float(v) >= 0:
+            return float(v)
+    for k in keys_b:
+        v = hkma_liquidity.get(k)
+        if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and float(v) >= 0:
+            return float(v) * 1000.0
+    return None
+
+
 def detect_market_first_anomalies(
     quotes: dict[str, QuoteTick],
     vol_baselines: dict[str, float],
@@ -2253,6 +2520,8 @@ def detect_market_first_anomalies(
     market_calendar: dict[str, Any] | None = None,
     usdjpy_3d_ref: float | None = None,
     usdjpy_ref_day: str | None = None,
+    vix_prev_close: float | None = None,
+    hkma_liquidity: dict[str, Any] | None = None,
 ) -> list[ScoredSignal]:
     """Detect 3+1 crisis breakers & extreme >=3.2-sigma live price shocks independently of news."""
     now_dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
@@ -2299,7 +2568,7 @@ def detect_market_first_anomalies(
 
     us10y = quotes.get("US10Y")
     if us10y and not _is_stale_closed_tick(us10y, "US", now_dt, market_calendar=market_calendar) and (us10y.last >= 5.25 or (us10y.change_bp is not None and abs(us10y.change_bp) >= 18.0)):
-        z = _compute_anchor_z("US10Y", us10y, vol_baselines)
+        z = _compute_anchor_z("US10Y", us10y, vol_baselines, now_cst=now_dt)
         change = f"{us10y.change_bp:+.1f}bp" if us10y.change_bp is not None else "单日变动待核"
         out.append(_make_breaker(
             "us10y_breaker", "US",
@@ -2311,16 +2580,43 @@ def detect_market_first_anomalies(
         ))
 
     vix = quotes.get("b_VIX")
-    if vix and not _is_stale_closed_tick(vix, "US", now_dt, market_calendar=market_calendar) and (vix.last >= 45.0 or vix.change_pct >= 22.0):
-        z = _compute_anchor_z("b_VIX", vix, vol_baselines)
-        out.append(_make_breaker(
-            "vix_breaker", "US",
-            f"VIX恐慌指数剧烈拉升至 {vix.last:.2f}（{vix.change_pct:+.2f}%）",
-            f"实时标普隐含波动率 VIX 报 {vix.last:.2f}（{vix.change_pct:+.2f}%），触及跨市场波动率熔断警戒阈值。",
-            90 if vix.last >= 45.0 else 78, "b_VIX", vix, z,
-            "VIX飙升 → 欧美CTA与风险平价被动降仓 → 港美权益承压并伴随黄金流动性抛售风险",
-            "波动率极值期禁止加杠杆与追单日反抽，等待VIX回落并确认收稳后再评估。",
-        ))
+    if vix and not _is_stale_closed_tick(vix, "US", now_dt, market_calendar=market_calendar):
+        eff_vix_prev = (
+            float(vix_prev_close)
+            if (vix_prev_close is not None and math.isfinite(float(vix_prev_close)) and float(vix_prev_close) > 0)
+            else (float(vix.prev_close) if (math.isfinite(vix.prev_close) and vix.prev_close > 0) else None)
+        )
+        hit_2day_30 = vix.last > 30.0 and eff_vix_prev is not None and eff_vix_prev > 30.0
+        if vix.last >= 45.0:
+            z = _compute_anchor_z("b_VIX", vix, vol_baselines, now_cst=now_dt)
+            out.append(_make_breaker(
+                "vix_breaker", "US",
+                f"VIX恐慌指数剧烈拉升至 {vix.last:.2f}（{vix.change_pct:+.2f}%）",
+                f"实时标普隐含波动率 VIX 报 {vix.last:.2f}（{vix.change_pct:+.2f}%），触及跨市场波动率熔断警戒阈值。",
+                90, "b_VIX", vix, z,
+                "VIX飙升 → 欧美CTA与风险平价被动降仓 → 港美权益承压并伴随黄金流动性抛售风险",
+                "波动率极值期禁止加杠杆与追单日反抽，等待VIX回落并确认收稳后再评估。",
+            ))
+        elif hit_2day_30:
+            z = _compute_anchor_z("b_VIX", vix, vol_baselines, now_cst=now_dt)
+            out.append(_make_breaker(
+                "vix_2day_breaker", "US",
+                f"VIX 连续 2 个交易日 >30 触发总熔断：现报 {vix.last:.2f}（前收 {eff_vix_prev:.2f}）",
+                f"标普隐含波动率 VIX 连续 2 个交易日站上 30 熔断红线（前收 {eff_vix_prev:.2f} → 现报 {vix.last:.2f}，{vix.change_pct:+.2f}%），触发跨市场波动率持续高企熔断警报。",
+                86, "b_VIX", vix, z,
+                "VIX 连续两日 >30 → 风险平价与波动率目标策略系统性降仓 → 全球权益风险偏好承压",
+                "VIX 连续站上 30 属跨市场一级熔断红线，暂停权益新增并严守防守仓位上限，待回落企稳后再评估。",
+            ))
+        elif vix.change_pct >= 22.0:
+            z = _compute_anchor_z("b_VIX", vix, vol_baselines, now_cst=now_dt)
+            out.append(_make_breaker(
+                "vix_breaker", "US",
+                f"VIX恐慌指数剧烈拉升至 {vix.last:.2f}（{vix.change_pct:+.2f}%）",
+                f"实时标普隐含波动率 VIX 报 {vix.last:.2f}（{vix.change_pct:+.2f}%），触及跨市场波动率熔断警戒阈值。",
+                78, "b_VIX", vix, z,
+                "VIX飙升 → 欧美CTA与风险平价被动降仓 → 港美权益承压并伴随黄金流动性抛售风险",
+                "波动率极值期禁止加杠杆与追单日反抽，等待VIX回落并确认收稳后再评估。",
+            ))
 
     usdjpy = quotes.get("fx_susdjpy")
     if usdjpy and not _is_stale_closed_tick(usdjpy, "GLOBAL", now_dt, market_calendar=market_calendar):
@@ -2332,7 +2628,7 @@ def detect_market_first_anomalies(
         hit_1d = usdjpy.change_pct <= -2.5
         hit_3d = chg_3d is not None and chg_3d <= -3.0
         if hit_1d or hit_3d:
-            z = _compute_anchor_z("fx_susdjpy", usdjpy, vol_baselines)
+            z = _compute_anchor_z("fx_susdjpy", usdjpy, vol_baselines, now_cst=now_dt)
             move_desc = (
                 f"3日累计急跌 {chg_3d:+.2f}%（单日 {usdjpy.change_pct:+.2f}%）"
                 if hit_3d
@@ -2346,6 +2642,89 @@ def detect_market_first_anomalies(
                 "日元急升 → 全球套息杠杆去化 → 日股/纳斯达克/港股科技同步面临流动性抛压",
                 "套息平仓往往持续数日，暂不逆势接飞刀，严守各市红灯仓位上限。",
             ))
+
+    if hkma_liquidity:
+        agg_bal_m = _extract_hkma_balance_hkd_m(
+            hkma_liquidity,
+            ("aggregate_balance_hkd_m", "closing_balance", "agg_balance_hkd_m"),
+            ("aggregate_balance_hkd_b", "agg_balance_hkd_b"),
+        )
+        t1_forecast_m = _extract_hkma_balance_hkd_m(
+            hkma_liquidity,
+            ("forecast_t1_hkd_m", "t1_forecast_hkd_m", "aggregate_balance_t1_hkd_m", "forecast_aggregate_balance_hkd_m", "closing_balance_t1"),
+            ("forecast_t1_hkd_b", "t1_forecast_hkd_b"),
+        )
+        as_of_s = str(hkma_liquidity.get("as_of_date") or day_str)
+        if agg_bal_m is not None and agg_bal_m < 40_000.0:
+            t1_note = f"（T+1 预测 {t1_forecast_m:,.0f}M HKD）" if t1_forecast_m is not None else ""
+            out.append(
+                ScoredSignal(
+                    signal_id=hashlib.sha256(f"mkt:hkma_agg_balance_breaker:{day_str}".encode("utf-8")).hexdigest()[:16],
+                    cluster_key=f"market_first:hkma_agg_balance_breaker:{day_str}",
+                    domain_id="crisis_breaker",
+                    region="HK",
+                    domain_label="盘面异动 · 实时危机熔断监测",
+                    title=f"香港银行体系总结余跌破 400 亿港元红线：{agg_bal_m:,.0f}M HKD（约 {agg_bal_m / 100.0:.1f} 亿港元）",
+                    body=(
+                        f"HKMA 官方数据（{as_of_s}）显示香港银行体系总结余报 {agg_bal_m:,.0f}M HKD"
+                        f"（低于 40,000M / 400 亿港元跨市场熔断红线）{t1_note}，港元离岸流动性显著收紧。"
+                    ),
+                    sources=["HKMA 官方流动性统计"],
+                    source_urls=["https://www.hkma.gov.hk/"],
+                    published_cst=pub_cst,
+                    score=88,
+                    severity="P0",
+                    s_auth=40,
+                    s_confirm=30,
+                    s_spillover=18,
+                    k_verify=1.0,
+                    is_official=True,
+                    is_rumor_capped=False,
+                    is_flash_unverified=False,
+                    is_divergence=False,
+                    is_market_closed_floor=False,
+                    max_z=0.0,
+                    anchor_snapshots=[],
+                    transmission_chain="港银总结余跌破 400 亿港元 → HIBOR 急升收紧离岸流动性 → 港股科技与高息板块承压",
+                    guardrail="香港银行体系总结余低于 400 亿港元属一级熔断红线，严控港股离岸与港股通仓位，切忌逆势加杠杆。",
+                    is_market_first=True,
+                )
+            )
+        elif t1_forecast_m is not None and t1_forecast_m < 40_000.0:
+            cur_note = f"当前 {agg_bal_m:,.0f}M HKD，" if agg_bal_m is not None else ""
+            out.append(
+                ScoredSignal(
+                    signal_id=hashlib.sha256(f"mkt:hkma_agg_balance_t1_warning:{day_str}".encode("utf-8")).hexdigest()[:16],
+                    cluster_key=f"market_first:hkma_agg_balance_t1_warning:{day_str}",
+                    domain_id="crisis_breaker",
+                    region="HK",
+                    domain_label="盘面异动 · 实时危机熔断监测",
+                    title=f"香港银行体系总结余 T+1 预测将跌破 400 亿港元：{t1_forecast_m:,.0f}M HKD",
+                    body=(
+                        f"HKMA 官方数据（{as_of_s}）显示{cur_note}T+1 预测总结余降至 {t1_forecast_m:,.0f}M HKD"
+                        f"（约 {t1_forecast_m / 100.0:.1f} 亿港元，低于 400 亿港元警戒红线），提前防范 HIBOR 走高与港股流动性收紧。"
+                    ),
+                    sources=["HKMA 官方流动性统计"],
+                    source_urls=["https://www.hkma.gov.hk/"],
+                    published_cst=pub_cst,
+                    score=74,
+                    severity="P1",
+                    s_auth=40,
+                    s_confirm=20,
+                    s_spillover=14,
+                    k_verify=1.0,
+                    is_official=True,
+                    is_rumor_capped=False,
+                    is_flash_unverified=False,
+                    is_divergence=False,
+                    is_market_closed_floor=False,
+                    max_z=0.0,
+                    anchor_snapshots=[],
+                    transmission_chain="HKMA 承接港元致 T+1 总结余下穿 400 亿港元 → HIBOR 上行预期升温 → 港股流动性承压",
+                    guardrail="T+1 总结余逼近/下穿 400 亿港元红线前，暂停港股追高并核对联汇 7.85 与 HIBOR 变化。",
+                    is_market_first=True,
+                )
+            )
 
     # Core index >= 2.8 daily sigma & >= 2.5% live shock, consolidated to AT MOST 1 alert per region
     watch_map = (
@@ -2363,7 +2742,7 @@ def detect_market_first_anomalies(
         tick = quotes.get(sym)
         if tick is None or abs(tick.change_pct) < 2.5 or _is_stale_closed_tick(tick, reg, now_dt, market_calendar=market_calendar):
             continue
-        z = _compute_anchor_z(sym, tick, vol_baselines)
+        z = _compute_anchor_z(sym, tick, vol_baselines, now_cst=now_dt)
         if abs(z) < 2.8:
             continue
         by_region.setdefault(reg, []).append((z, sym, cname, tick))
@@ -2407,6 +2786,12 @@ class MonitorStateStore:
                     existing.backup(self._conn)
         else:
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            if not self.db_path.exists():
+                try:
+                    fd = os.open(self.db_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                    os.close(fd)
+                except FileExistsError:
+                    pass
             self._conn = sqlite3.connect(str(self.db_path), timeout=10)
             try:
                 os.chmod(self.db_path, 0o600)
@@ -2607,11 +2992,13 @@ class MonitorStateStore:
                                (now_ts - NEWS_MAX_AGE_SEC - REACTION_WINDOW_SECONDS,))
 
     def acquire_lock(self) -> bool:
-        self._lock_fh = self.lock_path.open("a+", encoding="utf-8")
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR | os.O_APPEND, 0o600)
         try:
-            os.chmod(self.lock_path, 0o600)
+            os.fchmod(fd, 0o600)
         except OSError:
             pass
+        self._lock_fh = os.fdopen(fd, "a+", encoding="utf-8")
         try:
             fcntl.flock(self._lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return True
@@ -2973,6 +3360,16 @@ def _export_signal_digest(db_path: Path, destination: Path) -> int:
             temp_path.unlink(missing_ok=True)
 
 
+def _has_unnegated_match(text: str, pattern: re.Pattern[str]) -> bool:
+    for m in pattern.finditer(text):
+        prefix = text[: m.start()]
+        clause = _CLAUSE_SPLIT_RE.split(prefix)[-1]
+        effective_clause = _RHETORICAL_ACTION_NEG_RE.sub(" ", clause)[-24:]
+        if not _GOLD_NEGATION_RE.search(effective_clause):
+            return True
+    return False
+
+
 def _sanitize_unnegated_matches(
     text: str, pattern: re.Pattern[str], replacement: str
 ) -> str:
@@ -2988,14 +3385,65 @@ def _sanitize_unnegated_matches(
     return pattern.sub(_repl, text)
 
 
+def _sanitize_obfuscated_clauses(
+    text: str,
+    *,
+    pattern: re.Pattern[str],
+    replacement: str,
+    ssot_scanner: Callable[[str], list[dict[str, Any]]],
+) -> str:
+    """Catch obfuscated bypasses (zero-width chars, NFKC full-width, Markdown/HTML wrappers) per clause without stripping benign Markdown."""
+    norm_all = normalize_for_firewall(text)
+    if not ssot_scanner(norm_all) and not _has_unnegated_match(norm_all, pattern):
+        return text
+
+    out_lines: list[str] = []
+    for line in text.splitlines(keepends=True):
+        nl = ""
+        body = line
+        if body.endswith("\r\n"):
+            body, nl = body[:-2], "\r\n"
+        elif body.endswith("\n"):
+            body, nl = body[:-1], "\n"
+        norm_line = normalize_for_firewall(body)
+        if not ssot_scanner(norm_line) and not _has_unnegated_match(norm_line, pattern):
+            out_lines.append(line)
+            continue
+        parts = _CLAUSE_SPLIT_KEEP_RE.split(body)
+        rebuilt: list[str] = []
+        for idx, part in enumerate(parts):
+            if idx % 2 == 1:
+                rebuilt.append(part)
+                continue
+            norm_part = normalize_for_firewall(part)
+            has_hit = bool(ssot_scanner(norm_part) or _has_unnegated_match(norm_part, pattern))
+            if not has_hit:
+                rebuilt.append(part)
+                continue
+            cleaned = _sanitize_unnegated_matches(norm_part, pattern, replacement)
+            if ssot_scanner(cleaned) or _has_unnegated_match(cleaned, pattern) or cleaned == norm_part:
+                lead = part[: len(part) - len(part.lstrip())]
+                rebuilt.append(lead + replacement)
+            else:
+                rebuilt.append(cleaned)
+        out_lines.append("".join(rebuilt) + nl)
+    return "".join(out_lines)
+
+
 def enforce_safety_gates(text: str, ssot: dict[str, Any], *, append_footer: bool = True) -> str:
-    """Hard compliance filter: Gold Tier-0 red-light mutex + PBOC Doc No. 42 crypto firewall (per-clause negation)."""
+    """Hard compliance filter: Gold Tier-0 red-light mutex + PBOC Doc No. 42 crypto firewall (SSOT-backed & anti-obfuscation)."""
     out = str(text or "")
     gold_locked = bool(ssot.get("gold_locked", True))
+    gold_repl = "严禁新买黄金（黄金红灯停锁生效，新仓 0%）"
+    crypto_repl = "严禁境内配仓虚拟货币（遵照央行银发〔2026〕42号，0%配仓）"
 
     if gold_locked:
-        out = _sanitize_unnegated_matches(
-            out, _GOLD_ACTIVE_BUY_RE, "严禁新买黄金（黄金红灯停锁生效，新仓 0%）"
+        out = _sanitize_unnegated_matches(out, _GOLD_ACTIVE_BUY_RE, gold_repl)
+        out = _sanitize_obfuscated_clauses(
+            out,
+            pattern=_GOLD_ACTIVE_BUY_RE,
+            replacement=gold_repl,
+            ssot_scanner=lambda s: scan_gold_violations(s, allow_left_track_a=False, max_cap_pct=0.0),
         )
         if append_footer and "黄金红灯锁" not in out:
             out = (
@@ -3004,8 +3452,12 @@ def enforce_safety_gates(text: str, ssot: dict[str, Any], *, append_footer: bool
                 "黄金当前新仓 0%，严禁以任何突发消息为由主动新买或加仓黄金/金矿股。"
             )
 
-    out = _sanitize_unnegated_matches(
-        out, _CRYPTO_BUY_RE, "严禁境内配仓虚拟货币（遵照央行银发〔2026〕42号，0%配仓）"
+    out = _sanitize_unnegated_matches(out, _CRYPTO_BUY_RE, crypto_repl)
+    out = _sanitize_obfuscated_clauses(
+        out,
+        pattern=_CRYPTO_BUY_RE,
+        replacement=crypto_repl,
+        ssot_scanner=scan_crypto_violations,
     )
     return out
 
@@ -3120,10 +3572,13 @@ def _l2_no_redirect_opener(
 ) -> Any:
     ctx = context if context is not None else build_ssl_context()
     director = urllib.request.build_opener(
-        urllib.request.HTTPSHandler(context=ctx),
+        http_transport.PinningHTTPSHandler(context=ctx),
         _L2NoRedirectHandler(),
     )
     return director.open(request, timeout=timeout)
+
+
+_l2_no_redirect_opener._uses_pinning_https = True  # type: ignore[attr-defined]
 
 
 def _extract_redirect_location(headers: Any) -> str:
@@ -3140,7 +3595,7 @@ def _extract_redirect_location(headers: Any) -> str:
     return ""
 
 
-def _validate_l2_public_url(url: str) -> str:
+def _validate_l2_public_url(url: str, *, resolve_dns: bool = False) -> str:
     """Validate that an L2 URL is public HTTPS on port 443 and free of SSRF/Reddit/X/L4-sunset targets."""
     cleaned = str(url or "").strip()
     if not cleaned or any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
@@ -3206,6 +3661,8 @@ def _validate_l2_public_url(url: str) -> str:
         raise ValueError(
             f"Refusing decommissioned L4 sunset endpoint ({sunset['id']}): {cleaned!r}"
         )
+    if resolve_dns:
+        http_transport.resolve_and_validate_public_ips(host, port or 443)
     return cleaned
 
 
@@ -3424,8 +3881,9 @@ def fetch_bluesky_l2_signals(
             continue
         url = f"{BLUESKY_PUBLIC_AUTHOR_FEED_URL}?{urlencode({'actor': clean_handle, 'limit': str(eff_limit)})}"
         eff_opener = opener if opener is not None else (_l2_no_redirect_opener if reader is None else None)
+        is_live = opener is None and reader is None
         try:
-            _validate_l2_public_url(url)
+            _validate_l2_public_url(url, resolve_dns=is_live)
             payload, receipt = http_transport.fetch_json(
                 url,
                 headers={"Accept": "application/json"},
@@ -3436,6 +3894,7 @@ def fetch_bluesky_l2_signals(
                 rate_limiter=limiter,
                 opener=eff_opener,
                 reader=reader,
+                pin_public_ip=is_live,
             )
             parsed = parse_bluesky_author_feed(
                 payload,
@@ -3487,8 +3946,8 @@ def parse_substack_rss(
         if not decoded_probe or _XML_UNSAFE_DTD_STR_RE.search(decoded_probe):
             return []
     try:
-        root = ET.fromstring(raw)
-    except ET.ParseError:
+        root = safe_xml_fromstring(raw)
+    except (ET.ParseError, ValueError):
         return []
 
     atom_ns = "{http://www.w3.org/2005/Atom}"
@@ -3602,7 +4061,8 @@ def _fetch_l2_substack_bytes_safe(
     max_redirects: int = 3,
 ) -> bytes:
     """Fetch Substack RSS bytes with strict hop-by-hop `_validate_l2_public_url` redirect validation."""
-    current_url = _validate_l2_public_url(url)
+    is_live = opener is None and reader is None
+    current_url = _validate_l2_public_url(url, resolve_dns=is_live)
     eff_opener = opener if opener is not None else (_l2_no_redirect_opener if reader is None else None)
     for hop in range(max_redirects + 1):
         try:
@@ -3616,6 +4076,7 @@ def _fetch_l2_substack_bytes_safe(
                 rate_limiter=rate_limiter,
                 opener=eff_opener,
                 reader=reader,
+                pin_public_ip=is_live,
             )
         except urllib.error.HTTPError as exc:
             if exc.code not in (301, 302, 303, 307, 308):
@@ -3628,7 +4089,7 @@ def _fetch_l2_substack_bytes_safe(
                     f"Refusing L2 redirect ({exc.code}) from {http_transport.redact_secrets(current_url)}"
                 ) from exc
             next_url = urljoin(current_url, location)
-            current_url = _validate_l2_public_url(next_url)
+            current_url = _validate_l2_public_url(next_url, resolve_dns=is_live)
     raise ValueError(f"Exceeded max L2 redirects ({max_redirects}) for {http_transport.redact_secrets(url)}")
 
 
@@ -3899,13 +4360,14 @@ def fetch_prediction_market_l2_odds(
     """Fetch public no-key Polymarket & Kalshi REST v2 markets via `gir_core.http_transport.fetch_json`."""
     limiter = rate_limiter if rate_limiter is not None else _L2_RATE_LIMITER
     eff_opener = opener if opener is not None else (_l2_no_redirect_opener if reader is None else None)
+    is_live = opener is None and reader is None
     poly_raw: Any = None
     kalshi_raw: Any = None
     errors: dict[str, str] = {}
 
     if polymarket_url:
         try:
-            safe_url = _validate_l2_public_url(polymarket_url)
+            safe_url = _validate_l2_public_url(polymarket_url, resolve_dns=is_live)
             poly_raw, _ = http_transport.fetch_json(
                 safe_url,
                 headers={"Accept": "application/json"},
@@ -3916,13 +4378,14 @@ def fetch_prediction_market_l2_odds(
                 rate_limiter=limiter,
                 opener=eff_opener,
                 reader=reader,
+                pin_public_ip=is_live,
             )
         except Exception as exc:  # noqa: BLE001
             errors["polymarket"] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
 
     if kalshi_url:
         try:
-            safe_url = _validate_l2_public_url(kalshi_url)
+            safe_url = _validate_l2_public_url(kalshi_url, resolve_dns=is_live)
             kalshi_raw, _ = http_transport.fetch_json(
                 safe_url,
                 headers={"Accept": "application/json"},
@@ -3933,6 +4396,7 @@ def fetch_prediction_market_l2_odds(
                 rate_limiter=limiter,
                 opener=eff_opener,
                 reader=reader,
+                pin_public_ip=is_live,
             )
         except Exception as exc:  # noqa: BLE001
             errors["kalshi"] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
@@ -4433,9 +4897,11 @@ def interpret_and_render_memo(
 
     obs_advice = f"不凭单条突发消息追涨杀跌，保持现钞/短债流动性，{stance_cap}"
     holder_advice = "对照自身仓位是否超出当前红灯上限：超限部分借脉冲分批降险，未超限则按原计划持有核心红利/防弹衣底仓，严禁盲目加杠杆。"
-    if signal.is_divergence:
+    if signal.is_divergence and signal.is_flash_unverified:
+        obs_advice = "⚠️ 当前为单源未证实消息叠加盘面剧震，且盘面已出现「消息与走势背离（警惕买预期卖事实）」，空仓/观望者一律按兵不动，等待官方原文确认后再决策。"
+    elif signal.is_divergence:
         obs_advice = "⚠️ 盘面已出现「消息与走势背离（警惕买预期卖事实）」，空仓/观望者严禁追高接盘。" + stance_cap
-    if signal.is_flash_unverified:
+    elif signal.is_flash_unverified:
         obs_advice = "⚠️ 当前为单源未证实消息叠加盘面剧震，空仓/观望者一律按兵不动，等待官方原文确认后再决策。"
 
     summary_txt = _plain_markdown(signal.body[:280])
@@ -4644,6 +5110,7 @@ def run_once(
     l2_bluesky_handles: Sequence[str] | None = None,
     l2_substack_feeds: dict[str, str] | Sequence[tuple[str, str]] | Sequence[str] | None = None,
     l2_microflow_inputs: dict[str, Any] | None = None,
+    hkma_liquidity: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute one full poll -> score -> cooldown -> interpret -> notify cycle (dry_run never mutates production dedupe)."""
     now_dt = now_cst if now_cst is not None else datetime.now(CST)
@@ -4702,7 +5169,26 @@ def run_once(
         signal_hashes = {h for signal in news_signals if signal.severity != "SILENT" for h in signal.item_hashes}
         store.acknowledge_unalerted_news(news_by_hash.keys() - signal_hashes)
     cal_signals = detect_upcoming_calendar_alerts(events, now_cst=now_dt)
-    fx_ref = _load_usdjpy_3d_ref(data_base / "equity" / "state" / "klines" / "core.json", quotes.get("fx_susdjpy"))
+    klines_core = data_base / "equity" / "state" / "klines" / "core.json"
+    fx_ref = _load_usdjpy_3d_ref(klines_core, quotes.get("fx_susdjpy"))
+    vix_ref = _load_vix_prev_close(klines_core, quotes.get("b_VIX"))
+    eff_hkma_liquidity = hkma_liquidity
+    if eff_hkma_liquidity is None:
+        hkma_live_allowed = (
+            fetch_hkma_liquidity_pack is not _DEFAULT_FETCH_HKMA_LIQUIDITY_PACK
+            or (
+                not dry_run
+                and poll_live_quotes is _DEFAULT_POLL_LIVE_QUOTES
+                and _http_get_bytes is _DEFAULT_HTTP_GET_BYTES
+            )
+        )
+        eff_hkma_liquidity = _resolve_live_hkma_liquidity(
+            store,
+            data_base,
+            now_ts=now_ts,
+            dry_run=dry_run,
+            allow_live_fetch=hkma_live_allowed,
+        )
     market_signals = detect_market_first_anomalies(
         quotes,
         vol_baselines,
@@ -4710,6 +5196,8 @@ def run_once(
         market_calendar=mcal,
         usdjpy_3d_ref=fx_ref[1] if fx_ref else None,
         usdjpy_ref_day=fx_ref[0] if fx_ref else None,
+        vix_prev_close=vix_ref[1] if vix_ref else None,
+        hkma_liquidity=eff_hkma_liquidity,
     )
     # Suppress regional shock_* duplicate if a P0/P1 news signal already covers that region in this cycle
     news_regions_hot = {s.region for s in news_signals if s.severity in ("P0", "P1")}
@@ -4722,12 +5210,16 @@ def run_once(
     dispatched: list[dict[str, Any]] = []
     suppressed: list[dict[str, Any]] = []
     domains_dispatched_p1: set[str] = set()
+    p1_daily_cap = 6
+    p1_already_today = store._p1_sent_today(now_dt)
+    p1_sent_in_cycle = 0
     sent_or_previewed = 0
     for sig in all_signals:
         should_send, reason = store.evaluate_dispatch(
             sig,
             now_dt,
             in_calendar_p0_window=in_p0_win,
+            p1_daily_cap=p1_daily_cap,
             quiet_enabled=cfg.quiet_enabled,
             quiet_start=cfg.quiet_start,
             quiet_end=cfg.quiet_end,
@@ -4741,6 +5233,8 @@ def run_once(
             and sig.domain_id in domains_dispatched_p1
         ):
             should_send, reason = False, "suppressed_domain_cooldown"
+        if should_send and sig.severity == "P1" and (p1_already_today + p1_sent_in_cycle) >= p1_daily_cap:
+            should_send, reason = False, "suppressed_daily_cap"
         if should_send:
             alert_title, memo_md = interpret_and_render_memo(
                 sig, ssot, now_cst=now_dt, enable_llm=use_llm,
@@ -4780,6 +5274,7 @@ def run_once(
             if action in ("dispatched", "dry_run_dispatch"):
                 sent_or_previewed += 1
                 if sig.severity == "P1":
+                    p1_sent_in_cycle += 1
                     domains_dispatched_p1.add(sig.domain_id)
             dispatched.append(
                 {

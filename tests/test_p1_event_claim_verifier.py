@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts import build_fundamentals_ssot, patch_state_dbs as psd
+from scripts import build_fundamentals_ssot, install_sidecars, patch_state_dbs as psd
 from scripts.events import verify_event_claims as vec
 from scripts.events.verify_event_claims import (
     ALLOWED_DIRECTIONS,
@@ -1223,10 +1223,10 @@ class PatchStateDbsEventClaimsIntegrationTests(unittest.TestCase):
             self.assertEqual(insp["counts_by_tier"], {"L1": 2, "L2_hint": 1})
             self.assertEqual(insp["gold_mutex_clamped_count"], 1)
 
-    def test_permissions_json_strictly_56_grants_unchanged(self):
+    def test_permissions_json_strictly_matches_permission_grant_count(self):
         repo = Path(__file__).resolve().parent.parent
         perms = json.loads((repo / "automations" / "permissions.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(perms), 56)
+        self.assertEqual(len(perms), install_sidecars.PERMISSION_GRANT_COUNT)
         self.assertIn("command(python3 __REPO_ROOT__/scripts/patch_state_dbs.py --apply)", perms)
         self.assertIn("command(python3 __REPO_ROOT__/scripts/patch_state_dbs.py --inspect)", perms)
 

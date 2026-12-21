@@ -6,6 +6,7 @@ import argparse
 from base64 import b64encode
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import copy
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 import json
@@ -154,7 +155,12 @@ def parse_tencent(raw, symbol, market, goal, calendar_overrides=None):
 def yahoo_url(symbol, goal, start):
     day = date.fromisoformat(goal)
     lo = datetime.combine(start, time(), timezone.utc) - timedelta(days=1)
-    hi = datetime.combine(day + timedelta(days=1), time(), timezone.utc)
+    # HKEX (UTC+8) closes at 08:08 UTC on `day`, so +1 UTC day (08:00 HKT next day)
+    # clears HK settlement and preserves replay parity with frozen hk_annual_evidence
+    # bundles; US and other markets pad +2 UTC days to clear America/New_York midnight
+    # plus post-market settlement under Yahoo's exclusive `period2`.
+    pad_days = 1 if str(symbol).upper().endswith(".HK") else 2
+    hi = datetime.combine(day + timedelta(days=pad_days), time(), timezone.utc)
     return f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}?period1={int(lo.timestamp())}&period2={int(hi.timestamp())}&interval=1d&events=div%2Csplits"
 
 
@@ -454,7 +460,99 @@ def supplemental_ah_quotes(market_state, securities):
     return [{"market": "a-share", "code": code} for code in sorted(missing)]
 
 
-def capture(root, goals):
+def _verified_carried_tencent(
+    prev_row, market, code, goal, now, calendar, prev_captured_at, *, prev_tencent_b64=None,
+):
+    """Validate a prior completed-session Tencent quote + receipt before carrying it forward."""
+    if not isinstance(prev_row, dict):
+        return None, None
+    prev_t = prev_row.get("tencent")
+    if not isinstance(prev_t, dict) or price(prev_t.get("close")) is None:
+        return None, None
+    try:
+        stamped = datetime.fromisoformat(str(prev_t.get("exchange_time") or ""))
+    except ValueError:
+        return None, None
+    if (
+        stamped.tzinfo is None
+        or prev_captured_at is None
+        or prev_captured_at.tzinfo is None
+        or stamped.date().isoformat() != goal
+        or stamped > now
+        or prev_captured_at > now
+        or not closing_quote_available(
+            goal, market, stamped.isoformat(), calendar, observed_closing_time=True
+        )
+    ):
+        return None, None
+    prev_rcpt = prev_row.get("close_receipt")
+    if market in {"a-share", "hk-stock"}:
+        if not isinstance(prev_rcpt, dict):
+            return None, None
+        line = prev_rcpt.get("quote_line")
+        if not isinstance(line, str) or not line:
+            return None, None
+        try:
+            rcpt_at = datetime.fromisoformat(str(prev_rcpt.get("received_at") or ""))
+        except ValueError:
+            return None, None
+        resp_sha = str(prev_rcpt.get("response_sha256") or "")
+        if (
+            rcpt_at.tzinfo is None
+            or rcpt_at > now
+            or sha256(line.encode("utf-8")).hexdigest() != prev_rcpt.get("line_sha256")
+            or not re.fullmatch(r"[0-9a-f]{64}", resp_sha)
+            or type(prev_rcpt.get("byte_length")) is not int
+            or prev_rcpt["byte_length"] <= 0
+        ):
+            return None, None
+        if market == "a-share" and (
+            not isinstance(prev_tencent_b64, dict)
+            or resp_sha not in prev_tencent_b64
+            or not isinstance(prev_tencent_b64.get(resp_sha), str)
+            or not prev_tencent_b64[resp_sha]
+        ):
+            return None, None
+        replay = parse_tencent(line, symbols(market, code)[0], market, goal, calendar)
+        if not replay or replay["close"] != prev_t["close"]:
+            return None, None
+        return dict(prev_t), dict(prev_rcpt)
+    if isinstance(prev_rcpt, dict):
+        try:
+            rcpt_at = datetime.fromisoformat(str(prev_rcpt.get("received_at") or ""))
+        except ValueError:
+            return None, None
+        if rcpt_at.tzinfo is None or rcpt_at > now:
+            return None, None
+        return dict(prev_t), dict(prev_rcpt)
+    return dict(prev_t), None
+
+
+def _verified_carried_pair(prev_pair, days, now):
+    """Validate a prior daily_market_pair before carrying forward on a same-goal live miss."""
+    if not isinstance(prev_pair, dict) or prev_pair.get("target_dates") != list(days):
+        return None
+    sources = prev_pair.get("quote_sources")
+    if not isinstance(sources, list) or not sources:
+        return None
+    try:
+        for src in sources:
+            proof = src["receipt"]
+            at = datetime.fromisoformat(proof["received_at"])
+            if (
+                at.tzinfo is None
+                or at > now
+                or not re.fullmatch(r"[0-9a-f]{64}", str(proof.get("source_sha256") or ""))
+                or type(proof.get("byte_length")) is not int
+                or proof["byte_length"] <= 0
+            ):
+                return None
+    except (KeyError, ValueError, TypeError):
+        return None
+    return copy.deepcopy(prev_pair)
+
+
+def capture(root, goals, *, allow_partial=False):
     now = datetime.now(CST)
     with state_read_lock(root):
         state = root / "equity/state"
@@ -464,13 +562,38 @@ def capture(root, goals):
         calendar = market_state.get("calendar_overrides", [])
         ah_codes = ah_quote_evidence.tracked_codes(market_state)
         previous_path = root / DIR / "latest.json"
-        previous_ah = read_snapshot(root).get("ah_hk_closes") if previous_path.exists() else None
+        previous = None
+        previous_sha = None
+        if previous_path.exists():
+            previous_sha = load(previous_path)["sha256"]
+            previous = read_snapshot(root, digest=previous_sha)
+        previous_ah = previous.get("ah_hk_closes") if previous else None
         raw = [
             entry
             for name, _, _ in MARKETS.values()
             for entry in load(state / f"klines/{name}.json")["series"].values()
         ]
         edition = book["edition_id"]
+    prev_goals = (previous or {}).get("goals") or {}
+    prev_captured_at = None
+    if previous and previous.get("captured_at"):
+        try:
+            parsed_prev_at = datetime.fromisoformat(previous["captured_at"])
+            if parsed_prev_at.tzinfo is not None:
+                prev_captured_at = parsed_prev_at
+        except ValueError:
+            prev_captured_at = None
+    prev_sec_by_key = {
+        row["key"]: row
+        for row in (previous or {}).get("securities", [])
+        if isinstance(row, dict) and row.get("key")
+    }
+    prev_ah_a_by_code = {
+        row["code"]: row
+        for row in (previous or {}).get("ah_a_supplement", [])
+        if isinstance(row, dict) and row.get("code")
+    }
+    prev_tencent_b64 = (previous or {}).get("tencent_cash_responses_b64") or {}
     securities = []
     for item in raw:
         key = item["dossier_key"]
@@ -530,6 +653,38 @@ def capture(root, goals):
                     "byte_length": len(response),
                     "line_sha256": sha256(raw[1].encode("utf-8")).hexdigest(),
                 }
+            elif (
+                r["tencent"] is None
+                and previous is not None
+                and previous_sha is not None
+                and prev_captured_at is not None
+                and prev_goals.get(r["market"]) == goals[r["market"]]
+            ):
+                prev_row = (
+                    prev_sec_by_key.get(r["key"])
+                    if "key" in r
+                    else prev_ah_a_by_code.get(r["code"])
+                )
+                carried_t, carried_rcpt = _verified_carried_tencent(
+                    prev_row,
+                    r["market"],
+                    r["code"],
+                    goals[r["market"]],
+                    now,
+                    calendar,
+                    prev_captured_at,
+                    prev_tencent_b64=prev_tencent_b64,
+                )
+                if carried_t is not None:
+                    r["tencent"] = carried_t
+                    r["tencent_carried_from_snapshot"] = previous_sha[:12]
+                    if carried_rcpt is not None:
+                        r["close_receipt"] = carried_rcpt
+                        if prev_row.get("tencent_url"):
+                            r["tencent_url"] = prev_row["tencent_url"]
+                        resp_sha = carried_rcpt.get("response_sha256")
+                        if resp_sha and resp_sha in prev_tencent_b64:
+                            tencent_responses[resp_sha] = prev_tencent_b64[resp_sha]
 
     def quote_one(r):
         market, goal = r["market"], goals[r["market"]]
@@ -580,7 +735,110 @@ def capture(root, goals):
             ah_packet = {**previous_ah, "last_attempt": {k: v for k, v in ah_packet.items() if k != "rows"}}
     for row in securities:
         if days := pair_dates.get(row["market"]):
-            row["daily_market_pair"] = _cash_pair(row, days, yahoo_pairs.get(row["key"]), replies)
+            pair = _cash_pair(row, days, yahoo_pairs.get(row["key"]), replies)
+            goal = goals[row["market"]]
+            if (
+                goal not in pair.get("matched_close_dates", ())
+                and previous is not None
+                and previous_sha is not None
+                and prev_goals.get(row["market"]) == goal
+            ):
+                prev_row = prev_sec_by_key.get(row["key"])
+                carried_pair = _verified_carried_pair(
+                    (prev_row or {}).get("daily_market_pair"), days, now
+                )
+                if carried_pair and goal in (carried_pair.get("matched_close_dates") or ()):
+                    primary = (
+                        "hkex_daily_quotations"
+                        if row["market"] == "hk-stock"
+                        else "nasdaq_public_history"
+                    )
+                    live_yahoo = yahoo_pairs.get(row["key"])
+                    if live_yahoo:
+                        # Prefer live Yahoo (matches current row["yahoo_url"]) paired with carried official exchange receipt
+                        merged_sources = [live_yahoo] + [
+                            src for src in carried_pair["quote_sources"]
+                            if src.get("provider") == primary
+                        ]
+                        if row["market"] == "hk-stock":
+                            timed, proof = row.get("tencent"), row.get("close_receipt")
+                            if timed and proof:
+                                day = datetime.fromisoformat(timed["exchange_time"]).date().isoformat()
+                                if day in days:
+                                    merged_sources.append({
+                                        "provider": "tencent_timed_quote",
+                                        "receipt": {
+                                            "url": proof["request_url"],
+                                            "received_at": proof["received_at"],
+                                            "source_sha256": proof["response_sha256"],
+                                            "byte_length": proof["byte_length"],
+                                        },
+                                        "observations": {
+                                            day: {
+                                                "date": day,
+                                                "close": timed["close"],
+                                                "currency": "HKD",
+                                                "exchange_time": timed["exchange_time"],
+                                                "line_sha256": proof["line_sha256"],
+                                            }
+                                        },
+                                    })
+                        direct_obs = {
+                            day: value
+                            for src in merged_sources
+                            if src.get("provider") == primary
+                            for day, value in src.get("observations", {}).items()
+                        }
+                        matching, conflicts = [], []
+                        for day in days:
+                            others = [
+                                src["observations"][day]["close"]
+                                for src in merged_sources
+                                if src.get("provider") != primary and day in src.get("observations", {})
+                            ]
+                            if day not in direct_obs or not others:
+                                continue
+                            if all(agree(direct_obs[day]["close"], other) for other in others):
+                                matching.append(day)
+                            else:
+                                conflicts.append(day)
+                        if goal in matching and not conflicts:
+                            pair = {
+                                **carried_pair,
+                                "quote_sources": merged_sources,
+                                "matched_close_dates": matching,
+                                "conflicting_close_dates": conflicts,
+                            }
+                            row["daily_market_pair_carried_from_snapshot"] = previous_sha[:12]
+                        else:
+                            pair = carried_pair
+                            carried_y_url = next(
+                                (
+                                    src["receipt"]["url"]
+                                    for src in carried_pair.get("quote_sources", ())
+                                    if src.get("provider") == "yahoo_finance"
+                                    and (src.get("receipt") or {}).get("url")
+                                ),
+                                (prev_row or {}).get("yahoo_url"),
+                            )
+                            if carried_y_url:
+                                row["yahoo_url"] = carried_y_url
+                            row["daily_market_pair_carried_from_snapshot"] = previous_sha[:12]
+                    else:
+                        pair = carried_pair
+                        carried_y_url = next(
+                            (
+                                src["receipt"]["url"]
+                                for src in carried_pair.get("quote_sources", ())
+                                if src.get("provider") == "yahoo_finance"
+                                and (src.get("receipt") or {}).get("url")
+                            ),
+                            (prev_row or {}).get("yahoo_url"),
+                        )
+                        if carried_y_url:
+                            row["yahoo_url"] = carried_y_url
+                        row["daily_market_pair_carried_from_snapshot"] = previous_sha[:12]
+            row["daily_market_pair"] = pair
     # The SEC subset is restricted to researched ordinary shares with a checked filing identifier.
     for r in securities:
         cik = bases["sec_common_shares"].get(r["key"])
@@ -616,7 +874,7 @@ def capture(root, goals):
         snap["ah_a_supplement"] = additional
     if ah_packet:
         snap["ah_hk_closes"] = ah_packet
-    evaluate(snap)
+    new_eval = evaluate(snap)
     payload = encoded(snap)
     digest = sha256(payload).hexdigest()
     pointer = root / DIR / "latest.json"
@@ -630,6 +888,43 @@ def capture(root, goals):
                 raise ValueError("已有更新的观察")
             if {**previous, "captured_at": snap["captured_at"]} == snap:
                 return previous
+            if not allow_partial:
+                prev_eval = evaluate(previous)
+                for m in MARKETS:
+                    if goals[m] != previous["goals"][m]:
+                        continue
+                    prev_dual = sum(
+                        1 for r in prev_eval if r["market"] == m and r["price_status"] == "双源相符"
+                    )
+                    new_dual = sum(
+                        1 for r in new_eval if r["market"] == m and r["price_status"] == "双源相符"
+                    )
+                    prev_rcpts = sum(
+                        1 for r in previous["securities"] if r["market"] == m and r.get("close_receipt")
+                    )
+                    new_rcpts = sum(
+                        1 for r in snap["securities"] if r["market"] == m and r.get("close_receipt")
+                    )
+                    prev_ah_rcpts = (
+                        sum(1 for r in (previous.get("ah_a_supplement") or []) if r.get("close_receipt"))
+                        if m == "a-share"
+                        else 0
+                    )
+                    new_ah_rcpts = (
+                        sum(1 for r in (snap.get("ah_a_supplement") or []) if r.get("close_receipt"))
+                        if m == "a-share"
+                        else 0
+                    )
+                    if new_dual < prev_dual or new_rcpts < prev_rcpts or new_ah_rcpts < prev_ah_rcpts:
+                        ah_msg = (
+                            f"、A/H 补充收盘回执数（{new_ah_rcpts}<{prev_ah_rcpts}）"
+                            if m == "a-share"
+                            else ""
+                        )
+                        raise ValueError(
+                            f"反回退保护：{m} 在相同目标日 {goals[m]} 下双源相符数（{new_dual}<{prev_dual}）、"
+                            f"收盘回执数（{new_rcpts}<{prev_rcpts}）{ah_msg}不得回退，如需覆盖请传 --allow-partial"
+                        )
         install_locked(
             root,
             [
@@ -976,11 +1271,18 @@ if __name__ == "__main__":
     get = sub.add_parser("capture")
     for market in MARKETS:
         get.add_argument("--" + market, required=True, type=date.fromisoformat)
+    get.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="允许在相同目标日下部分回退覆盖已存快照",
+    )
     sub.add_parser("check")
     args = ap.parse_args()
     if args.mode == "capture":
         result = capture(
-            ROOT, {m: getattr(args, m.replace("-", "_")).isoformat() for m in MARKETS}
+            ROOT,
+            {m: getattr(args, m.replace("-", "_")).isoformat() for m in MARKETS},
+            allow_partial=args.allow_partial,
         )
     else:
         with state_read_lock(ROOT):

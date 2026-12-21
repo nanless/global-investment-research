@@ -85,6 +85,7 @@ def _driver_pills(
     *,
     limit: int = 3,
     skip_direct: bool = False,
+    suppress_directional: bool = False,
 ) -> str:
     out: list[str] = []
     for d in drivers or []:
@@ -96,7 +97,9 @@ def _driver_pills(
         if not full_nm:
             continue
         short_nm = _clean_short_label(full_nm, max_len=14)
-        if d.get("vol_only"):
+        if suppress_directional:
+            tag = f"{short_nm}（波动观察）"
+        elif d.get("vol_only"):
             tag = f"{short_nm}（波动警戒）"
         else:
             eff = d.get("eff_val_pct")
@@ -123,7 +126,12 @@ def _etf_filter_bucket(row: dict[str, Any]) -> str:
     return "cn_equity"
 
 
-def _render_radar(active_nodes: list[dict[str, Any]], *, compact: bool) -> str:
+def _render_radar(
+    active_nodes: list[dict[str, Any]],
+    *,
+    compact: bool,
+    suppress_directional: bool = False,
+) -> str:
     """Render active global causal radar with strictly aligned bearish/bullish/compliance badges (fixes C1!)."""
     items = active_nodes[:8] if compact else active_nodes[:18]
     if not items:
@@ -141,6 +149,10 @@ def _render_radar(active_nodes: list[dict[str, Any]], *, compact: bool) -> str:
 
         if impact == "compliance_lock":
             badge_cls, badge_txt = "chip-danger", "红灯禁买锁"
+        elif suppress_directional:
+            mag = vonly if vonly > 0.0 else abs(sat)
+            badge_cls = "chip-warn" if mag >= 0.05 else "chip-neutral"
+            badge_txt = f"事件波动 {mag:.2f}"
         elif impact == "bearish":
             badge_cls, badge_txt = "chip-danger", f"偏空承压 {abs(sat):.2f}"
         elif impact == "bullish":
@@ -163,20 +175,26 @@ def _render_radar(active_nodes: list[dict[str, Any]], *, compact: bool) -> str:
     return '<div class="causal-radar-grid">' + "".join(cards) + "</div>"
 
 
-def _render_indices_table(indices: list[dict[str, Any]]) -> str:
+def _render_indices_table(indices: list[dict[str, Any]], *, suppress_directional: bool = False) -> str:
     rows: list[str] = []
     for r in indices:
         pe_txt = _fmt_num(r.get("est_pe"), "倍", 1) if r.get("est_pe") is not None else "债底锚"
         erp_txt = f"股权风险溢价 {_fmt_num(r.get('erp_pct'), '%', 1)}" if r.get("erp_pct") is not None else "转债价格分位"
+        if suppress_directional:
+            comp_cells = '<td class="num-cell">—</td><td class="num-cell">—</td><td class="num-cell">—</td>'
+            val_cell = '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+        else:
+            comp_cells = equity_valuation_components(r, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")
+            val_cell = equity_valuation_cell(r)
         rows.append(
             "<tr>"
             f'<td><strong>{_esc(r.get("name"))}</strong> <span class="code-tag">{_esc(r.get("code"))}</span>'
             f'<div class="sec-sub">{_esc(pe_txt)} · {_esc(erp_txt)}</div></td>'
-            f'{equity_valuation_components(r, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")}'
-            f'{equity_valuation_cell(r)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(r)}'
             f'<td>{_status_chip(equity_status(r))}'
-            f'{_driver_pills(r.get("top_drivers") or [], limit=2) if equity_current_valuation(r) is not None else ""}</td>'
+            f'{_driver_pills(r.get("top_drivers") or [], limit=2, suppress_directional=suppress_directional) if equity_current_valuation(r) is not None else ""}</td>'
             "</tr>"
         )
     return (
@@ -186,7 +204,7 @@ def _render_indices_table(indices: list[dict[str, Any]]) -> str:
         '<th class="num-cell">基础估值锚</th>'
         '<th class="num-cell">流动性修正</th>'
         '<th class="num-cell">新闻/全球外溢</th>'
-        '<th class="num-cell">本期相对估值</th>'
+        f'<th class="num-cell">{"方向授权状态" if suppress_directional else "本期相对估值"}</th>'
         '<th class="num-cell">5日80%区间</th>'
         "<th>证据状态与因子</th>"
         "</tr></thead>"
@@ -194,7 +212,12 @@ def _render_indices_table(indices: list[dict[str, Any]]) -> str:
     )
 
 
-def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> str:
+def _render_sectors_table(
+    sectors: list[dict[str, Any]],
+    *,
+    compact: bool,
+    suppress_directional: bool = False,
+) -> str:
     omitted = max(0, len(sectors) - 12) if compact else 0
     top_part = sectors[:6] if (compact and omitted > 0) else sectors
     bot_part = sectors[-6:] if (compact and omitted > 0) else []
@@ -210,6 +233,12 @@ def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> st
                 else f'<span class="sec-sub">{_esc(crowd)}</span>'
             )
         )
+        if suppress_directional:
+            comp_cells = '<td class="num-cell">—</td><td class="num-cell">—</td><td class="num-cell">—</td>'
+            val_cell = '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+        else:
+            comp_cells = equity_valuation_components(r, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")
+            val_cell = equity_valuation_cell(r)
         return (
             "<tr>"
             f'<td><strong>{_esc(r.get("sector_zh"))}</strong> <span class="code-tag">{_esc(r.get("code"))}</span>'
@@ -217,11 +246,11 @@ def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> st
             f'<td class="num-cell">市盈 {_fmt_num(r.get("pe"), "", 1)} / 市净 {_fmt_num(r.get("pb"), "", 2)}'
             f'<div class="sec-sub">股息 {_fmt_num(r.get("dp_pct"), "%", 2)}</div></td>'
             f'<td class="num-cell">{_fmt_num(r.get("vol_share_pct"), "%", 2)}<div>{crowd_chip}</div></td>'
-            f'{equity_valuation_components(r, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")}'
-            f'{equity_valuation_cell(r)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(r)}'
             f'<td>{_status_chip(equity_status(r))}'
-            f'{_driver_pills(r.get("top_drivers") or [], limit=2) if equity_current_valuation(r) is not None else ""}</td>'
+            f'{_driver_pills(r.get("top_drivers") or [], limit=2, suppress_directional=suppress_directional) if equity_current_valuation(r) is not None else ""}</td>'
             "</tr>"
         )
 
@@ -241,7 +270,7 @@ def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> st
         '<th class="num-cell">基础估值锚</th>'
         '<th class="num-cell">流动性修正</th>'
         '<th class="num-cell">新闻/外溢</th>'
-        '<th class="num-cell">本期相对估值</th>'
+        f'<th class="num-cell">{"方向授权状态" if suppress_directional else "本期相对估值"}</th>'
         '<th class="num-cell">5日80%区间</th>'
         "<th>证据状态与因子</th>"
         "</tr></thead>"
@@ -249,7 +278,13 @@ def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> st
     )
 
 
-def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool, gold_left_base_only: bool = False) -> str:
+def _render_etfs_table(
+    etfs: list[dict[str, Any]],
+    *,
+    compact: bool,
+    gold_left_base_only: bool = False,
+    suppress_directional: bool = False,
+) -> str:
     if compact:
         featured_codes = {
             "510300", "588000", "512890", "512480", "512880", "512070",
@@ -306,17 +341,38 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool, gold_left_b
             f"{row_code} {e.get('name', '')} {e.get('channel', '')} "
             f"{e.get('val_method_zh', '')} {e.get('action_status_zh', '')}"
         ).lower()
+        gold_label = (
+            "实物金左侧Track A · 右侧锁0%"
+            if (e.get("gold_locked") and gold_left_base_only and row_code in {"518660", "518850"})
+            else (
+                "黄金右侧锁 · 新仓0%"
+                if (e.get("gold_locked") and gold_left_base_only)
+                else ("黄金红灯 · 新仓0%" if e.get("gold_locked") else ("波动观察（未获方向授权）" if suppress_directional else "权益模型情景"))
+            )
+        )
+        if suppress_directional:
+            etf_val_cells = (
+                '<td class="num-cell">—</td>'
+                '<td class="num-cell">—</td>'
+                '<td class="num-cell">—</td>'
+                f'<td class="num-cell">{_esc(hc_txt)}</td>'
+                f'<td class="num-cell"><span class="sec-sub">{_esc(gold_label)}</span></td>'
+            )
+        else:
+            etf_val_cells = (
+                f'<td class="num-cell {_val_cls(e.get("base_mispricing_pct"))}">{_fmt_signed(e.get("base_mispricing_pct"))}</td>'
+                f'<td class="num-cell {_val_cls(e.get("liquidity_val_adj_pct"))}">{_fmt_signed(e.get("liquidity_val_adj_pct"))}</td>'
+                f'<td class="num-cell {_val_cls(e.get("news_spillover_val_adj_pct"))}">{_fmt_signed(e.get("news_spillover_val_adj_pct"))}</td>'
+                f'<td class="num-cell {"val-neg" if hc >= 1.0 else ""}">{_esc(hc_txt)}</td>'
+                f'<td class="num-cell"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong>'
+                f'<div class="sec-sub">{_esc(gold_label)}</div></td>'
+            )
         rows.append(
             f'<tr data-causal-row="etf" data-causal-cat="{bk}" data-causal-q="{_esc(search_txt)}">'
             f'<td><strong>{_esc(e.get("name"))}</strong> <span class="code-tag">{_esc(row_code)}</span>'
             f'<div class="sec-sub">{_esc(e.get("channel"))} · {_esc(e.get("val_method_zh"))}</div>'
             f'<a href="asset-news.html?asset_id=fund%3Aa-share%3A{_esc(row_code)}#asset-news-index">核对份额资料</a></td>'
-            f'<td class="num-cell {_val_cls(e.get("base_mispricing_pct"))}">{_fmt_signed(e.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(e.get("liquidity_val_adj_pct"))}">{_fmt_signed(e.get("liquidity_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(e.get("news_spillover_val_adj_pct"))}">{_fmt_signed(e.get("news_spillover_val_adj_pct"))}</td>'
-            f'<td class="num-cell {"val-neg" if hc >= 1.0 else ""}">{_esc(hc_txt)}</td>'
-            f'<td class="num-cell"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong>'
-            f'<div class="sec-sub">{("实物金左侧Track A · 右侧锁0%" if (e.get("gold_locked") and gold_left_base_only and row_code not in {"517520", "159562"} and "黄金股" not in str(e.get("name") or "") and "金矿" not in str(e.get("name") or "")) else ("黄金右侧锁 · 新仓0%" if (e.get("gold_locked") and gold_left_base_only) else ("黄金红灯 · 新仓0%" if e.get("gold_locked") else "权益模型情景")))}</div></td>'
+            f'{etf_val_cells}'
             f'<td class="num-cell">{_esc(c5_txt)}</td>'
             "</tr>"
         )
@@ -330,14 +386,19 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool, gold_left_b
         '<th class="num-cell">流动性</th>'
         '<th class="num-cell">新闻/外溢</th>'
         '<th class="num-cell">溢价扣减</th>'
-        '<th class="num-cell">权益模型估值情景</th>'
+        f'<th class="num-cell">{"方向授权与风控状态" if suppress_directional else "权益模型估值情景"}</th>'
         '<th class="num-cell">5日模型情景（80%）</th>'
         "</tr></thead>"
         f'<tbody>{"".join(rows)}{empty_row}</tbody></table></div>'
     )
 
 
-def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
+def _render_stocks_table(
+    stocks: list[dict[str, Any]],
+    *,
+    compact: bool,
+    suppress_directional: bool = False,
+) -> str:
     if compact:
         featured_codes = {
             "600519", "601398", "601318", "600030", "300750", "600150",
@@ -376,16 +437,22 @@ def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
         search_txt = (
             f"{s.get('code', '')} {s.get('name', '')} {s.get('sector_zh', '')} {status_zh}"
         ).lower()
+        if suppress_directional:
+            comp_cells = '<td class="num-cell">—</td><td class="num-cell">—</td><td class="num-cell">—</td>'
+            val_cell = '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+        else:
+            comp_cells = equity_valuation_components(s, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")
+            val_cell = equity_valuation_cell(s)
         rows.append(
             f'<tr data-causal-row="stock" data-causal-q="{_esc(search_txt)}">'
             f'<td><strong>{_esc(s.get("name"))}</strong> <span class="code-tag">{_esc(s.get("code"))}</span> '
             f'<span class="sec-sub">{_esc(s.get("sector_zh"))}</span>'
             f'<div class="sec-sub">{_esc(pe_txt)}{_esc(sw_txt)}</div>{hc_badge}{cav_html}</td>'
-            f'{equity_valuation_components(s, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")}'
-            f'{equity_valuation_cell(s)}'
+            f'{comp_cells}'
+            f'{val_cell}'
             f'{equity_risk_cell(s)}'
             f'<td>{_status_chip(status_zh)}{disc_html}'
-            f'{_driver_pills(s.get("top_drivers") or [], limit=2, skip_direct=bool(discs)) if current else ""}</td>'
+            f'{_driver_pills(s.get("top_drivers") or [], limit=2, skip_direct=bool(discs), suppress_directional=suppress_directional) if current else ""}</td>'
             "</tr>"
         )
     empty_row = '<tr class="causal-empty-row" data-causal-empty="stock" hidden><td colspan="7">未找到匹配的 A 股标的，请尝试更换代码、行业或状态关键词。</td></tr>'
@@ -397,7 +464,7 @@ def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
         '<th class="num-cell">基础估值锚</th>'
         '<th class="num-cell">流动性</th>'
         '<th class="num-cell">新闻/公告/外溢</th>'
-        '<th class="num-cell">本期相对估值</th>'
+        f'<th class="num-cell">{"方向授权状态" if suppress_directional else "本期相对估值"}</th>'
         '<th class="num-cell">5日80%区间</th>'
         "<th>证据状态、公告与因子</th>"
         "</tr></thead>"
@@ -453,10 +520,14 @@ def render_ashare_causal_panel(
     compact: bool = False,
     detail_href: str = "equity-accuracy.html#ashare-causal-panel",
     gold_left_base_only: bool = False,
+    site_profile: str = "lab",
+    track_promoted: bool = False,
 ) -> str:
     """Render the Six-Ring Global Causal Radar & 4-Layer A-Share Valuation Cockpit."""
     if not isinstance(panoramic, dict):
         return ""
+    is_reader = site_profile == "reader"
+    suppress_directional = is_reader and not track_promoted
     indices = panoramic.get("indices_12") or []
     sectors = panoramic.get("sectors_31") or []
     etfs = panoramic.get("onshore_etfs_116") or []
@@ -482,17 +553,26 @@ def render_ashare_causal_panel(
 
     sign_legend = (
         '<div class="causal-legend">'
-        '口径说明：数值 <strong>+（绿）</strong> 代表相对锚点低估安全边际或利好上修，'
-        '<strong>-（红）</strong> 代表相对偏贵、溢价扣减或利空承压（非当日涨跌幅）；'
-        '个股、行业和指数的本期估值与风险分别核对交易时点。历史参考列明所用日期，当期资料待核时保留空缺。'
+        '口径说明：当前 A 股模型处于<strong>波动观察（未获方向授权）</strong>状态，仅展示事件波动强度、已校准 5 日 80% 风险区间与证据状态，'
+        '不展示未晋级方向性相对估值百分比；个股、行业和指数分别核对交易时点。'
         "</div>"
+        if suppress_directional
+        else (
+            '<div class="causal-legend">'
+            '口径说明：数值 <strong>+（绿）</strong> 代表相对锚点低估安全边际或利好上修，'
+            '<strong>-（红）</strong> 代表相对偏贵、溢价扣减或利空承压（非当日涨跌幅）；'
+            '个股、行业和指数的本期估值与风险分别核对交易时点。历史参考列明所用日期，当期资料待核时保留空缺。'
+            "</div>"
+        )
     )
 
-    radar_html = _render_radar(active_nodes, compact=compact)
-    idx_html = _render_indices_table(indices)
-    sec_html = _render_sectors_table(sectors, compact=compact)
-    etf_html = _render_etfs_table(etfs, compact=compact, gold_left_base_only=gold_left_base_only)
-    stk_html = _render_stocks_table(stocks, compact=compact)
+    radar_html = _render_radar(active_nodes, compact=compact, suppress_directional=suppress_directional)
+    idx_html = _render_indices_table(indices, suppress_directional=suppress_directional)
+    sec_html = _render_sectors_table(sectors, compact=compact, suppress_directional=suppress_directional)
+    etf_html = _render_etfs_table(
+        etfs, compact=compact, gold_left_base_only=gold_left_base_only, suppress_directional=suppress_directional
+    )
+    stk_html = _render_stocks_table(stocks, compact=compact, suppress_directional=suppress_directional)
     bt_html = "" if compact else _render_backtest_box(panoramic.get("causal_backtest"))
 
     sec_lbl = f"{len(sectors)} 申万行业（首尾 12 览）" if compact else f"全部 {len(sectors)} 申万行业"

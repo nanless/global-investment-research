@@ -275,7 +275,10 @@ class TestCurlReadAndFetchBytes(unittest.TestCase):
         self.assertEqual(cmd[0], "/usr/bin/curl")
         self.assertEqual(cmd[cmd.index("--proto") + 1], "=https")
         self.assertEqual(cmd[cmd.index("--proto-redir") + 1], "=https")
+        self.assertNotIn("--location", cmd)
+        self.assertIn("--max-redirs", cmd)
         self.assertEqual(cmd[cmd.index("--max-redirs") + 1], "0")
+        self.assertIn("--dump-header", cmd)
         self.assertNotIn("-k", cmd)
         self.assertNotIn("--insecure", cmd)
         self.assertIn(f"User-Agent: {ht.DEFAULT_SEC_UA}", cmd)
@@ -765,7 +768,7 @@ class TestShimsAndWiredCallers(unittest.TestCase):
         self.assertIsInstance(ctx, ssl.SSLContext)
         self.assertEqual(ctx.options & flag, flag)
 
-        # 2. SSLEOFError falls back cleanly to non-redirecting curl_read (--max-redirs 0)
+        # 2. SSLEOFError falls back cleanly to non-redirecting curl_read (--dump-header, no --location)
         eof_err = URLError(ssl.SSLEOFError(8, "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred"))
         ok_proc = subprocess.CompletedProcess([], 0, payload, b"")
         with mock.patch.object(issuer_news, "urlopen", side_effect=eof_err), \
@@ -775,7 +778,10 @@ class TestShimsAndWiredCallers(unittest.TestCase):
         self.assertIsNone(issue2)
         self.assertEqual(len(receipts2), 1)
         cmd = m_run.call_args.args[0]
+        self.assertNotIn("--location", cmd)
+        self.assertIn("--max-redirs", cmd)
         self.assertEqual(cmd[cmd.index("--max-redirs") + 1], "0")
+        self.assertIn("--dump-header", cmd)
 
     def test_equity_annual_evidence_downloader_uses_hardened_ssl_and_curl_fallback(self) -> None:
         flag = getattr(ssl, "OP_IGNORE_UNEXPECTED_EOF", 0)
@@ -867,6 +873,191 @@ class TestShimsAndWiredCallers(unittest.TestCase):
         ctx = m_szse.call_args.kwargs.get("context")
         self.assertIsInstance(ctx, ssl.SSLContext)
         self.assertEqual(ctx.options & flag, flag)
+
+
+class TestTrackDTransportHardening(unittest.TestCase):
+    def test_host_rate_limiter_parent_suffix_matching_and_shared_bucket(self) -> None:
+        limiter = ht.HostRateLimiter(
+            default_interval_s=0.05,
+            host_intervals={
+                "substack.com": 0.40,
+                "special.substack.com": 0.15,
+            },
+        )
+        # Exact host takes precedence over parent suffix
+        self.assertEqual(limiter.interval_for("https://special.substack.com/feed"), 0.15)
+        # Subdomain walks parent domain suffix to match "substack.com"
+        self.assertEqual(limiter.interval_for("https://stayathomemacro.substack.com/feed"), 0.40)
+        self.assertEqual(limiter.interval_for("https://a.b.substack.com/feed"), 0.40)
+        # Unrelated host falls back to default
+        self.assertEqual(limiter.interval_for("https://other-substack.com/feed"), 0.05)
+
+        # Two different *.substack.com hosts share the "substack.com" pacing bucket
+        sleeps: list[float] = []
+        with mock.patch.object(ht.time, "monotonic", return_value=10.0), \
+                mock.patch.object(ht.time, "sleep", side_effect=sleeps.append):
+            self.assertEqual(limiter.wait("https://kyla.substack.com/feed"), 0.0)
+            self.assertAlmostEqual(limiter.wait("https://stayathomemacro.substack.com/feed"), 0.40)
+        self.assertEqual([round(s, 2) for s in sleeps], [0.40])
+
+    def test_curl_read_no_redirect_captures_dump_header_and_raises_http_error_with_location(self) -> None:
+        for code in (301, 302, 303, 307, 308):
+            with self.subTest(code=code):
+                def fake_run(cmd, capture_output=True, timeout=None):
+                    self.assertNotIn("--location", cmd)
+                    self.assertIn("--max-redirs", cmd)
+                    self.assertEqual(cmd[cmd.index("--max-redirs") + 1], "0")
+                    hdr_file = Path(cmd[cmd.index("--dump-header") + 1])
+                    # Include proxy CONNECT preamble to ensure final HTTP response block is parsed
+                    hdr_file.write_bytes(
+                        b"HTTP/1.1 200 Connection established\r\n\r\n"
+                        + f"HTTP/2 {code} Redirect\r\nLocation: https://target.example/new\r\nX-Test: 1\r\n\r\n".encode()
+                    )
+                    return subprocess.CompletedProcess(cmd, 0, b"redirect body", b"")
+
+                with mock.patch.object(ht.subprocess, "run", side_effect=fake_run):
+                    with self.assertRaises(HTTPError) as ctx:
+                        ht.curl_read("https://source.example/old", follow_redirects=False)
+                self.assertEqual(ctx.exception.code, code)
+                self.assertEqual(ctx.exception.headers.get("Location"), "https://target.example/new")
+
+    def test_dns_rebinding_protection_and_pinning_https_connection(self) -> None:
+        def fake_addrinfo_list(ips: list[str]):
+            return [(2, 1, 6, "", (ip, 443)) for ip in ips]
+
+        # Valid public IPv4 & IPv6 pass
+        with mock.patch.object(
+            ht.socket, "getaddrinfo", return_value=fake_addrinfo_list(["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"])
+        ):
+            self.assertEqual(
+                ht.resolve_and_validate_public_ips("example.org", 443),
+                ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"],
+            )
+
+        # Private, loopback, link-local, CGNAT 100.64.0.0/10, multicast, reserved, and mixed records blocked
+        for bad_ips in (
+            ["127.0.0.1"],
+            ["10.0.0.1"],
+            ["192.168.1.5"],
+            ["169.254.169.254"],
+            ["100.64.0.1"],
+            ["100.127.255.254"],
+            ["224.0.0.1"],
+            ["::1"],
+            ["fe80::1"],
+            ["::ffff:127.0.0.1"],
+            ["93.184.216.34", "10.0.0.5"],  # mixed DNS rebinding record!
+        ):
+            with self.subTest(bad_ips=bad_ips):
+                with mock.patch.object(ht.socket, "getaddrinfo", return_value=fake_addrinfo_list(bad_ips)):
+                    with self.assertRaisesRegex(ValueError, "non-public IP"):
+                        ht.resolve_and_validate_public_ips("rebind.example", 443)
+
+        # PinningHTTPSConnection connects to resolved IP directly and preserves SNI server_hostname
+        fake_raw_sock = mock.MagicMock()
+        fake_tls_sock = mock.MagicMock()
+        fake_ctx = mock.MagicMock()
+        fake_ctx.wrap_socket.return_value = fake_tls_sock
+        conn = ht.PinningHTTPSConnection("public.api.bsky.app", 443, context=fake_ctx)
+        with mock.patch.object(ht.socket, "getaddrinfo", return_value=fake_addrinfo_list(["93.184.216.34"])), \
+                mock.patch.object(ht.socket, "create_connection", return_value=fake_raw_sock) as m_conn:
+            conn.connect()
+        m_conn.assert_called_once_with(("93.184.216.34", 443), conn.timeout, conn.source_address)
+        fake_ctx.wrap_socket.assert_called_once_with(fake_raw_sock, server_hostname="public.api.bsky.app")
+        self.assertIs(conn.sock, fake_tls_sock)
+
+        # PinningHTTPSHandler uses PinningHTTPSConnection
+        handler = ht.PinningHTTPSHandler()
+        with mock.patch.object(handler, "do_open", return_value="ok") as m_do_open:
+            req = ht.Request("https://example.org/data")
+            self.assertEqual(handler.https_open(req), "ok")
+        self.assertIs(m_do_open.call_args.args[0], ht.PinningHTTPSConnection)
+
+    def test_l4_sunset_endpoint_guard_blocks_fetch_bytes_and_read_request(self) -> None:
+        sunset_url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/COR1M_History.csv"
+        limiter = ht.HostRateLimiter(default_interval_s=0.0, host_intervals={})
+        opener = mock.Mock(return_value=_FakeStreamResp(b"ok", url=sunset_url))
+
+        with self.assertRaisesRegex(ValueError, "L4 sunset"):
+            ht.fetch_bytes(sunset_url, retries=2, rate_limiter=limiter, opener=opener)
+        with self.assertRaisesRegex(ValueError, "L4 sunset"):
+            ht.read_request(ht.Request(sunset_url), opener=opener)
+        with self.assertRaisesRegex(ValueError, "L4 sunset"):
+            ht.receive_strict(sunset_url, opener=opener)
+        opener.assert_not_called()
+
+        # Opt-out works when explicitly requested
+        body = ht.fetch_bytes(sunset_url, retries=0, rate_limiter=limiter, opener=opener, allow_sunset=True)
+        self.assertEqual(body, b"ok")
+        opener.assert_called_once()
+
+    def test_sec_hosts_share_single_default_rate_limit_bucket(self) -> None:
+        limiter = ht.HostRateLimiter()
+        self.assertEqual(limiter.interval_for("https://data.sec.gov/submissions/CIK0001045810.json"), 0.25)
+        self.assertEqual(limiter.interval_for("https://www.sec.gov/files/company_tickers.json"), 0.25)
+        self.assertEqual(limiter.interval_for("https://sec.gov/Archives/edgar/data/1/a.htm"), 0.25)
+        sleeps: list[float] = []
+        with mock.patch.object(ht.time, "monotonic", return_value=200.0), \
+                mock.patch.object(ht.time, "sleep", side_effect=sleeps.append):
+            self.assertEqual(limiter.wait("https://data.sec.gov/a"), 0.0)
+            self.assertAlmostEqual(limiter.wait("https://www.sec.gov/b"), 0.25)
+        self.assertEqual([round(s, 2) for s in sleeps], [0.25])
+
+    def test_pinned_read_request_passes_curl_resolve_and_blocks_dns_rebinding_on_fallback(self) -> None:
+        url = "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed"
+        eof_err = URLError(ssl.SSLEOFError(8, "[SSL: UNEXPECTED_EOF_WHILE_READING] EOF"))
+        ok_proc = subprocess.CompletedProcess([], 0, b'{"feed":[]}', b"")
+
+        # 1. pin_public_ip=True passes --resolve host:443:pinned_ip and disables redirects on curl fallback
+        with mock.patch.object(
+            ht.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 443))]
+        ), mock.patch.object(ht.subprocess, "run", return_value=ok_proc) as m_run:
+            body = ht.read_request(
+                ht.Request(url),
+                opener=mock.Mock(side_effect=eof_err),
+                pin_public_ip=True,
+                follow_redirects=True,
+            )
+        self.assertEqual(body, b'{"feed":[]}')
+        cmd = m_run.call_args.args[0]
+        self.assertIn("--resolve", cmd)
+        self.assertEqual(cmd[cmd.index("--resolve") + 1], "public.api.bsky.app:443:93.184.216.34")
+        self.assertNotIn("--location", cmd)
+        self.assertIn("--max-redirs", cmd)
+        self.assertEqual(cmd[cmd.index("--max-redirs") + 1], "0")
+
+        # 2. PinningHTTPSHandler-backed opener automatically triggers pinned curl fallback (IPv6 bracketed)
+        pinned_director = ht.build_opener(ht.PinningHTTPSHandler())
+        with mock.patch.object(ht.PinningHTTPSHandler, "https_open", side_effect=eof_err), \
+                mock.patch.object(
+                    ht.socket,
+                    "getaddrinfo",
+                    return_value=[(10, 1, 6, "", ("2606:2800:220:1:248:1893:25c8:1946", 443, 0, 0))],
+                ), \
+                mock.patch.object(ht.subprocess, "run", return_value=ok_proc) as m_run_v6:
+            body_v6 = ht.read_request(ht.Request(url), opener=pinned_director.open)
+        self.assertEqual(body_v6, b'{"feed":[]}')
+        cmd_v6 = m_run_v6.call_args.args[0]
+        self.assertEqual(
+            cmd_v6[cmd_v6.index("--resolve") + 1],
+            "public.api.bsky.app:443:[2606:2800:220:1:248:1893:25c8:1946]",
+        )
+
+        # 3. DNS rebinding to private IP on TLS EOF fallback MUST raise ValueError and never call curl
+        with mock.patch.object(
+            ht.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 443))]
+        ), mock.patch.object(ht.subprocess, "run") as m_run_blocked:
+            with self.assertRaisesRegex(ValueError, "non-public IP"):
+                ht.read_request(
+                    ht.Request(url),
+                    opener=mock.Mock(side_effect=eof_err),
+                    pin_public_ip=True,
+                )
+        m_run_blocked.assert_not_called()
+
+        # 4. Direct curl_read rejects non-public resolve_ip
+        with self.assertRaisesRegex(ValueError, "non-public resolve_ip"):
+            ht.curl_read(url, resolve_ip="10.0.0.1")
 
 
 if __name__ == "__main__":

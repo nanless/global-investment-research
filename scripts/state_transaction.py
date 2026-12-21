@@ -9,9 +9,11 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import random
 import re
 from stat import S_IMODE
 from threading import Lock, local
+import time
 from typing import Iterator
 from uuid import uuid4
 
@@ -62,7 +64,9 @@ os.register_at_fork(before=_fd_guard.acquire, after_in_parent=_fd_guard.release,
 
 
 @contextmanager
-def _lock(folder: Path, mode: int) -> Iterator[None]:
+def _lock(folder: Path, mode: int, *, timeout: float | None = None) -> Iterator[None]:
+    if timeout is not None and timeout < 0:
+        raise ValueError("Lock timeout must be non-negative.")
     folder = folder.resolve()
     held = getattr(_owners, "held", None)
     if held is None:
@@ -77,7 +81,20 @@ def _lock(folder: Path, mode: int) -> Iterator[None]:
         fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
         _open_lock_fds.add(fd)
     try:
-        fcntl.flock(fd, mode)
+        if timeout is not None and not (mode & fcntl.LOCK_NB):
+            deadline = time.monotonic() + float(timeout)
+            nb_mode = mode | fcntl.LOCK_NB
+            while True:
+                try:
+                    fcntl.flock(fd, nb_mode)
+                    break
+                except BlockingIOError:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise
+                    time.sleep(min(remaining, random.uniform(0.01, 0.05)))
+        else:
+            fcntl.flock(fd, mode)
         held.add(folder)
         yield
     finally:
@@ -99,11 +116,14 @@ def state_read_lock(repo_root: Path) -> Iterator[None]:
 
 
 @contextmanager
-def state_write_lock(repo_root: Path, *, blocking: bool = True) -> Iterator[None]:
+def state_write_lock(
+    repo_root: Path, *, blocking: bool = True, timeout: float | None = None,
+) -> Iterator[None]:
     """Recover any interrupted transaction, then lock through read, merge and install."""
     root = repo_root.resolve()
     storage = _storage(root)
-    with _lock(storage, fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB):
+    mode = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+    with _lock(storage, mode, timeout=timeout if blocking else None):
         _recover(root, storage / JOURNAL_NAME)
         yield
 

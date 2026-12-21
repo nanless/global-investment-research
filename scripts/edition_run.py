@@ -250,8 +250,14 @@ def _idle_publish_lock():
         yield
 
 
-def open_runs() -> sqlite3.Connection:
-    db_path = git_directory() / "edition-runs.sqlite3"
+def open_runs(*, git_dir: Path | None = None) -> sqlite3.Connection:
+    db_path = (git_directory() if git_dir is None else git_dir) / "edition-runs.sqlite3"
+    if not db_path.exists():
+        try:
+            fd = os.open(db_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+        except FileExistsError:
+            pass
     runs = sqlite3.connect(db_path, timeout=10)
     try:
         os.chmod(db_path, 0o600)
@@ -287,11 +293,43 @@ def open_runs() -> sqlite3.Connection:
             token TEXT PRIMARY KEY REFERENCES runs(token),
             timestamps_json TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS run_leases (
+            token TEXT PRIMARY KEY REFERENCES runs(token),
+            fencing_token TEXT NOT NULL
+        );
     """)
     pub_cols = {row["name"] for row in runs.execute("PRAGMA table_info(publications)").fetchall()}
     if "deployed_sha" not in pub_cols:
         runs.execute("ALTER TABLE publications ADD COLUMN deployed_sha TEXT")
     return runs
+
+
+def _ensure_run_leases_table(runs: sqlite3.Connection) -> None:
+    runs.execute(
+        "CREATE TABLE IF NOT EXISTS run_leases ("
+        "token TEXT PRIMARY KEY REFERENCES runs(token), "
+        "fencing_token TEXT NOT NULL"
+        ")"
+    )
+
+
+def _stored_fencing_token(runs: sqlite3.Connection, token: str) -> str | None:
+    _ensure_run_leases_table(runs)
+    row = runs.execute("SELECT fencing_token FROM run_leases WHERE token = ?", (token,)).fetchone()
+    if row is None:
+        return None
+    val = row["fencing_token"]
+    return str(val) if isinstance(val, str) and val.strip() else None
+
+
+def _store_fencing_token(runs: sqlite3.Connection, token: str, fencing_token: str | None) -> None:
+    if isinstance(fencing_token, str) and fencing_token.strip():
+        _ensure_run_leases_table(runs)
+        runs.execute(
+            "INSERT INTO run_leases(token, fencing_token) VALUES (?, ?) "
+            "ON CONFLICT(token) DO UPDATE SET fencing_token = excluded.fencing_token",
+            (token, fencing_token),
+        )
 
 
 def active_run(runs: sqlite3.Connection, token: str) -> sqlite3.Row:
@@ -322,8 +360,11 @@ def scheduled_edition(slot: str) -> str:
 
 def _reap_stale_unpushed_run(
     runs: sqlite3.Connection, next_edition: str, max_idle_hours: float = 2.0,
-) -> str | None:
-    """Internal helper assuming _idle_publish_lock() and BEGIN IMMEDIATE are already held."""
+) -> tuple[str, str] | None:
+    """Internal helper assuming _idle_publish_lock() and BEGIN IMMEDIATE are already held.
+
+    Does NOT touch active.json directly; callers must sync coordination only AFTER SQLite commits.
+    """
     if runs.execute(
         "SELECT 1 FROM runs WHERE edition = ? AND status = 'complete'", (next_edition,),
     ).fetchone():
@@ -368,16 +409,22 @@ def _reap_stale_unpushed_run(
         f"before {next_edition}.",
         file=sys.stderr,
     )
-    return active["edition"]
+    return active["edition"], token
 
 
 def reap_stale_unpushed_run(
     runs: sqlite3.Connection, next_edition: str, max_idle_hours: float = 2.0,
 ) -> str | None:
     """Reap an orphaned unpushed running lock from an older edition after prolonged inactivity."""
-    with _idle_publish_lock(), runs:
-        runs.execute("BEGIN IMMEDIATE")
-        return _reap_stale_unpushed_run(runs, next_edition, max_idle_hours=max_idle_hours)
+    with _idle_publish_lock():
+        with runs:
+            runs.execute("BEGIN IMMEDIATE")
+            reaped = _reap_stale_unpushed_run(runs, next_edition, max_idle_hours=max_idle_hours)
+        if reaped is not None:
+            reaped_edition, reaped_token = reaped
+            _sync_terminal(runs, reaped_token)
+            return reaped_edition
+        return None
 
 
 def _check_scheduled_floor(runs: sqlite3.Connection, edition: str, base_sha: str) -> None:
@@ -537,7 +584,10 @@ def _sync_terminal(runs, token, url=None):
         if folder != coordination.location(row["repository"]):
             raise ValueError("Origin changed since publication. Check the recorded repository.")
         receipt = coordination.proof(row, getattr(url, "manifest_digest", None))
-    coordination.finish(folder, git_directory(), row["edition"], receipt)
+    coordination.finish(
+        folder, git_directory(), row["edition"], receipt,
+        expected_fencing_token=_stored_fencing_token(runs, token),
+    )
 
 
 def begin(
@@ -564,7 +614,9 @@ def begin(
         token = _begin(runs, edition, source, base_sha=base_sha)
         if folder:
             with coordination.locked(folder):
-                coordination.reserve(folder, git_directory(), edition)
+                lease_rec = coordination.reserve(folder, git_directory(), edition, allow_reclaim_stale=reap_stale)
+            if isinstance(lease_rec, dict) and lease_rec.get("fencing_token"):
+                _store_fencing_token(runs, token, lease_rec["fencing_token"])
         return token
 
 
@@ -831,11 +883,21 @@ def advance(runs: sqlite3.Connection, token: str, phase: str) -> str:
         _check_publish_entry_window(current["edition"])
     if admitted is not None:
         runs.execute("UPDATE publication_inputs SET admitted = ? WHERE token = ?", (json.dumps(admitted), token))
-    # Adopt an in-flight run opened by an older client in this same Git directory.
+    # Adopt an in-flight legacy pre-v2 run in this same Git directory (when no fencing_token is persisted)
+    # and verify fencing_token on v2 runs so a reclaimed/finished lease is never silently resurrected.
     folder = _coordination_folder()
     if folder:
-        with coordination.locked(folder):
-            coordination.reserve(folder, git_directory(), current["edition"])
+        fencing = _stored_fencing_token(runs, token)
+        lease_rec = coordination.heartbeat(
+            folder,
+            git_directory(),
+            current["edition"],
+            phase=phase,
+            expected_fencing_token=fencing,
+            allow_adopt_legacy=(fencing is None),
+        )
+        if fencing is None and isinstance(lease_rec, dict) and lease_rec.get("fencing_token"):
+            _store_fencing_token(runs, token, lease_rec["fencing_token"])
     runs.execute("UPDATE runs SET phase = ?, updated = ? WHERE token = ?", (phase, utc_now(), token))
     _record_phase_timestamp(runs, token, phase)
     return phase
@@ -1175,6 +1237,7 @@ def _record_push(runs: sqlite3.Connection, token: str, *, sha: str, repository: 
     with runs:
         runs.execute("BEGIN IMMEDIATE")
         _check_publication_candidate(runs, token, sha, repository)
+        row = _publishing_run(runs, token)
         receipt = runs.execute(
             "INSERT OR IGNORE INTO publications (token, sha, repository) VALUES (?, ?, ?)",
             (token, sha, repository),
@@ -1182,6 +1245,43 @@ def _record_push(runs: sqlite3.Connection, token: str, *, sha: str, repository: 
         if receipt.rowcount:
             _record_phase_timestamp(runs, token, "pushed")
         runs.execute("UPDATE runs SET updated = ? WHERE token = ?", (utc_now(), token))
+        folder = _coordination_folder()
+        if folder:
+            fencing = _stored_fencing_token(runs, token)
+            lease_rec = coordination.heartbeat(
+                folder,
+                git_directory(),
+                row["edition"],
+                phase="publish",
+                push_started=True,
+                expected_fencing_token=fencing,
+                allow_adopt_legacy=(fencing is None),
+            )
+            if fencing is None and isinstance(lease_rec, dict) and lease_rec.get("fencing_token"):
+                _store_fencing_token(runs, token, lease_rec["fencing_token"])
+
+
+def mark_push_started(token: str, *, git_dir: Path | None = None) -> None:
+    """Protect the push window against stale lease reclaim BEFORE git push begins."""
+    common = git_directory() if git_dir is None else git_dir
+    with closing(open_runs(git_dir=common)) as runs, runs:
+        runs.execute("BEGIN IMMEDIATE")
+        row = _publishing_run(runs, token)
+        runs.execute("UPDATE runs SET updated = ? WHERE token = ?", (utc_now(), token))
+        folder = _coordination_folder()
+        if folder:
+            fencing = _stored_fencing_token(runs, token)
+            lease_rec = coordination.heartbeat(
+                folder,
+                common,
+                row["edition"],
+                phase="publish",
+                push_started=True,
+                expected_fencing_token=fencing,
+                allow_adopt_legacy=(fencing is None),
+            )
+            if fencing is None and isinstance(lease_rec, dict) and lease_rec.get("fencing_token"):
+                _store_fencing_token(runs, token, lease_rec["fencing_token"])
 
 
 def record_push(token: str, *, sha: str, repository: str) -> None:
@@ -1597,10 +1697,24 @@ def reconcile_previous_deployment(runs: sqlite3.Connection, wait: int = 0) -> st
 
 
 def heartbeat(runs: sqlite3.Connection, token: str) -> str:
-    runs.execute("BEGIN IMMEDIATE")
-    row = active_run(runs, token)
-    runs.execute("UPDATE runs SET updated = ? WHERE token = ?", (utc_now(), token))
-    return row["phase"]
+    with runs:
+        runs.execute("BEGIN IMMEDIATE")
+        row = active_run(runs, token)
+        runs.execute("UPDATE runs SET updated = ? WHERE token = ?", (utc_now(), token))
+        folder = _coordination_folder()
+        if folder:
+            fencing = _stored_fencing_token(runs, token)
+            lease_rec = coordination.heartbeat(
+                folder,
+                git_directory(),
+                row["edition"],
+                phase=row["phase"],
+                expected_fencing_token=fencing,
+                allow_adopt_legacy=(fencing is None),
+            )
+            if fencing is None and isinstance(lease_rec, dict) and lease_rec.get("fencing_token"):
+                _store_fencing_token(runs, token, lease_rec["fencing_token"])
+        return row["phase"]
 
 
 def _identify_attempt(runs: sqlite3.Connection, edition: str, attempt: str) -> sqlite3.Row:

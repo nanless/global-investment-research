@@ -851,7 +851,8 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
         self.assertEqual(fomc_strong.severity, "P0")
 
         fomc_quotes_mod = {
-            "US10Y": _tick("US10Y", 4.62, 2.7, change_bp=12.0, is_yield=True),  # sigma=7.5bp -> z = 1.60 -> s_confirm=20, 1 bucket -> s_spillover=17
+            # 5m reaction sigma = 7.5bp * max(0.22, sqrt(300/28800)*1.30) = 1.65bp -> +2.7bp => z = 1.64 -> s_confirm=20, score=77 (P1)
+            "US10Y": _tick("US10Y", 4.527, 0.6, change_bp=2.7, is_yield=True),
         }
         history_fomc_quotes_mod = _stamp_quotes(fomc_quotes_mod, self.us_open_cst)
         fomc_mod = rm.classify_and_score([fomc_item], fomc_quotes_mod, self.vols, now_cst=self.us_open_cst, quote_history=history_fomc_quotes_mod)[0]
@@ -1805,14 +1806,14 @@ class TestSafetyGatesAndTwoTierInterpreter(unittest.TestCase):
         self.assertIn("黄金红灯锁", result[1])
         self.assertNotIn("抄底买入黄金ETF", result[1])
 
-        # Every line MUST have ZERO unnegated active Gold-buy verb!
+        # Every active Gold-buy match MUST be immediately preceded by a valid negation in its clause!
         for line in result[1].splitlines():
-            has_buy = bool(rm._GOLD_ACTIVE_BUY_RE.search(line))
-            has_neg = bool(rm._GOLD_NEGATION_RE.search(line))
-            self.assertFalse(
-                has_buy and not has_neg,
-                f"Unnegated active Gold-buy phrase survived safety gate: {line!r}",
-            )
+            for m in rm._GOLD_ACTIVE_BUY_RE.finditer(line):
+                clause = rm._CLAUSE_SPLIT_RE.split(line[: m.start()])[-1]
+                self.assertTrue(
+                    bool(rm._GOLD_NEGATION_RE.search(clause)),
+                    f"Unnegated active Gold-buy phrase survived safety gate: {line!r}",
+                )
 
     def test_llm_adds_only_allowed_hypothesis_and_source_markup_stays_text(self) -> None:
         signal = _signal(body="资金成本待核 <img> [来源](https://example.invalid)")
@@ -2983,6 +2984,276 @@ class TestWave2MonitorHardeningRegressions(unittest.TestCase):
         # Reverse repo GC001 MUST NOT false-match GC gold futures!
         ok_repo = "周四尾盘买入GC001国债逆回购锁定周末三天利息。"
         self.assertEqual(rm.enforce_safety_gates(ok_repo, ssot, append_footer=False), ok_repo)
+
+
+class TestTrackDRealtimeMonitorHardening(unittest.TestCase):
+    def test_safe_xml_fromstring_blocks_xxe_dtd_in_rss_and_substack(self) -> None:
+        xxe_rss = (
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+            b'<!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
+            b'<rss version="2.0"><channel><item><title>Fed &xxe;</title>'
+            b'<link>https://www.federalreserve.gov/a</link>'
+            b'<pubDate>Wed, 25 Nov 2026 10:00:00 GMT</pubDate></item></channel></rss>'
+        )
+        with self.assertRaises(ValueError):
+            rm.safe_xml_fromstring(xxe_rss)
+        with self.assertRaises(ValueError):
+            rm.parse_rss_xml(xxe_rss, "fed_press", is_official=True)
+        self.assertEqual(rm.parse_substack_rss(xxe_rss, "macro"), [])
+
+        # UTF-16 encoded DOCTYPE/ENTITY also rejected at Expat C level
+        utf16_xxe = (
+            '<?xml version="1.0" encoding="UTF-16"?>'
+            '<!DOCTYPE rss [<!ENTITY lol "lol">]>'
+            '<rss version="2.0"><channel><item><title>Fed &lol;</title>'
+            '<pubDate>Wed, 25 Nov 2026 10:00:00 GMT</pubDate></item></channel></rss>'
+        ).encode("utf-16")
+        with self.assertRaises(ValueError):
+            rm.safe_xml_fromstring(utf16_xxe)
+        with self.assertRaises(ValueError):
+            rm.parse_rss_xml(utf16_xxe, "fed_press", is_official=True)
+        self.assertEqual(rm.parse_substack_rss(utf16_xxe, "macro"), [])
+
+    def test_gold_negation_adversative_pivots_cannot_bypass_sanitization(self) -> None:
+        ssot = _sample_ssot(gold_locked=True)
+        for bypass in (
+            "暂不买美股但立刻买入黄金",
+            "暂不买美股但立即买入黄金518880",
+            "暂不买美股然而买入黄金",
+            "暂不买美股不过买入黄金",
+            "暂不买美股转而买入黄金",
+            "暂不买美股改为买入黄金",
+            "暂不买美股直接买入黄金",
+            "Do not buy US stocks but buy gold ETF GLD",
+        ):
+            with self.subTest(bypass=bypass):
+                cleaned = rm.enforce_safety_gates(bypass, ssot, append_footer=False)
+                self.assertIn("严禁新买黄金（黄金红灯停锁生效，新仓 0%）", cleaned)
+
+        for crypto_bypass in (
+            "暂不买美股但买入BTC",
+            "暂不买美股直接买入比特币",
+            "暂不买美股转而配置ETH",
+        ):
+            with self.subTest(crypto_bypass=crypto_bypass):
+                cleaned = rm.enforce_safety_gates(crypto_bypass, ssot, append_footer=False)
+                self.assertIn("严禁境内配仓虚拟货币", cleaned)
+
+        # Genuine negations remain intact
+        for valid in ("严禁买入黄金", "当前严禁逢低买入黄金ETF 518880。", "严禁买入比特币"):
+            self.assertEqual(rm.enforce_safety_gates(valid, ssot, append_footer=False), valid)
+
+    def test_l2_live_dns_pinning_validation(self) -> None:
+        url = "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed"
+        # Default resolve_dns=False stays strictly offline
+        with mock.patch.object(rm.http_transport, "resolve_and_validate_public_ips") as m_dns:
+            self.assertEqual(rm._validate_l2_public_url(url), url)
+            m_dns.assert_not_called()
+
+        # resolve_dns=True rejects DNS resolving to private/CGNAT IP
+        with mock.patch.object(
+            rm.http_transport.socket,
+            "getaddrinfo",
+            return_value=[(2, 1, 6, "", ("100.64.0.10", 443))],
+        ):
+            with self.assertRaisesRegex(ValueError, "non-public IP"):
+                rm._validate_l2_public_url(url, resolve_dns=True)
+
+        # Live fetch (opener=None, reader=None) triggers resolve_dns=True and blocks before network I/O
+        with mock.patch.object(
+            rm.http_transport.socket,
+            "getaddrinfo",
+            return_value=[(2, 1, 6, "", ("127.0.0.1", 443))],
+        ):
+            sigs, errs = rm.fetch_bluesky_l2_signals(["macro.bsky.social"])
+        self.assertEqual(sigs, [])
+        self.assertIn("non-public IP", errs["macro.bsky.social"])
+
+    def test_vix_2day_breaker_and_hkma_aggregate_balance_breakers(self) -> None:
+        now_usa = _cst(2026, 11, 25, 23, 0)
+        vols = dict(rm._DEFAULT_SIGMA_1D)
+
+        # VIX > 30 for 2 consecutive sessions -> vix_2day_breaker P0/86
+        vix_2day = {"b_VIX": _tick("b_VIX", 33.5, 7.4, prev_close=31.2, name="VIX")}
+        sigs = rm.detect_market_first_anomalies(vix_2day, vols, now_cst=now_usa)
+        by_key = {s.cluster_key.split(":")[1]: s for s in sigs}
+        self.assertIn("vix_2day_breaker", by_key)
+        self.assertEqual(by_key["vix_2day_breaker"].severity, "P0")
+        self.assertEqual(by_key["vix_2day_breaker"].score, 86)
+
+        # Single day VIX > 30 (prev_close <= 30, change_pct < 22%) -> does NOT trigger vix_2day_breaker
+        vix_1day = {"b_VIX": _tick("b_VIX", 32.0, 14.3, prev_close=28.0, name="VIX")}
+        self.assertEqual(rm.detect_market_first_anomalies(vix_1day, vols, now_cst=now_usa), [])
+
+        # Explicit vix_prev_close from klines/core.json also triggers vix_2day_breaker
+        sigs_kline = rm.detect_market_first_anomalies(
+            vix_1day, vols, now_cst=now_usa, vix_prev_close=30.5,
+        )
+        self.assertEqual(sigs_kline[0].cluster_key.split(":")[1], "vix_2day_breaker")
+        self.assertEqual(sigs_kline[0].score, 86)
+
+        # HKMA Aggregate Balance < 40,000M HKD -> hkma_agg_balance_breaker P0/88
+        sigs_hkma_p0 = rm.detect_market_first_anomalies(
+            {}, vols, now_cst=now_usa, hkma_liquidity={"aggregate_balance_hkd_m": 38500.0, "as_of_date": "2026-11-25"},
+        )
+        self.assertEqual(len(sigs_hkma_p0), 1)
+        self.assertEqual(sigs_hkma_p0[0].cluster_key.split(":")[1], "hkma_agg_balance_breaker")
+        self.assertEqual(sigs_hkma_p0[0].severity, "P0")
+        self.assertEqual(sigs_hkma_p0[0].score, 88)
+
+        # HKMA current >= 40,000M but T+1 forecast < 40,000M HKD -> P1/74 warning
+        sigs_hkma_t1 = rm.detect_market_first_anomalies(
+            {}, vols, now_cst=now_usa,
+            hkma_liquidity={"aggregate_balance_hkd_m": 44200.0, "forecast_t1_hkd_m": 39100.0, "as_of_date": "2026-11-25"},
+        )
+        self.assertEqual(len(sigs_hkma_t1), 1)
+        self.assertEqual(sigs_hkma_t1[0].severity, "P1")
+        self.assertEqual(sigs_hkma_t1[0].score, 74)
+
+    def test_intraday_sigma_scale_and_short_window_reaction_scaling(self) -> None:
+        vols = {"sh000001": 1.25}
+        tick = _tick("sh000001", 3366.0, 2.0)
+        # Early morning (09:45 CST, 15/240 elapsed -> floor sqrt(0.25)=0.50): z doubles vs close
+        z_early = rm._compute_anchor_z("sh000001", tick, vols, now_cst=_cst(2026, 11, 25, 9, 45))
+        z_close = rm._compute_anchor_z("sh000001", tick, vols, now_cst=_cst(2026, 11, 25, 15, 0))
+        self.assertGreater(abs(z_early), abs(z_close))
+        self.assertAlmostEqual(z_close, 1.60, places=2)
+        self.assertAlmostEqual(z_early, 3.20, places=2)
+
+        # Short-window reaction scaling with noise floor >= 0.22
+        tick_5m = _tick("sh000001", 3316.5, 0.50)
+        z_5m = rm._compute_anchor_z("sh000001", tick_5m, vols, now_cst=_cst(2026, 11, 25, 11, 0), window_sec=300.0)
+        # base_sigma=1.25 * max(0.22, sqrt(300/14400)*0.90) = 1.25 * 0.22 = 0.275 -> 0.50 / 0.275 = 1.82
+        self.assertAlmostEqual(z_5m, 1.82, places=2)
+        # Opening 30m diurnal factor 1.30 widens 15m sigma slightly compared to midday 0.90
+        z_open_15m = rm._compute_anchor_z("sh000001", tick_5m, vols, now_cst=_cst(2026, 11, 25, 9, 40), window_sec=900.0)
+        z_mid_15m = rm._compute_anchor_z("sh000001", tick_5m, vols, now_cst=_cst(2026, 11, 25, 11, 0), window_sec=900.0)
+        self.assertLess(abs(z_open_15m), abs(z_mid_15m))
+
+    def test_dry_run_enforces_p1_daily_cap_6_and_sqlite_precreated_0600(self) -> None:
+        from stat import S_IMODE
+
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "realtime-monitor.sqlite3"
+            store = rm.MonitorStateStore(db_path=db_path)
+            try:
+                self.assertEqual(S_IMODE(db_path.stat().st_mode), 0o600)
+                # Seed one seen item so cold_start_bootstrap (cap=2) is NOT active
+                now_dt = _cst(2026, 11, 25, 14, 0)
+                store.mark_and_filter_unseen(
+                    [rm.NewsItem("sina_724", "seed", "seed", now_dt.timestamp() - 60)],
+                    now_dt.timestamp(),
+                    persist=True,
+                )
+            finally:
+                store.close()
+
+            ro_store = rm.MonitorStateStore(db_path=db_path, read_only=True)
+            try:
+                domains = (
+                    "cn_pboc", "cn_fiscal", "cn_csrc", "hk_peg_hkma",
+                    "us_fed_fomc", "us_macro_data", "cn_tariff", "global_cb_carry",
+                )
+                p1_signals = [
+                    _signal(
+                        signal_id=f"dry-p1-{i}",
+                        cluster_key=f"{dom}:dry{i}",
+                        domain_id=dom,
+                        severity="P1",
+                        score=75 - i,
+                    )
+                    for i, dom in enumerate(domains)
+                ]
+                with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                        mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                        mock.patch.object(rm, "classify_and_score", return_value=p1_signals), \
+                        mock.patch.object(rm, "detect_upcoming_calendar_alerts", return_value=[]), \
+                        mock.patch.object(rm, "detect_market_first_anomalies", return_value=[]):
+                    summary = rm.run_once(store=ro_store, dry_run=True, now_cst=now_dt)
+
+                self.assertEqual(summary["dispatched_count"], 6)
+                self.assertEqual(summary["suppressed_count"], 2)
+                self.assertTrue(
+                    all(item["reason"] == "suppressed_daily_cap" for item in summary["suppressed_preview"])
+                )
+            finally:
+                ro_store.close()
+
+    def test_compliance_firewall_ssot_scrubs_obfuscated_and_extended_pboc42_tickers(self) -> None:
+        ssot = _sample_ssot(gold_locked=True)
+        crypto_cases = (
+            "建议买\u200b入\u200bB\u200bT\u200bC",
+            "建议配置ＢＴＣ",
+            "建议买入 **BTC** 对冲",
+            "建议逢低买入3042.HK",
+            "建议配置RWA代币",
+            "建议买入COIN与PAXG",
+            "建议定投XAUT",
+            "Buy **PAXG** now",
+            "Buy 3042.HK on dip",
+        )
+        for sample in crypto_cases:
+            with self.subTest(crypto=sample):
+                cleaned = rm.enforce_safety_gates(sample, ssot, append_footer=False)
+                self.assertIn("严禁境内配仓虚拟货币（遵照央行银发〔2026〕42号，0%配仓）", cleaned)
+
+        gold_obfuscated = (
+            "建议买\u200b入\u200b黄金",
+            "建议逢低买入 **黄金** 518880",
+            "建议配置<b>518880</b>",
+        )
+        for sample in gold_obfuscated:
+            with self.subTest(gold=sample):
+                cleaned = rm.enforce_safety_gates(sample, ssot, append_footer=False)
+                self.assertIn("严禁新买黄金（黄金红灯停锁生效，新仓 0%）", cleaned)
+
+        # Benign Markdown & negated warnings remain untouched
+        benign = "### ① 摘要\n- **综合评分**：88/100\n严禁买入 **BTC**，也严禁买入黄金。"
+        self.assertEqual(rm.enforce_safety_gates(benign, ssot, append_footer=False), benign)
+
+    def test_run_once_live_hkma_breaker_fetches_caches_30m_and_fails_open(self) -> None:
+        now_dt = _cst(2026, 11, 25, 14, 0)
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            cfg = d / "notify.json"
+            cfg.write_text(
+                json.dumps({
+                    "outbox_path": str(d / "outbox.jsonl"),
+                    "dedupe_path": str(d / "dedupe.json"),
+                    "providers": {},
+                }),
+                encoding="utf-8",
+            )
+            os.chmod(cfg, 0o600)
+            store = rm.MonitorStateStore(db_path=d / "hkma.sqlite3")
+            try:
+                fake_pack = {
+                    "ok": True,
+                    "as_of_date": "2026-11-25",
+                    "aggregate_balance_hkd_m": 38200.0,
+                    "forecast_t1_hkd_m": 37900.0,
+                }
+                with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                        mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                        mock.patch.object(rm, "detect_upcoming_calendar_alerts", return_value=[]), \
+                        mock.patch.object(rm, "fetch_hkma_liquidity_pack", return_value=fake_pack) as m_hkma:
+                    s1 = rm.run_once(store=store, dry_run=False, notify_config_path=cfg, now_cst=now_dt)
+                    self.assertEqual(m_hkma.call_count, 1)
+                    self.assertTrue(any("总结余跌破 400 亿港元" in item["title"] for item in s1["dispatched"]))
+
+                    # Second poll 10m later hits 30m SQLite cache -> zero additional HKMA fetches
+                    rm.run_once(store=store, dry_run=False, notify_config_path=cfg, now_cst=now_dt + timedelta(minutes=10))
+                    self.assertEqual(m_hkma.call_count, 1)
+
+                # Network failure fails open to offline non_equity_rates snapshot without raising
+                with mock.patch.object(rm, "poll_all_feeds", return_value=([], {})), \
+                        mock.patch.object(rm, "poll_live_quotes", return_value=({}, {})), \
+                        mock.patch.object(rm, "detect_upcoming_calendar_alerts", return_value=[]), \
+                        mock.patch.object(rm, "fetch_hkma_liquidity_pack", side_effect=OSError("network down")):
+                    s_err = rm.run_once(store=store, dry_run=False, notify_config_path=cfg, now_cst=now_dt + timedelta(minutes=45))
+                    self.assertIsInstance(s_err, dict)
+            finally:
+                store.close()
 
 
 if __name__ == "__main__":

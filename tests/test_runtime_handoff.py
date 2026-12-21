@@ -23,7 +23,10 @@ class RuntimeHandoffTests(unittest.TestCase):
                                                   sidecars.REPO_ROOT, sys.executable)
             prompt = rendered["args"][5]
             self.assertFalse(any(token in prompt for token in sidecars.PLACEHOLDER_TOKENS))
-            self.assertEqual(len(rendered["agent_permissions"]["access_grants"]), 56)
+            self.assertEqual(
+                len(rendered["agent_permissions"]["access_grants"]),
+                sidecars.PERMISSION_GRANT_COUNT,
+            )
             sequence = sidecars.render_runbook(prompt)
             self.assertIn("begin --scheduled " + slot, sequence)
             self.assertLess(sequence.index("--refresh-research close"), sequence.index("review-candidate"))

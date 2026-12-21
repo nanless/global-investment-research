@@ -30,6 +30,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+if __package__:
+    from .gir_core.http_transport import build_ssl_context, call_opener
+else:
+    from gir_core.http_transport import build_ssl_context, call_opener
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CST = timezone(timedelta(hours=8))
 
@@ -231,25 +236,103 @@ def redact_text(text: str, secrets: list[str]) -> str:
     return out
 
 
+def _open_private(
+    path: Path,
+    flags: int,
+    mode: str = "a+",
+    *,
+    encoding: str | None = "utf-8",
+):
+    """Atomically create/open a private state/lock file with 0o600 permissions (no umask race)."""
+    fd = os.open(path, flags, 0o600)
+    try:
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError:
+            pass
+        if "b" in mode:
+            return os.fdopen(fd, mode)
+        return os.fdopen(fd, mode, encoding=encoding)
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def _apply_env_overrides(cfg: NotifyConfig, env_map: dict[str, str]) -> None:
+    if not env_map:
+        return
+    if env_map.get("GIR_NOTIFY_OUTBOX_PATH"):
+        cfg.outbox_path = Path(env_map["GIR_NOTIFY_OUTBOX_PATH"]).expanduser()
+    if env_map.get("GIR_NOTIFY_DEDUPE_PATH"):
+        cfg.dedupe_path = Path(env_map["GIR_NOTIFY_DEDUPE_PATH"]).expanduser()
+    qh_env = env_map.get("GIR_NOTIFY_QUIET_HOURS", "").strip()
+    if qh_env:
+        if qh_env.lower() in ("off", "false", "0", "none"):
+            cfg.quiet_enabled = False
+        elif "-" in qh_env:
+            s, e = [x.strip() for x in qh_env.split("-", 1)]
+            if _HHMM_RE.match(s) and _HHMM_RE.match(e):
+                cfg.quiet_enabled = True
+                cfg.quiet_start, cfg.quiet_end = s, e
+
+    def _ensure_provider(name: str, default_min: str) -> dict[str, Any]:
+        return cfg.providers.setdefault(name, {"enabled": False, "min_severity": default_min})
+
+    if env_map.get("GIR_NOTIFY_WECOM_WEBHOOK_URL"):
+        p = _ensure_provider("wecom_webhook", "P2")
+        p["webhook_url"] = env_map["GIR_NOTIFY_WECOM_WEBHOOK_URL"].strip()
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_WXPUSHER_APP_TOKEN") and env_map.get("GIR_NOTIFY_WXPUSHER_UIDS"):
+        p = _ensure_provider("wxpusher", "P1")
+        p["app_token"] = env_map["GIR_NOTIFY_WXPUSHER_APP_TOKEN"].strip()
+        p["uids"] = [u.strip() for u in env_map["GIR_NOTIFY_WXPUSHER_UIDS"].split(",") if u.strip()]
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_PUSHPLUS_TOKEN"):
+        p = _ensure_provider("pushplus", "P1")
+        p["token"] = env_map["GIR_NOTIFY_PUSHPLUS_TOKEN"].strip()
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_SERVERCHAN_SENDKEY"):
+        p = _ensure_provider("serverchan", "P0")
+        p["sendkey"] = env_map["GIR_NOTIFY_SERVERCHAN_SENDKEY"].strip()
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_BARK_DEVICE_KEY"):
+        p = _ensure_provider("bark", "P0")
+        p["device_key"] = env_map["GIR_NOTIFY_BARK_DEVICE_KEY"].strip()
+        p["enabled"] = True
+    if env_map.get("GIR_NOTIFY_BARK_URL"):
+        p = _ensure_provider("bark", "P0")
+        p["base_url"] = env_map["GIR_NOTIFY_BARK_URL"].strip().rstrip("/")
+
+    explicit_list = env_map.get("GIR_NOTIFY_PROVIDERS", "").strip()
+    if explicit_list:
+        allowed = {x.strip() for x in explicit_list.split(",") if x.strip()}
+        for pname in SUPPORTED_PROVIDERS:
+            if pname in cfg.providers:
+                cfg.providers[pname]["enabled"] = pname in allowed
+            elif pname in allowed and pname == "macos_osascript":
+                cfg.providers[pname] = {"enabled": True, "min_severity": "P1"}
+
+
 def load_notify_config(
     *,
     config_path: Path | None = None,
     dotenv_path: Path | None = None,
     env: dict[str, str] | None = None,
 ) -> NotifyConfig:
-    """Load notification config with precedence: env > external notify.json > .env.notify."""
+    """Load notification config with strict ascending precedence: .env.notify < notify.json < os.environ."""
     cfg = NotifyConfig()
-    merged_env: dict[str, str] = {}
 
+    # Layer 1 (lowest precedence): .env.notify
     dotenv_file = dotenv_path if dotenv_path is not None else (DEFAULT_DOTENV_PATH if config_path is None else None)
     if dotenv_file is not None and dotenv_file.is_file():
         _validate_secret_config_path(dotenv_file, allow_repo_dotenv=True)
         dmode = stat.S_IMODE(dotenv_file.stat().st_mode)
         if dmode & 0o077:
             cfg.warnings.append(f"[WARN] {dotenv_file} permissions are {oct(dmode)}; recommend chmod 600.")
-        merged_env.update(_parse_dotenv(dotenv_file))
+        _apply_env_overrides(cfg, _parse_dotenv(dotenv_file))
         cfg.config_source = str(dotenv_file)
 
+    # Layer 2 (middle precedence): external notify.json
     file_path = config_path if config_path is not None else DEFAULT_CONFIG_PATH
     if file_path.is_file():
         _validate_secret_config_path(file_path, allow_repo_dotenv=False)
@@ -287,63 +370,12 @@ def load_notify_config(
                 if pname in SUPPORTED_PROVIDERS and isinstance(pval, dict):
                     cfg.providers[pname] = dict(pval)
 
-    active_env = dict(merged_env)
-    active_env.update(os.environ if env is None else env)
+    # Layer 3 (highest precedence): process environment
+    proc_env = dict(os.environ if env is None else env)
+    _apply_env_overrides(cfg, proc_env)
 
-    # Env overrides
-    if active_env.get("GIR_NOTIFY_OUTBOX_PATH"):
-        cfg.outbox_path = Path(active_env["GIR_NOTIFY_OUTBOX_PATH"]).expanduser()
-    if active_env.get("GIR_NOTIFY_DEDUPE_PATH"):
-        cfg.dedupe_path = Path(active_env["GIR_NOTIFY_DEDUPE_PATH"]).expanduser()
     _validate_state_output_path(cfg.outbox_path, "outbox_path")
     _validate_state_output_path(cfg.dedupe_path, "dedupe_path")
-    qh_env = active_env.get("GIR_NOTIFY_QUIET_HOURS", "").strip()
-    if qh_env:
-        if qh_env.lower() in ("off", "false", "0", "none"):
-            cfg.quiet_enabled = False
-        elif "-" in qh_env:
-            s, e = [x.strip() for x in qh_env.split("-", 1)]
-            if _HHMM_RE.match(s) and _HHMM_RE.match(e):
-                cfg.quiet_enabled = True
-                cfg.quiet_start, cfg.quiet_end = s, e
-
-    def _ensure_provider(name: str, default_min: str) -> dict[str, Any]:
-        entry = cfg.providers.setdefault(name, {"enabled": False, "min_severity": default_min})
-        return entry
-
-    if active_env.get("GIR_NOTIFY_WECOM_WEBHOOK_URL"):
-        p = _ensure_provider("wecom_webhook", "P2")
-        p["webhook_url"] = active_env["GIR_NOTIFY_WECOM_WEBHOOK_URL"].strip()
-        p["enabled"] = True
-    if active_env.get("GIR_NOTIFY_WXPUSHER_APP_TOKEN") and active_env.get("GIR_NOTIFY_WXPUSHER_UIDS"):
-        p = _ensure_provider("wxpusher", "P1")
-        p["app_token"] = active_env["GIR_NOTIFY_WXPUSHER_APP_TOKEN"].strip()
-        p["uids"] = [u.strip() for u in active_env["GIR_NOTIFY_WXPUSHER_UIDS"].split(",") if u.strip()]
-        p["enabled"] = True
-    if active_env.get("GIR_NOTIFY_PUSHPLUS_TOKEN"):
-        p = _ensure_provider("pushplus", "P1")
-        p["token"] = active_env["GIR_NOTIFY_PUSHPLUS_TOKEN"].strip()
-        p["enabled"] = True
-    if active_env.get("GIR_NOTIFY_SERVERCHAN_SENDKEY"):
-        p = _ensure_provider("serverchan", "P0")
-        p["sendkey"] = active_env["GIR_NOTIFY_SERVERCHAN_SENDKEY"].strip()
-        p["enabled"] = True
-    if active_env.get("GIR_NOTIFY_BARK_DEVICE_KEY"):
-        p = _ensure_provider("bark", "P0")
-        p["device_key"] = active_env["GIR_NOTIFY_BARK_DEVICE_KEY"].strip()
-        if active_env.get("GIR_NOTIFY_BARK_URL"):
-            p["base_url"] = active_env["GIR_NOTIFY_BARK_URL"].strip().rstrip("/")
-        p["enabled"] = True
-
-    explicit_list = active_env.get("GIR_NOTIFY_PROVIDERS", "").strip()
-    if explicit_list:
-        allowed = {x.strip() for x in explicit_list.split(",") if x.strip()}
-        for pname in SUPPORTED_PROVIDERS:
-            if pname in cfg.providers:
-                cfg.providers[pname]["enabled"] = pname in allowed
-            elif pname in allowed and pname == "macos_osascript":
-                cfg.providers[pname] = {"enabled": True, "min_severity": "P1"}
-
     return cfg
 
 
@@ -459,7 +491,11 @@ def _provider_configured(name: str, pcfg: dict[str, Any]) -> tuple[bool, str]:
         return False, "disabled"
     if name == "wecom_webhook":
         u = str(pcfg.get("webhook_url") or pcfg.get("key") or "").strip()
-        return (not _is_placeholder(u)), "missing webhook_url/key"
+        if _is_placeholder(u):
+            return False, "missing webhook_url/key"
+        if "://" in u and not u.lower().startswith("https://"):
+            return False, "webhook_url must use https://"
+        return True, "ok"
     if name == "wxpusher":
         tok = str(pcfg.get("app_token") or "").strip()
         uids, topics = _wxpusher_destinations(pcfg)
@@ -472,7 +508,12 @@ def _provider_configured(name: str, pcfg: dict[str, Any]) -> tuple[bool, str]:
         return (not _is_placeholder(sk)), "missing sendkey"
     if name == "bark":
         dk = str(pcfg.get("device_key") or "").strip()
-        return (not _is_placeholder(dk)), "missing device_key"
+        if _is_placeholder(dk):
+            return False, "missing device_key"
+        base = str(pcfg.get("base_url") or "https://api.day.app").strip()
+        if not base.lower().startswith("https://"):
+            return False, "base_url must use https://"
+        return True, "ok"
     if name == "macos_osascript":
         return (sys.platform == "darwin"), "macOS only"
     return False, "unknown provider"
@@ -517,11 +558,7 @@ class Notifier:
         path = self.config.outbox_path
         path.parent.mkdir(parents=True, exist_ok=True)
         safe = {key: redact_text(value, self._secrets) if isinstance(value, str) else value for key, value in record.items()}
-        with path.open("a+", encoding="utf-8") as fh:
-            try:
-                os.chmod(path, 0o600)
-            except OSError:
-                pass
+        with _open_private(path, os.O_CREAT | os.O_APPEND | os.O_RDWR, "a+") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
                 fh.write(json.dumps(safe, ensure_ascii=False) + "\n")
@@ -535,31 +572,38 @@ class Notifier:
         if cooldown <= 0:
             return False
         path = self.config.dedupe_path
-        if self.dry_run:
-            if not path.is_file():
-                return False
-            commit = False
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
         now_ts = self._now().timestamp()
         compound = f"{provider}:{dedupe_key}"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if self.dry_run and not path.exists():
-            return False
         lock_path = path.with_name(f".{path.name}.lock")
-        lock_mode = "a+" if not self.dry_run else ("r" if lock_path.exists() else "a+")
-        with lock_path.open(lock_mode, encoding="utf-8") as lock_fh:
+
+        if self.dry_run:
+            # Strict zero-local-write guarantee in --dry-run (never mkdir, open("a+"), or chmod)
+            if not path.is_file():
+                return False
+            with contextlib.ExitStack() as stack:
+                if lock_path.is_file():
+                    lock_fh = stack.enter_context(lock_path.open("r", encoding="utf-8"))
+                    fcntl.flock(lock_fh, fcntl.LOCK_SH)
+                    stack.callback(fcntl.flock, lock_fh, fcntl.LOCK_UN)
+                raw = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
             try:
-                os.chmod(lock_path, 0o600)
-            except OSError:
-                pass
-            fcntl.flock(lock_fh, fcntl.LOCK_SH if self.dry_run else fcntl.LOCK_EX)
+                data = json.loads(raw) if raw else {}
+            except json.JSONDecodeError:
+                return False
+            if not isinstance(data, dict):
+                return False
+            prev = data.get(compound)
+            return isinstance(prev, (int, float)) and (now_ts - float(prev)) < cooldown
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with _open_private(lock_path, os.O_CREAT | os.O_APPEND | os.O_RDWR, "a+") as lock_fh:
+            fcntl.flock(lock_fh, fcntl.LOCK_EX)
             try:
                 raw = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
                 try:
                     data = json.loads(raw) if raw else {}
                 except json.JSONDecodeError:
-                    if not self.dry_run and path.is_file():
+                    if path.is_file():
                         corrupt_path = path.with_name(f"{path.name}.corrupt.{int(now_ts)}")
                         try:
                             os.replace(path, corrupt_path)
@@ -574,7 +618,7 @@ class Notifier:
                 prev = data.get(compound)
                 if isinstance(prev, (int, float)) and (now_ts - float(prev)) < cooldown:
                     return True
-                if commit and not self.dry_run:
+                if commit:
                     data[compound] = now_ts
                     serialized = (json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
                     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
@@ -594,6 +638,8 @@ class Notifier:
                 fcntl.flock(lock_fh, fcntl.LOCK_UN)
 
     def _http_post_json(self, url: str, payload: dict[str, Any], *, timeout: int = 10) -> tuple[int, dict[str, Any]]:
+        if not isinstance(url, str) or not url.strip().lower().startswith("https://"):
+            raise ValueError("Outbound notification endpoint must use https:// (non-HTTPS scheme refused).")
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(
             url,
@@ -605,7 +651,9 @@ class Notifier:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with call_opener(
+                urllib.request.urlopen, req, timeout=timeout, context=build_ssl_context(),
+            ) as resp:
                 status = int(getattr(resp, "status", 200))
                 raw = resp.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
@@ -849,7 +897,7 @@ class Notifier:
             bucket = hashlib.sha256(f"{provider}:{msg.dedupe_key}".encode()).hexdigest()[:2]
             lock_path = self.config.dedupe_path.with_suffix(f".delivery-{bucket}.lock")
             lock_path.parent.mkdir(parents=True, exist_ok=True)
-            with lock_path.open("a") as lock:
+            with _open_private(lock_path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 return self._deliver_checked(provider, pcfg, msg, now_cst, sev)
         return self._deliver_checked(provider, pcfg, msg, now_cst, sev)
@@ -878,12 +926,27 @@ class Notifier:
         message_id = hashlib.sha256(json.dumps(version, ensure_ascii=False).encode()).hexdigest()
         journal = self.config.dedupe_path.with_suffix(".parts.sqlite3")
         journal.parent.mkdir(parents=True, exist_ok=True)
-        with journal.with_suffix(f".{message_id[0]}.lock").open("a") as lock:
+        parts_lock = journal.with_suffix(f".{message_id[0]}.lock")
+        with _open_private(parts_lock, os.O_CREAT | os.O_APPEND | os.O_WRONLY, "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if msg.dedupe_key and self._check_and_update_dedupe(provider, msg.dedupe_key, sev, commit=False):
                 return DeliveryResult(provider, "suppressed_dedupe", 0, 0)
+            if not journal.exists():
+                try:
+                    jfd = os.open(journal, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                    os.close(jfd)
+                except FileExistsError:
+                    pass
+            else:
+                try:
+                    os.chmod(journal, 0o600)
+                except OSError:
+                    pass
             with contextlib.closing(sqlite3.connect(journal)) as conn:
-                os.chmod(journal, 0o600)
+                try:
+                    os.chmod(journal, 0o600)
+                except OSError:
+                    pass
                 conn.execute("CREATE TABLE IF NOT EXISTS parts (message TEXT, part INTEGER, accepted REAL, "
                              "PRIMARY KEY(message, part))")
                 with conn:
@@ -963,7 +1026,7 @@ class Notifier:
             pcfg = self.config.providers.get(pname) or {}
             ok, reason = _provider_configured(pname, pcfg)
             if not ok:
-                if providers is not None:
+                if providers is not None or (pcfg.get("enabled") and "https://" in reason):
                     results.append(DeliveryResult(pname, "failed", 0, 0, error=f"Provider not ready: {reason}"))
                 continue
             try:

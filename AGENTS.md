@@ -17,7 +17,7 @@
 | **D4 · 标准库内核** | 100% Python 3.12+ stdlib：[`scripts/gir_core/tax_rules.py`](scripts/gir_core/tax_rules.py)（税制 SSOT）、[`scripts/valuation/engine.py`](scripts/valuation/engine.py)（8 范式估值）、[`scripts/events/verify_event_claims.py`](scripts/events/verify_event_claims.py)（PIT+SHA-256 跨语种原句核验）、[`scripts/models_v2/regime_axes.py`](scripts/models_v2/regime_axes.py)（5 宏观轴，默认 `vol_only`）、[`scripts/models_v2/promotion_gate.py`](scripts/models_v2/promotion_gate.py)（6 门反 Goodhart 晋升）。 |
 | **D5 · L1/L2 信源** | [`scripts/providers/l1_registry.py`](scripts/providers/l1_registry.py)（Top-12 免密钥官方源 + 10 项 L4 停用）；`realtime_monitor.py --include-l2` 可选只读 L2 温度计。 |
 
-目录：`gold/`（黄金 SSOT 唯一写入）· `equity/`（三市/三库/基本面/政策日历/K 线）· `scripts/`（构建/门禁/抓取/补丁/发布/监测/内核）· `.agents/skills/`（5 项技能，Tier C 只读）· `automations/`（提示词、56 项 `permissions.json`、参考模板、推送样例）· `docs/`（[`docs/INDEX.md`](docs/INDEX.md)）、`research/`、`tests/`。
+目录：`gold/`（黄金 SSOT 唯一写入）· `equity/`（三市/三库/基本面/政策日历/K 线）· `scripts/`（构建/门禁/抓取/补丁/发布/监测/内核）· `.agents/skills/`（5 项技能，Tier C 只读）· `automations/`（提示词、57 项 `permissions.json`、参考模板、推送样例）· `docs/`（[`docs/INDEX.md`](docs/INDEX.md)）、`research/`、`tests/`。
 
 ---
 

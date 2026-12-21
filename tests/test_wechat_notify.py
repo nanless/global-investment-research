@@ -1648,5 +1648,213 @@ class TestCliSmoke(unittest.TestCase):
             self.assertNotIn("详情链接：", captured_bodies[1]["desp"])
 
 
+class TestTrackDWechatNotifyHardening(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_dir = Path(self._tmp.name)
+        self.daytime = _cst(2026, 11, 27, 14, 0)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_config_precedence_dotenv_lt_notify_json_lt_env(self) -> None:
+        dotenv_file = self.tmp_dir / ".env.notify"
+        dotenv_file.write_text(
+            "\n".join([
+                "GIR_NOTIFY_PUSHPLUS_TOKEN=dotenv_pp_token_1111",
+                "GIR_NOTIFY_WECOM_WEBHOOK_URL=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=dotenv_wecom_1111",
+                "GIR_NOTIFY_SERVERCHAN_SENDKEY=SCT111dotenvSendkey",
+                "GIR_NOTIFY_QUIET_HOURS=21:00-06:00",
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(dotenv_file, 0o600)
+
+        cfg_file = self.tmp_dir / "notify.json"
+        cfg_file.write_text(
+            json.dumps({
+                "quiet_hours": {"enabled": True, "start": "23:00", "end": "07:00"},
+                "outbox_path": str(self.tmp_dir / "outbox.jsonl"),
+                "dedupe_path": str(self.tmp_dir / "dedupe.json"),
+                "providers": {
+                    "pushplus": {"enabled": True, "min_severity": "P1", "token": "json_pp_token_2222"},
+                    "serverchan": {"enabled": True, "min_severity": "P0", "sendkey": "SCT222jsonSendkey"},
+                },
+            }),
+            encoding="utf-8",
+        )
+        os.chmod(cfg_file, 0o600)
+
+        # notify.json overrides .env.notify; os.environ overrides BOTH notify.json and .env.notify
+        cfg = wn.load_notify_config(
+            config_path=cfg_file,
+            dotenv_path=dotenv_file,
+            env={"GIR_NOTIFY_SERVERCHAN_SENDKEY": "SCT333envSendkey"},
+        )
+        # dotenv value preserved when untouched by notify.json/env
+        self.assertIn("dotenv_wecom_1111", cfg.providers["wecom_webhook"]["webhook_url"])
+        # notify.json beats .env.notify
+        self.assertEqual(cfg.providers["pushplus"]["token"], "json_pp_token_2222")
+        self.assertEqual((cfg.quiet_start, cfg.quiet_end), ("23:00", "07:00"))
+        # os.environ beats notify.json AND .env.notify
+        self.assertEqual(cfg.providers["serverchan"]["sendkey"], "SCT333envSendkey")
+
+    def test_private_0600_creation_for_outbox_locks_and_parts_sqlite(self) -> None:
+        from stat import S_IMODE
+
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "wecom_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=priv_key_9999",
+                    "msgtype": "text",
+                }
+            },
+        )
+        # Multi-chunk message triggers delivery lock, dedupe lock, parts lock, parts.sqlite3, and outbox
+        msg = wn.AlertMessage(
+            title="权限收敛校验",
+            body_md="中" * 700,
+            severity="P1",
+            dedupe_key="priv-check-001",
+        )
+        old_umask = os.umask(0o000)
+        try:
+            with mock.patch(
+                "scripts.wechat_notify.urllib.request.urlopen",
+                return_value=_FakeHTTPResponse({"errcode": 0, "errmsg": "ok"}),
+            ):
+                res = wn.Notifier(cfg, now_fn=lambda: self.daytime, sleep_fn=lambda _: None).send(msg)[0]
+        finally:
+            os.umask(old_umask)
+
+        self.assertEqual(res.status, "sent")
+        self.assertGreater(res.chunks, 1)
+        for path in (
+            cfg.outbox_path,
+            cfg.dedupe_path,
+            cfg.dedupe_path.with_name(f".{cfg.dedupe_path.name}.lock"),
+            cfg.dedupe_path.with_suffix(".parts.sqlite3"),
+        ):
+            self.assertTrue(path.exists(), f"Missing expected state file: {path}")
+            self.assertEqual(S_IMODE(path.stat().st_mode), 0o600, f"Expected 0o600 on {path}")
+        for lock_file in self.tmp_dir.glob("*.lock"):
+            self.assertEqual(S_IMODE(lock_file.stat().st_mode), 0o600, f"Expected 0o600 on {lock_file}")
+
+    def test_dry_run_dedupe_performs_zero_local_writes(self) -> None:
+        # Case 1: dedupe parent directory does not exist -> dry-run MUST NOT mkdir or create files
+        nonexistent_dir = self.tmp_dir / "never_created"
+        cfg1 = _make_config(
+            nonexistent_dir,
+            {
+                "wecom_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=dry_key_1",
+                }
+            },
+        )
+        msg = wn.AlertMessage(title="干跑零写", body_md="正文", severity="P1", dedupe_key="dry-zero-write")
+        res1 = wn.Notifier(cfg1, dry_run=True, now_fn=lambda: self.daytime).send(msg)[0]
+        self.assertEqual(res1.status, "dry_run")
+        self.assertFalse(nonexistent_dir.exists())
+
+        # Case 2: dedupe.json exists WITHOUT a .lock file -> dry-run checks cooldown WITHOUT creating .lock
+        cfg2 = _make_config(
+            self.tmp_dir,
+            {
+                "wecom_webhook": {
+                    "enabled": True,
+                    "min_severity": "P2",
+                    "webhook_url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=dry_key_2",
+                }
+            },
+        )
+        cfg2.dedupe_path.write_text(
+            json.dumps({"wecom_webhook:dry-zero-write": self.daytime.timestamp() - 60}),
+            encoding="utf-8",
+        )
+        lock_file = cfg2.dedupe_path.with_name(f".{cfg2.dedupe_path.name}.lock")
+        self.assertFalse(lock_file.exists())
+        res2 = wn.Notifier(cfg2, dry_run=True, now_fn=lambda: self.daytime).send(msg)[0]
+        self.assertEqual(res2.status, "suppressed_dedupe")
+        self.assertFalse(lock_file.exists(), "--dry-run must NOT create dedupe lock file")
+
+    def test_http_post_json_uses_hardened_ssl_context_and_enforces_https(self) -> None:
+        import ssl
+
+        cfg = _make_config(self.tmp_dir, {})
+        notifier = wn.Notifier(cfg, now_fn=lambda: self.daytime)
+
+        with self.assertRaisesRegex(ValueError, "https://"):
+            notifier._http_post_json("http://example.invalid/hook", {"a": 1})
+
+        captured_ctx: list[object] = []
+
+        def spy_urlopen(req, timeout=10, context=None):
+            captured_ctx.append(context)
+            return _FakeHTTPResponse({"ok": True}, status=200)
+
+        with mock.patch("scripts.wechat_notify.urllib.request.urlopen", side_effect=spy_urlopen):
+            status, body = notifier._http_post_json("https://example.invalid/hook", {"a": 1})
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"ok": True})
+        self.assertEqual(len(captured_ctx), 1)
+        ctx = captured_ctx[0]
+        self.assertIsInstance(ctx, ssl.SSLContext)
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        flag = getattr(ssl, "OP_IGNORE_UNEXPECTED_EOF", 0)
+        self.assertEqual(ctx.options & flag, flag)
+
+    def test_doctor_validates_https_scheme_for_wecom_and_bark(self) -> None:
+        cfg = _make_config(
+            self.tmp_dir,
+            {
+                "wecom_webhook": {
+                    "enabled": True,
+                    "webhook_url": "http://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=insecure_1234",
+                },
+                "bark": {
+                    "enabled": True,
+                    "base_url": "http://bark.example.invalid",
+                    "device_key": "bark_dev_key_1234",
+                },
+            },
+        )
+        report = wn.run_doctor(cfg)
+        self.assertFalse(report["providers"]["wecom_webhook"]["ready"])
+        self.assertIn("https://", report["providers"]["wecom_webhook"]["status"])
+        self.assertFalse(report["providers"]["bark"]["ready"])
+        self.assertIn("https://", report["providers"]["bark"]["status"])
+
+    def test_bark_url_env_overrides_notify_json_without_bark_device_key_in_env(self) -> None:
+        cfg_file = self.tmp_dir / "notify.json"
+        cfg_file.write_text(
+            json.dumps({
+                "outbox_path": str(self.tmp_dir / "outbox.jsonl"),
+                "dedupe_path": str(self.tmp_dir / "dedupe.json"),
+                "providers": {
+                    "bark": {
+                        "enabled": True,
+                        "min_severity": "P0",
+                        "device_key": "bark_json_key_9999",
+                        "base_url": "https://api.day.app",
+                    }
+                },
+            }),
+            encoding="utf-8",
+        )
+        os.chmod(cfg_file, 0o600)
+        loaded = wn.load_notify_config(
+            config_path=cfg_file,
+            env={"GIR_NOTIFY_BARK_URL": "https://bark.selfhosted.example/"},
+        )
+        self.assertEqual(loaded.providers["bark"]["device_key"], "bark_json_key_9999")
+        self.assertEqual(loaded.providers["bark"]["base_url"], "https://bark.selfhosted.example")
+        self.assertTrue(loaded.providers["bark"]["enabled"])
+
+
 if __name__ == "__main__":
     unittest.main()

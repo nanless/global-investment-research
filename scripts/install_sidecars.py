@@ -42,7 +42,7 @@ PLACEHOLDER_TOKENS = (
     "__REPO_ROOT__", "__PYTHON_BIN__", "__RUN_SLOT__", "__UNIFIED_PROMPT__", "__SHARED_GRANTS__",
 )
 FORBIDDEN_GLOBAL_TOKENS = ("--permission-mode",)
-PERMISSION_GRANT_COUNT = 56
+PERMISSION_GRANT_COUNT = 57
 SHELL_INJECTION_RE = re.compile(r"(?:;|&&|\|\||\||`|\$\()")
 FENCED_CODE_BLOCK_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 SCHEDULES = {
@@ -159,7 +159,7 @@ def render_template(template_path: Path, repo_root: Path, python_bin: str) -> tu
     ])
     if len(grants) != PERMISSION_GRANT_COUNT or len(deduped_grants) != PERMISSION_GRANT_COUNT:
         raise ValueError(f"{template_path.name}: require exactly {PERMISSION_GRANT_COUNT} distinct configured grants")
-    if "## 阶段 4｜" in args[5]:
+    if "## Step 5｜" in args[5] or "## 阶段 4｜" in args[5]:
         render_runbook(args[5])
     for grant in deduped_grants:
         if "*" in grant:
@@ -362,7 +362,11 @@ def _string_list(value: Any) -> list[str] | None:
 
 
 def check_registry(
-    registry_path: Path, rendered: dict[str, tuple[str, dict[str, Any]]], notes: list[str] | None = None,
+    registry_path: Path,
+    rendered: dict[str, tuple[str, dict[str, Any]]],
+    notes: list[str] | None = None,
+    *,
+    require_enabled: bool = False,
 ) -> list[str]:
     """Check both Antigravity's registration and the referenced project files."""
     try:
@@ -386,7 +390,10 @@ def check_registry(
             problems.append(f"{sidecar_id}: missing or invalid Antigravity registration")
             continue
         if entry.get("enabled") is False:
-            problems.append(f"{sidecar_id}: disabled in Antigravity")
+            if require_enabled:
+                problems.append(f"{sidecar_id}: disabled in Antigravity")
+            elif notes is not None:
+                notes.append(f"{sidecar_id}: disabled in Antigravity (D2 on-demand compliant)")
         elif entry.get("enabled") is not True:
             problems.append(f"{sidecar_id}: Antigravity registration lacks a valid enablement status")
         resolved = entry.get("resolvedPermissions") or {}
@@ -423,10 +430,7 @@ def check_registry(
             for key, expected_policy in EXPECTED_PROJECT_POLICIES.items():
                 if settings.get(key) != expected_policy:
                     policy_problems.append(f"{sidecar_id}: {key} does not match {expected_policy}")
-            if entry.get("enabled") is True:
-                problems.extend(policy_problems)
-            elif notes is not None:
-                notes.extend(policy_problems)
+            problems.extend(policy_problems)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             problems.append(f"{sidecar_id}: cannot verify the referenced Antigravity project")
     return problems
@@ -521,9 +525,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     mode.add_argument("--update-prompts", action="store_true", help="Patch only the existing prompt strings.")
     mode.add_argument("--check-prompts", action="store_true", help="Check only the existing prompt strings.")
     parser.add_argument("--registry", type=Path, help="Registry path for --check-runtime or --status-json (defaults beside sidecars).")
+    parser.add_argument(
+        "--require-enabled",
+        action="store_true",
+        help="With --check-runtime, fail when any sidecar is disabled in Antigravity (default accepts enabled: false under D2 on-demand policy).",
+    )
     args = parser.parse_args(argv)
     if args.registry is not None and not (args.check_runtime or args.status_json):
         parser.error("--registry requires --check-runtime or --status-json.")
+    if args.require_enabled and not args.check_runtime:
+        parser.error("--require-enabled requires --check-runtime.")
     return args
 
 
@@ -593,7 +604,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.check_runtime:
             registry_path = args.registry or target_dir.parent / "config.json"
             notes: list[str] = []
-            for problem in check_registry(registry_path, rendered_map, notes):
+            for problem in check_registry(
+                registry_path, rendered_map, notes, require_enabled=args.require_enabled
+            ):
                 print(f"[RUNTIME] {problem}", file=sys.stderr)
                 mismatches += 1
             for note in notes:

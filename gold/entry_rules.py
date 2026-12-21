@@ -416,11 +416,17 @@ def evaluate_gold_left_right_gate(
 
     Strict fail-closed separation:
       - Layer 0 (`hard_halted`): Systemic ATM liquidation (`VIX >= 35` & `|2Y-EFFR| >= 100bp`),
-        onshore bubble (`SGE prem >= +25 RMB/g`), or non-finite/invalid D1 dual-track inputs ->
+        onshore bubble (`SGE prem >= +25 RMB/g`), extreme volatility (`effective_vol >= 55%`),
+        or non-finite/invalid D1 dual-track inputs ->
         locks BOTH Left & Right to 0.0% (`mode = "full_red_halt"`).
-      - Layer 1 (Left-Side `Track A`, 0-7% vol-scaled, PHYSICAL/ONSHORE-ETF ONLY — never gold miners!):
-        Unlocks staged 3-tranche dip-buying / strategic base when NOT hard-halted, `track_a_pct > 0`,
-        and >= 2 verifiable left-side triggers fire (with `sge_bubble_cleared` and `vol_normalized` intact).
+      - Layer 1 (Left-Side `Track A`, 0-7% vol-scaled, LOW-FEE PHYSICAL GOLD ETF ONLY — `518660`/`518850`,
+        never high-fee physical controls or gold miners!):
+        Unlocks staged 3-tranche dip-buying / strategic base when NOT hard-halted, `round(track_a, 2) > 0`,
+        BOTH mandatory preconditions (`sge_bubble_cleared` and `vol_normalized`) hold, at least one price-dip
+        alpha trigger (`drawdown_depth` or `oversold_exhaustion`) fires, AND continuous `left_score >= 55.0`.
+        Bijective invariants guaranteed:
+          - `left_buy_allowed == (left_tier in ("staged_value", "strong_dip"))`
+          - `(not left_buy_allowed) == (left_buy_cap_pct == 0.0)`
       - Layer 2 (Right-Side `Track B`, 0-8% + legacy 4-gate audit):
         Governs right-side tactical chasing, lump-sum buying, and high-beta gold miners.
         When `right_four_gates_open` is False, `right_buy_allowed = False`, `right_buy_cap_pct = 0.0`,
@@ -523,12 +529,13 @@ def evaluate_gold_left_right_gate(
         halt_reasons.append(f"黄金极端波动熔断（年化波动 {eff_vol:.1f}% ≥ 55%）")
     hard_halted = bool(halt_reasons)
 
-    # Layer 1: 5 Verifiable Left-Side Triggers
+    # Layer 1: 2 Mandatory Preconditions + 3 Alpha Triggers
     triggers: list[dict[str, Any]] = []
     drawdown_fired = dd_peak_pct is not None and dd_peak_pct <= -15.0
     drawdown_strong = dd_peak_pct is not None and dd_peak_pct <= -25.0
     triggers.append({
         "id": "drawdown_depth",
+        "role": "alpha_trigger",
         "label": "高点深幅回撤出清",
         "fired": drawdown_fired,
         "strong": drawdown_strong,
@@ -557,6 +564,7 @@ def evaluate_gold_left_right_gate(
         os_label = "技术超卖与均线折价"
     triggers.append({
         "id": "oversold_exhaustion",
+        "role": "alpha_trigger",
         "label": os_label,
         "fired": oversold_fired,
         "strong": oversold_strong,
@@ -567,6 +575,7 @@ def evaluate_gold_left_right_gate(
     sge_cleared = sge_prem is not None and sge_prem <= 5.0
     triggers.append({
         "id": "sge_bubble_cleared",
+        "role": "precondition",
         "label": "境内溢价泡沫出清",
         "fired": sge_cleared,
         "strong": sge_prem is not None and sge_prem <= 2.0,
@@ -584,6 +593,7 @@ def evaluate_gold_left_right_gate(
         floor_parts.append(f"CFTC持仓分位 {cot_p:.1f}%")
     triggers.append({
         "id": "central_bank_or_cot_floor",
+        "role": "alpha_trigger",
         "label": "央行购金/筹码托底",
         "fired": floor_fired,
         "strong": (pboc_m is not None and pboc_m >= 12) or (cot_p is not None and cot_p <= 15.0),
@@ -599,6 +609,7 @@ def evaluate_gold_left_right_gate(
         vol_parts.append(f"VIX {vix_num:.2f}")
     triggers.append({
         "id": "vol_normalized",
+        "role": "precondition",
         "label": "波动率受控可分批",
         "fired": vol_ok,
         "strong": eff_vol is not None and eff_vol <= 25.0,
@@ -607,6 +618,8 @@ def evaluate_gold_left_right_gate(
     })
 
     fired_count = sum(1 for t in triggers if t["fired"])
+    preconditions_ok = sge_cleared and vol_ok
+    alpha_dip_fired = drawdown_fired or oversold_fired
     # Continuous Left-Side Score (0-100)
     left_score = 0.0
     if dd_peak_pct is not None:
@@ -629,13 +642,14 @@ def evaluate_gold_left_right_gate(
     if hard_halted:
         left_score = min(left_score, 20.0)
 
+    # Bijective coupling: left_buy_allowed <=> (left_tier in ("staged_value", "strong_dip"))
+    # and (not left_buy_allowed) <=> (left_buy_cap_pct == 0.0).
     left_buy_allowed = bool(
         (not hard_halted)
         and round(track_a, 2) > 0.0
-        and fired_count >= 2
-        and sge_cleared
-        and vol_ok
-        and (drawdown_fired or oversold_fired)
+        and preconditions_ok
+        and alpha_dip_fired
+        and left_score >= 55.0
     )
     left_buy_cap_pct = round(min(DUAL_TRACK_A_MAX_PCT, track_a), 2) if left_buy_allowed else 0.0
 
@@ -645,7 +659,7 @@ def evaluate_gold_left_right_gate(
     elif left_buy_allowed and left_score >= 72.0 and (drawdown_strong or oversold_strong or fired_count >= 4):
         left_tier = "strong_dip"
         left_label = f"🎯 明确左侧抄底区（Track A 实物金上限 {left_buy_cap_pct:.2f}%）"
-    elif left_buy_allowed and left_score >= 55.0:
+    elif left_buy_allowed:
         left_tier = "staged_value"
         left_label = f"🧭 左侧价值分批区（Track A 实物金上限 {left_buy_cap_pct:.2f}%）"
     else:
@@ -743,7 +757,8 @@ def evaluate_gold_left_right_gate(
         "left_label": left_label,
         "left_buy_allowed": left_buy_allowed,
         "left_buy_cap_pct": left_buy_cap_pct,
-        "left_eligible_scope": "physical_gold_etf_and_spot_only" if left_buy_allowed else "none",
+        "left_eligible_scope": "low_fee_physical_gold_etf_only" if left_buy_allowed else "none",
+        "left_eligible_codes": list(LOW_FEE_GOLD_CODES) if left_buy_allowed else [],
         "left_triggers": triggers,
         "left_fired_count": fired_count,
         "right_score": right_score,

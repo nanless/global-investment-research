@@ -62,7 +62,6 @@ _FUND_KINDS = frozenset({"listed_fund", "lof", "otc_fund"})
 _EQUITY_KINDS = frozenset({"stock", "index", "sector"})
 _MACRO_KINDS = frozenset({"rate", "credit", "fx", "fx_reference", "commodity", "repo", "liquidity_reference"})
 _GOLD_IDS = frozenset({"cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"})
-_MISSING_GZ_CODES = frozenset({"VT", "VXUS", "VGK", "VWO"})
 _UNVERIFIED_STATUS_TOKENS = ("无可核", "失败", "待核", "尚待核")
 _QUERY_ROUTE_TOKENS = ("查询", "部分窗口", "当班", "线索")
 _VERIFIED_STATUS_TOKENS = ("事实原件已收", "分发行情已收", "交易所查询已收", "已核会话")
@@ -327,12 +326,6 @@ def build_dossier_card(
             gap_lines.append(f"{miss}（历史参照：{ref}）")
         else:
             gap_lines.append(str(gcode))
-    if code in _MISSING_GZ_CODES:
-        gap_lines.append("历史净值产品页仅存摘要回执、缺 .gz 原始字节（0/4 计入同日覆盖，同日双源收盘另有原件）")
-    if code == "159509":
-        gap_lines.append("管理人官网仅核到 2026-12-03 历史净值 2.0137 元，不与 12-04 收盘 2.687 元拼算当日溢价")
-    if asset_id == "fx_cny_spot" or "rfx-sp-quot" in asset_id:
-        gap_lines.append("CFETS 即期报价 rfx-sp-quot.json 仅存摘要回执、缺 .gz 原始字节（CFETS 中间价与 17:00 回购另有独立原件）")
 
     ev_parts = [
         f"已核直接凭证 {len(verified_srcs)} 项"

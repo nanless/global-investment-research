@@ -123,6 +123,7 @@ def compute_three_route_comparison(
         after_cgt = cap - cgt_paid
         final_val = max(0.0, after_cgt * (1.0 - sp["exit_fx"]) - sp["wire_out"])
         eff_cagr = ((final_val / principal) ** (1.0 / yrs) - 1.0) * 100.0 if final_val > 0 else -100.0
+        blocked_premium = sp["id"] == "qdii_exch" and qdii_prem >= 0.02
         out.append(
             {
                 "id": sp["id"],
@@ -131,7 +132,23 @@ def compute_three_route_comparison(
                 "eff_cagr_pct": eff_cagr,
                 "effective_div_tax_pct": round(sp["div_tax_rate"] * 100.0, 2),
                 "annual_fee_pct": round(sp["annual_fee"] * 100.0, 2),
+                "blocked_premium": blocked_premium,
             }
+        )
+    eligible_vals = [
+        r["final_val"]
+        for r in out
+        if r.get("final_val") is not None and not r.get("tax_credit_pending") and not r.get("blocked_premium")
+    ]
+    best_val = max(eligible_vals) if eligible_vals else None
+    for r in out:
+        r["is_best"] = bool(
+            not pending
+            and best_val is not None
+            and r.get("final_val") is not None
+            and not r.get("tax_credit_pending")
+            and not r.get("blocked_premium")
+            and abs(r["final_val"] - best_val) < 1.0
         )
     return out
 

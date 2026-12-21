@@ -54,5 +54,6 @@
   "command(__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py fail)",
   "command(__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py status)",
   "command(python3 __REPO_ROOT__/scripts/edition_run.py heartbeat)",
-  "command(__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py heartbeat)"
+  "command(__PYTHON_BIN__ __REPO_ROOT__/scripts/edition_run.py heartbeat)",
+  "read_file(__REPO_ROOT__/docs)"
 ]

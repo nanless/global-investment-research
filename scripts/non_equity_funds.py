@@ -28,6 +28,7 @@ if __package__:
     from . import non_equity_us_nav, non_equity_hk_nav
     from .non_equity_products import gain_interval
     from .fetch_kline_data import FT_UCITS_XID_MAP, UCITS_LONDON_USD_TICKERS, parse_ft_batch_series
+    from .gir_core.http_transport import HostRateLimiter, fetch_bytes as transport_fetch_bytes
     from .gir_core.time_cst import parse_edition_id
     from .providers import http as issuer_http
     from .state_transaction import install_locked, state_read_lock, state_write_lock
@@ -37,6 +38,7 @@ else:
     import non_equity_us_nav, non_equity_hk_nav
     from non_equity_products import gain_interval
     from fetch_kline_data import FT_UCITS_XID_MAP, UCITS_LONDON_USD_TICKERS, parse_ft_batch_series
+    from gir_core.http_transport import HostRateLimiter, fetch_bytes as transport_fetch_bytes
     from gir_core.time_cst import parse_edition_id
     from providers import http as issuer_http
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -252,6 +254,30 @@ def szse_fund_price(raw, code, start, goal):
             "price_identity": next((r for r in parsed["nav_identities"] if r["observation_date"] == goal), None)}
 
 
+_NO_RATE_LIMIT = HostRateLimiter(default_interval_s=0.0, host_intervals={})
+
+
+def yahoo_url(symbol, goal, start):
+    lo = int(
+        datetime.combine(
+            date.fromisoformat(start) - timedelta(days=1), time(), timezone.utc
+        ).timestamp()
+    )
+    hi = int(
+        datetime.combine(
+            date.fromisoformat(goal) + timedelta(days=2), time(), timezone.utc
+        ).timestamp()
+    )
+    return (
+        "https://query1.finance.yahoo.com/v8/finance/chart/"
+        + symbol
+        + "?"
+        + urlencode(
+            {"period1": lo, "period2": hi, "interval": "1d", "events": "div,splits"}
+        )
+    )
+
+
 def get(url, data=None, referer=None):
     if url.startswith("https://www.ishares.com/") and data is None:
         return issuer_http.fetch_bytes(url, timeout=9, retries=2)[0]
@@ -260,13 +286,16 @@ def get(url, data=None, referer=None):
         headers["Referer"] = referer
     if data is not None:
         headers["Content-Type"] = "application/json"
-    for i in range(2):
-        try:
-            with urlopen(Request(url, data=data, headers=headers), timeout=9) as f:
-                return f.read()
-        except (OSError, HTTPException):
-            if i:
-                raise
+    return transport_fetch_bytes(
+        url,
+        headers=headers,
+        data=data,
+        timeout=9,
+        retries=1,
+        backoff_base=0.25,
+        rate_limiter=_NO_RATE_LIMIT,
+        opener=urlopen,
+    )
 
 
 def exposure(row):
@@ -855,24 +884,7 @@ def collect(item, cutoff, rules):
     goal = target(venue, cutoff, rules)
     start = (date.fromisoformat(goal) - timedelta(days=230)).isoformat()
     symbol = symbol_for(code, venue)
-    lo = int(
-        datetime.combine(
-            date.fromisoformat(start) - timedelta(days=1), time(), timezone.utc
-        ).timestamp()
-    )
-    hi = int(
-        datetime.combine(
-            date.fromisoformat(goal) + timedelta(days=1), time(), timezone.utc
-        ).timestamp()
-    )
-    url = (
-        "https://query1.finance.yahoo.com/v8/finance/chart/"
-        + symbol
-        + "?"
-        + urlencode(
-            {"period1": lo, "period2": hi, "interval": "1d", "events": "div,splits"}
-        )
-    )
+    url = yahoo_url(symbol, goal, start)
 
     def primary(raw):
         series, actions, intraday = parse_chart(raw, symbol, ccy, zone, start, goal)

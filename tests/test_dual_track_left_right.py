@@ -75,8 +75,51 @@ class GoldLeftRightGateTests(unittest.TestCase):
         self.assertEqual(res["right_buy_cap_pct"], 0.0)
         self.assertTrue(res["miners_right_locked"])
         self.assertEqual(res["left_tier"], "strong_dip")
+        self.assertEqual(res["left_eligible_scope"], "low_fee_physical_gold_etf_only")
+        self.assertEqual(res["left_eligible_codes"], ["518660", "518850"])
         self.assertGreaterEqual(res["left_fired_count"], 4)
         self.assertEqual(len(res["deep_pit_ladder"]), 3)
+        by_role = {t["id"]: t["role"] for t in res["left_triggers"]}
+        self.assertEqual(by_role["sge_bubble_cleared"], "precondition")
+        self.assertEqual(by_role["vol_normalized"], "precondition")
+        self.assertEqual(by_role["drawdown_depth"], "alpha_trigger")
+        self.assertEqual(by_role["oversold_exhaustion"], "alpha_trigger")
+        self.assertEqual(by_role["central_bank_or_cot_floor"], "alpha_trigger")
+
+    def test_low_left_score_enforces_bijective_coupling_and_zero_cap(self) -> None:
+        # Both preconditions pass (sge=+3.0 -> +12, vol=32% -> +9) + shallow drawdown (-16.0% -> +14.6)
+        # => left_score = 35.6 < 55.0: MUST stay watch_wait with left_buy_allowed=False and cap=0.0!
+        gdt = {
+            "status": "ok",
+            "track_a_pct": 3.5,
+            "track_b_pct": 0.0,
+            "total_gold_cap_pct": 3.5,
+            "effective_vol_ann_pct": 32.0,
+            "tsmom_60_120": 0.0,
+            "macro_factor": 0.0,
+        }
+        res = entry_rules.evaluate_gold_left_right_gate(
+            dual_track=gdt,
+            spot_price_usd=4200.0,
+            peak_price_usd=5000.0,
+            sge_same_ts_premium_rmb=3.0,
+            pboc_consecutive_months=None,
+            cot_percentile=None,
+            vix_close=20.0,
+            spread_2y_ff_bp=10.0,
+            tier1_passed=1,
+            tier1_total=4,
+            right_four_gates_open=False,
+        )
+        self.assertAlmostEqual(res["left_score"], 35.6, places=1)
+        self.assertFalse(res["left_buy_allowed"])
+        self.assertEqual(res["left_tier"], "watch_wait")
+        self.assertEqual(res["left_buy_cap_pct"], 0.0)
+        self.assertEqual(res["left_eligible_scope"], "none")
+        self.assertEqual(res["left_eligible_codes"], [])
+        self.assertEqual(res["mode"], "full_red_halt")
+        self.assertEqual(res["left_buy_allowed"], res["left_tier"] in ("staged_value", "strong_dip"))
+        self.assertEqual(not res["left_buy_allowed"], res["left_buy_cap_pct"] == 0.0)
 
     def test_full_red_halt_on_extreme_crisis_or_sge_bubble_or_nan(self) -> None:
         gdt = {"status": "ok", "track_a_pct": 5.0, "track_b_pct": 4.0, "effective_vol_ann_pct": 22.0}
@@ -352,6 +395,39 @@ class GoldAuthorizationAndFirewallTests(unittest.TestCase):
                 gold_red_light=True,
                 source="unit-test",
             )
+        # Right-side tamper under red light MUST raise (right_buy_allowed, right_buy_cap_pct, miners_right_locked, mode)!
+        with self.assertRaisesRegex(RuntimeError, "right_buy_allowed"):
+            publish_site._verify_gold_dual_track_under_lock(
+                {"red_light_mutex_active": True, "new_buy_pct": 0.0, "right_buy_allowed": True},
+                gold_red_light=True,
+                source="unit-test",
+            )
+        with self.assertRaisesRegex(RuntimeError, "right_buy_cap_pct"):
+            publish_site._verify_gold_dual_track_under_lock(
+                {"red_light_mutex_active": True, "new_buy_pct": 0.0, "right_buy_cap_pct": 2.5},
+                gold_red_light=True,
+                source="unit-test",
+            )
+        with self.assertRaisesRegex(RuntimeError, "miners_right_locked"):
+            publish_site._verify_gold_dual_track_under_lock(
+                {"red_light_mutex_active": True, "new_buy_pct": 0.0, "miners_right_locked": False},
+                gold_red_light=True,
+                source="unit-test",
+            )
+        with self.assertRaisesRegex(RuntimeError, "mode"):
+            publish_site._verify_gold_dual_track_under_lock(
+                {"red_light_mutex_active": True, "new_buy_pct": 0.0, "mode": "dual_open"},
+                gold_red_light=True,
+                source="unit-test",
+            )
+        # Tier 3 / tier3 in markets.gold_mirror_readonly MUST raise under red-light lock!
+        for bad_tier in ("Tier 3", "tier3"):
+            with self.assertRaisesRegex(RuntimeError, "Tier 1/Tier 2/Tier 3"):
+                publish_site._verify_gold_red_light_lock(
+                    {"tier_code": "Tier 0", "new_buy_allowed": False},
+                    {"markets": {"gold_mirror_readonly": {"new_buy_allowed": False, "tier_code": bad_tier}}},
+                    gold_red_light=True,
+                )
 
 
 class AllAssetsDualTrackEngineTests(unittest.TestCase):
@@ -417,6 +493,12 @@ class AllAssetsDualTrackEngineTests(unittest.TestCase):
 
         self.assertTrue(etfs["161226"]["hard_block"])
         self.assertEqual(etfs["518880"]["gold_sub_type"], "physical")
+        self.assertFalse(etfs["518880"]["low_fee_track_a_eligible"])
+        self.assertEqual(etfs["518880"]["left_tier"], "watch_wait")
+        self.assertFalse(etfs["GLD"]["low_fee_track_a_eligible"])
+        self.assertEqual(etfs["GLD"]["left_tier"], "watch_wait")
+        self.assertTrue(etfs["518660"]["low_fee_track_a_eligible"])
+        self.assertTrue(etfs["518850"]["low_fee_track_a_eligible"])
         self.assertEqual(etfs["517520"]["gold_sub_type"], "miner")
         if self.result["gold_authorization"]["miners_right_locked"]:
             self.assertNotIn(etfs["517520"]["left_tier"], ("staged_value", "strong_dip"))

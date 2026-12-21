@@ -130,21 +130,21 @@ def compute_fund_ac(
     eff_days = min(hold_days, 365) if cap_c_service_at_1yr else hold_days
     a_pct = res["a_front_fee_pct"] + a_exit
     c_pct = res["c_service_fee_pa_pct"] * eff_days / 365 + c_exit
-    a_rmb, c_rmb = (round(amount_rmb * pct / 100, 2) for pct in (a_pct, c_pct))
+    a_rmb, c_rmb = (non_equity_v2._round_half_up(amount_rmb * pct / 100, 2) for pct in (a_pct, c_pct))
     return {
         **res,
         "requested_fund_type": fund_type,
         "hold_days": hold_days,
-        "amount_rmb": round(amount_rmb, 2),
-        "a_fee_pct": round(a_pct, 4),
-        "c_fee_pct": round(c_pct, 4),
+        "amount_rmb": non_equity_v2._round_half_up(amount_rmb, 2),
+        "a_fee_pct": non_equity_v2._round_half_up(a_pct, 4),
+        "c_fee_pct": non_equity_v2._round_half_up(c_pct, 4),
         "a_fee_rmb": a_rmb,
         "c_fee_rmb": c_rmb,
         "redemption_floor_pct": minimum,
         "redemption_pending": unresolved,
         "redemption_rmb": redemption,
         "cheaper_share": None if unresolved else "tie" if a_rmb == c_rmb else "A" if a_rmb < c_rmb else "C",
-        "saving_rmb": None if unresolved else round(abs(a_rmb - c_rmb), 2),
+        "saving_rmb": None if unresolved else non_equity_v2._round_half_up(abs(a_rmb - c_rmb), 2),
     }
 
 
@@ -193,7 +193,7 @@ def compute_insurance_irr(
             return None
         cfs = [-float(annual_premium_rmb)] * actual_pay + [0.0] * (hold_n - actual_pay) + [value]
         result = non_equity_v2.solve_irr(cfs)
-        return round(result * 100, 3) if result is not None else None
+        return non_equity_v2._round_half_up(result * 100, 3) if result is not None else None
 
     guaranteed_floor = guaranteed_surrender_rmb
     if guaranteed_floor is not None and not 0 <= guaranteed_floor <= surr:
@@ -205,20 +205,23 @@ def compute_insurance_irr(
     eff_surrender = surr if guaranteed_floor is None else guaranteed_floor + (surr - guaranteed_floor) * real / 100
 
     irr_pct = annualized(eff_surrender)
-    simple_illusion = round(((eff_surrender / total_paid - 1.0) / hold_n) * 100.0, 3) if total_paid > 0 else None
+    simple_illusion = (
+        non_equity_v2._round_half_up(((eff_surrender / total_paid - 1.0) / hold_n) * 100.0, 3)
+        if total_paid > 0 else None
+    )
     return {
-        "annual_premium_rmb": round(annual_premium_rmb, 2),
+        "annual_premium_rmb": non_equity_v2._round_half_up(annual_premium_rmb, 2),
         "pay_years": actual_pay,
         "hold_years": hold_n,
-        "total_paid_rmb": round(total_paid, 2),
-        "guaranteed_floor_rmb": round(guaranteed_floor, 2) if guaranteed_floor is not None else None,
+        "total_paid_rmb": non_equity_v2._round_half_up(total_paid, 2),
+        "guaranteed_floor_rmb": non_equity_v2._round_half_up(guaranteed_floor, 2) if guaranteed_floor is not None else None,
         "status": "ok" if irr_pct is not None else "irr_unavailable",
         "guaranteed_irr_pct": annualized(guaranteed_floor),
         "illustrated_irr_pct": annualized(surr),
-        "illustrated_surrender_rmb": round(surr, 2),
-        "realize_pct": round(real, 1),
-        "effective_surrender_rmb": round(eff_surrender, 2),
-        "net_profit_rmb": round(eff_surrender - total_paid, 2),
+        "illustrated_surrender_rmb": non_equity_v2._round_half_up(surr, 2),
+        "realize_pct": non_equity_v2._round_half_up(real, 1),
+        "effective_surrender_rmb": non_equity_v2._round_half_up(eff_surrender, 2),
+        "net_profit_rmb": non_equity_v2._round_half_up(eff_surrender - total_paid, 2),
         "true_irr_pct": irr_pct,
         "simple_yield_illusion_pct": simple_illusion,
         "principal_loss": eff_surrender < total_paid,
@@ -245,16 +248,16 @@ def compute_fx_deposit(
     be_ann = (1.0 - (ratio ** (1.0 / yrs))) * 100.0 if math.isfinite(ratio) and ratio > 0 else -100.0
     flat_cagr = ((fx_flat_factor ** (1.0 / yrs)) - 1.0) * 100.0 if fx_flat_factor > 0 else -100.0
     return {
-        "fx_rate_pct": round(fx_rate_pct, 3),
-        "rmb_rate_pct": round(rmb_rate_pct, 3),
-        "spread_pct": round(spread_pct, 3),
-        "years": round(yrs, 2),
-        "breakeven_cum_depreciation_pct": round(be_cum, 3),
-        "breakeven_ann_depreciation_pct": round(be_ann, 3),
-        "flat_fx_net_cagr_pct": round(flat_cagr, 3),
-        "flat_fx_spread_vs_rmb_pct": round(flat_cagr - (rmb_factor ** (1 / yrs) - 1) * 100, 3),
-        "fx_terminal_per_10k_rmb": round(10000.0 * fx_flat_factor, 2),
-        "rmb_terminal_per_10k_rmb": round(10000.0 * rmb_factor, 2),
+        "fx_rate_pct": non_equity_v2._round_half_up(fx_rate_pct, 3),
+        "rmb_rate_pct": non_equity_v2._round_half_up(rmb_rate_pct, 3),
+        "spread_pct": non_equity_v2._round_half_up(spread_pct, 3),
+        "years": non_equity_v2._round_half_up(yrs, 2),
+        "breakeven_cum_depreciation_pct": non_equity_v2._round_half_up(be_cum, 3),
+        "breakeven_ann_depreciation_pct": non_equity_v2._round_half_up(be_ann, 3),
+        "flat_fx_net_cagr_pct": non_equity_v2._round_half_up(flat_cagr, 3),
+        "flat_fx_spread_vs_rmb_pct": non_equity_v2._round_half_up(flat_cagr - (rmb_factor ** (1 / yrs) - 1) * 100, 3),
+        "fx_terminal_per_10k_rmb": non_equity_v2._round_half_up(10000.0 * fx_flat_factor, 2),
+        "rmb_terminal_per_10k_rmb": non_equity_v2._round_half_up(10000.0 * rmb_factor, 2),
         "fx_beats_rmb_at_flat": fx_flat_factor > rmb_factor,
     }
 

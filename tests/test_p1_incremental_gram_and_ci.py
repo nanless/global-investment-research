@@ -357,7 +357,7 @@ class TestSharedSiteFixture(unittest.TestCase):
                     os.environ.pop(_site_fixture.ENV_SITE_DIR, None)
                     self.assertIsNone(_site_fixture.get_prebuilt_site_if_available())
 
-                    def _fake_build(out_dir: Path) -> dict[str, int]:
+                    def _fake_build(out_dir: Path, *, profile: str = "lab") -> dict[str, int]:
                         self._make_marker_site(out_dir)
                         return {"html_files": 10}
 

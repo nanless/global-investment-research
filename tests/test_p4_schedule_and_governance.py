@@ -4,7 +4,7 @@ mandatory 6-Gate Promotion Gate enforcement in publish_site.py, and D4 governanc
 
 from __future__ import annotations
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
@@ -168,7 +168,7 @@ class P4ScheduleConvergenceTests(unittest.TestCase):
             self.assertIn("daily-global-investment-research ->", output)
             self.assertIn("daily-global-investment-research-evening ->", output)
             self.assertNotIn("daily-global-investment-research-midday ->", output)
-            self.assertIn("(56 grants)", output)
+            self.assertIn(f"({install_sidecars.PERMISSION_GRANT_COUNT} grants)", output)
 
     def test_historical_1130_editions_remain_valid(self) -> None:
         for ed in ("2026-11-27_1130", "2026-12-03_1130", "2026-12-03_1130_r2"):
@@ -179,16 +179,17 @@ class P4ScheduleConvergenceTests(unittest.TestCase):
 
 
 class P4PermissionLockTests(unittest.TestCase):
-    """Zero permission drift: automations/permissions.json locked at 56 safe grants."""
+    """Zero permission drift: automations/permissions.json locked at PERMISSION_GRANT_COUNT safe grants."""
 
-    def test_permissions_json_strictly_56_distinct_clean_grants(self) -> None:
+    def test_permissions_json_strictly_matches_permission_grant_count_and_docs_read(self) -> None:
         raw = json.loads((REPO_ROOT / "automations" / "permissions.json").read_text(encoding="utf-8"))
         self.assertIsInstance(raw, list)
         self.assertTrue(all(isinstance(item, str) for item in raw))
         deduped = install_sidecars._dedupe_preserve_order(raw)
-        self.assertEqual(len(raw), 56)
-        self.assertEqual(len(deduped), 56)
-        self.assertEqual(install_sidecars.PERMISSION_GRANT_COUNT, 56)
+        self.assertEqual(len(raw), install_sidecars.PERMISSION_GRANT_COUNT)
+        self.assertEqual(len(deduped), install_sidecars.PERMISSION_GRANT_COUNT)
+        self.assertEqual(install_sidecars.PERMISSION_GRANT_COUNT, 57)
+        self.assertIn("read_file(__REPO_ROOT__/docs)", raw)
         for grant in raw:
             self.assertNotIn("*", grant, f"Wildcard forbidden in grant: {grant!r}")
             if grant.startswith("command(") and grant.endswith(")"):
@@ -197,6 +198,108 @@ class P4PermissionLockTests(unittest.TestCase):
                     install_sidecars.SHELL_INJECTION_RE.search(cmd),
                     f"Shell metacharacter forbidden in command grant: {grant!r}",
                 )
+
+    def test_check_runtime_accepts_disabled_by_default_and_enforces_sandbox_and_require_enabled(self) -> None:
+        sidecar_dir = REPO_ROOT / "automations" / "sidecars"
+        templates = dict(install_sidecars.discover_templates(sidecar_dir))
+        rendered = {
+            sid: install_sidecars.render_template(path, REPO_ROOT, sys.executable)
+            for sid, path in templates.items()
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target_dir = root / "sidecars"
+            projects_dir = root / "projects"
+            projects_dir.mkdir(parents=True)
+            entries: dict[str, dict] = {}
+            for idx, (sid, (text, definition)) in enumerate(rendered.items()):
+                dest = target_dir / sid / "sidecar.json"
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(text, encoding="utf-8")
+                pid = f"proj-{idx}"
+                grants = definition["agent_permissions"]
+                entries[sid] = {
+                    "enabled": False,
+                    "projectId": pid,
+                    "resolvedPermissions": {
+                        "workspaceUris": grants["workspace_uris"],
+                        "accessGrants": grants["access_grants"],
+                    },
+                }
+                (projects_dir / f"{pid}.json").write_text(
+                    json.dumps(
+                        {
+                            "id": pid,
+                            "sidecar": {"sidecarId": sid},
+                            "projectResources": {"resources": [{"folderUri": REPO_ROOT.as_uri()}]},
+                            "permissionGrants": {"permissionGrants": {"allow": grants["access_grants"]}},
+                            "settings": {
+                                "sandboxMode": True,
+                                "permissionPreset": "AGENT_PERMISSION_PRESET_DEFAULT",
+                                "autoExecutionPolicy": "CASCADE_COMMANDS_AUTO_EXECUTION_PROCEED_IN_SANDBOX",
+                                "fileAccessPolicy": "AGENT_SETTING_POLICY_DENY",
+                            },
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+            reg_path = root / "config.json"
+            reg_path.write_text(json.dumps({"sidecars": entries}), encoding="utf-8")
+
+            # 1. Default D2 on-demand mode: enabled=False passes check_registry and --check-runtime
+            notes: list[str] = []
+            self.assertEqual(install_sidecars.check_registry(reg_path, rendered, notes), [])
+            self.assertEqual(len(notes), 2)
+            out_ok = StringIO()
+            with redirect_stdout(out_ok):
+                rc_ok = install_sidecars.main(
+                    [
+                        "--check-runtime",
+                        "--target-dir",
+                        str(target_dir),
+                        "--registry",
+                        str(reg_path),
+                        "--python-bin",
+                        sys.executable,
+                    ]
+                )
+            self.assertEqual(rc_ok, 0, out_ok.getvalue())
+
+            # 2. Strict --require-enabled mode: enabled=False MUST fail
+            strict_problems = install_sidecars.check_registry(reg_path, rendered, require_enabled=True)
+            self.assertEqual(len(strict_problems), 2)
+            self.assertTrue(all("disabled in Antigravity" in p for p in strict_problems))
+            out_strict, err_strict = StringIO(), StringIO()
+            with redirect_stdout(out_strict), redirect_stderr(err_strict):
+                rc_strict = install_sidecars.main(
+                    [
+                        "--check-runtime",
+                        "--require-enabled",
+                        "--target-dir",
+                        str(target_dir),
+                        "--registry",
+                        str(reg_path),
+                        "--python-bin",
+                        sys.executable,
+                    ]
+                )
+            self.assertEqual(rc_strict, 1)
+            self.assertIn("disabled in Antigravity", err_strict.getvalue())
+
+            # 3. Even when enabled=False, sandbox/policy violations MUST still fail by default
+            p0 = projects_dir / "proj-0.json"
+            doc = json.loads(p0.read_text(encoding="utf-8"))
+            doc["settings"]["sandboxMode"] = False
+            p0.write_text(json.dumps(doc), encoding="utf-8")
+            sandbox_problems = install_sidecars.check_registry(reg_path, rendered)
+            self.assertTrue(any("terminal sandbox" in p for p in sandbox_problems), sandbox_problems)
+
+            # 4. --require-enabled without --check-runtime fails argument validation
+            with redirect_stderr(StringIO()) as err_arg:
+                with self.assertRaises(SystemExit) as ctx:
+                    install_sidecars.parse_args(["--require-enabled"])
+            self.assertEqual(ctx.exception.code, 2)
+            self.assertIn("--require-enabled requires --check-runtime", err_arg.getvalue())
 
 
 class P4PromotionGateEnforcementTests(unittest.TestCase):

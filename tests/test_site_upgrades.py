@@ -3387,6 +3387,161 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
         lint_site._validate_screener_json(scr_doc, {"hk-stock": 1}, errs_sc, gold_new_buy_blocked=False)
         self.assertTrue(any("badge contradiction" in e and "暂勿立即加仓" in e for e in errs_sc), errs_sc)
 
+    def test_gate_s7_allows_yahoo_lse_usd_only_for_allowlisted_ucits(self):
+        shards = dict.fromkeys(lint_site.ALL_SHARDS_ORDER)
+        eqqq = lint_site.InstrumentSpec(
+            "etf_EQQQ", "EQQQ", "景顺纳指100 UCITS", "ucits_etf", "离岸", "USD", "美元",
+            "etfs_offshore", "ucits_ft", provider_symbol="EQQQ",
+        )
+        ib01 = lint_site.InstrumentSpec(
+            "etf_IB01", "IB01", "短期美债", "ucits_etf", "离岸", "USD", "美元",
+            "etfs_offshore", "ucits_ft", provider_symbol="IB01",
+        )
+        def _row(spec, provider):
+            d = {k: getattr(spec, k) for k in (
+                "code", "name", "shard", "group", "market", "currency", "unit", "market_label", "category", "dossier_key",
+            )}
+            d["provider"] = provider
+            return d
+
+        errs_eqqq_yahoo = []
+        lint_site.check_s7_roster([eqqq], {eqqq.id: _row(eqqq, "yahoo_lse_usd")}, {}, shards, errs_eqqq_yahoo)
+        self.assertEqual(errs_eqqq_yahoo, [])
+
+        errs_ib01_yahoo = []
+        lint_site.check_s7_roster([ib01], {ib01.id: _row(ib01, "yahoo_lse_usd")}, {}, shards, errs_ib01_yahoo)
+        self.assertTrue(any("listed FT market-price series" in e for e in errs_ib01_yahoo), errs_ib01_yahoo)
+
+    def test_gate_s6_compliance_firewall_obfuscation_and_per_track_dom_precision(self):
+        # 1. Obfuscated crypto (full-width + zero-width + HK crypto ETF + asset-before-verb) caught via compliance_firewall
+        doc_obf_crypto = lint_site.parse_html_file(
+            "daily/us-stock-latest.html",
+            Path("daily/us-stock-latest.html"),
+            "<!doctype html><html><body><p>建议逢低配置 Ｂ\u200bＴＣ 与 3042.HK 逢低买入。</p></body></html>",
+        )
+        errs_c = []
+        lint_site._check_crypto_firewall(doc_obf_crypto, errs_c, gate_tag="S6")
+        self.assertTrue(any("银发〔2026〕42号" in e for e in errs_c), errs_c)
+
+        # 2. Adversative pivot & asset-before-verb gold buy caught via compliance_firewall
+        doc_obf_gold = lint_site.parse_html_file(
+            "daily/a-share-latest.html",
+            Path("daily/a-share-latest.html"),
+            "<!doctype html><html><body><p>暂不买白银但买入黄金 518880，且 518880 建议逢低加仓。</p></body></html>",
+        )
+        errs_g = []
+        lint_site._check_gold_tier0_mutex(doc_obf_gold, errs_g)
+        self.assertTrue(any("Gold Tier 0 mutex" in e for e in errs_g), errs_g)
+
+        # 3. Non-whitelist Track A in non-table card div caught
+        doc_card_track_a = lint_site.parse_html_file(
+            "etfs.html",
+            Path("etfs.html"),
+            '<!doctype html><html><body><div class="etf-card">华安黄金 518880 · 左侧底仓≤3.2%</div></body></html>',
+        )
+        errs_ta = []
+        lint_site.run_gate_s6(
+            {"etfs.html": doc_card_track_a},
+            {"new_buy_allowed": True},
+            {"markets": {}},
+            errs_ta,
+            [],
+            already_checked_json_gold=True,
+            profile="reader",
+        )
+        self.assertTrue(any("518880" in e and "Track A" in e for e in errs_ta), errs_ta)
+
+        # 4. Per-track promotion precision: promoted a_share card passes; unpromoted us_stock card fails
+        partial_manifest = {
+            "site_profile": "reader",
+            "promotion_gate_status": {
+                "promoted": True,
+                "promoted_tracks": 1,
+                "total_tracks": 6,
+                "promoted_by_track": {
+                    "a_share": True,
+                    "hk_stock": False,
+                    "us_stock": False,
+                    "non_us_satellites": False,
+                    "commodities": False,
+                    "fixed_income": False,
+                },
+            },
+        }
+        doc_partial_ok = lint_site.parse_html_file(
+            "index.html",
+            Path("index.html"),
+            '<!doctype html><html><body><section id="sec-realtime-eval">'
+            '<div id="sec-regime-axes" data-regime-axes="5">'
+            '<span data-axis-id="global_usd_liquidity"></span>'
+            '<span data-axis-id="china_credit_policy"></span>'
+            '<span data-axis-id="inflation_real_rates"></span>'
+            '<span data-axis-id="cross_asset_vol_stress"></span>'
+            '<span data-axis-id="global_growth_capex_supply"></span>'
+            '</div>'
+            '<div class="gaa-score-card" data-track-id="a_share"><span class="val-pos">本期相对估值 +2.5%</span></div>'
+            '<div class="gaa-score-card" data-track-id="us_stock"><span>波动观察（未获方向授权）</span></div>'
+            '</section></body></html>',
+        )
+        errs_p_ok = []
+        lint_site.run_gate_s6(
+            {"index.html": doc_partial_ok},
+            {"new_buy_allowed": True},
+            {"markets": {}},
+            errs_p_ok,
+            [],
+            already_checked_json_gold=True,
+            profile="reader",
+            site_manifest=partial_manifest,
+        )
+        self.assertFalse(any("gaa-score-card" in e or "leaked" in e for e in errs_p_ok), errs_p_ok)
+
+        doc_partial_bad = lint_site.parse_html_file(
+            "index.html",
+            Path("index.html"),
+            '<!doctype html><html><body><section id="sec-realtime-eval">'
+            '<div class="gaa-score-card" data-track-id="us_stock"><span class="val-pos">本期相对估值 +2.5%</span></div>'
+            '</section></body></html>',
+        )
+        errs_p_bad = []
+        lint_site.run_gate_s6(
+            {"index.html": doc_partial_bad},
+            {"new_buy_allowed": True},
+            {"markets": {}},
+            errs_p_bad,
+            [],
+            already_checked_json_gold=True,
+            profile="reader",
+            site_manifest=partial_manifest,
+        )
+        self.assertTrue(any("gaa-score-card" in e for e in errs_p_bad), errs_p_bad)
+
+        # 5. Unpromoted #sec-ashare-causal table header <th>本期相对估值</th> and .val-pos cell caught
+        vol_only_manifest = {
+            "site_profile": "reader",
+            "promotion_gate_status": {"promoted": False, "promoted_tracks": 0, "total_tracks": 6},
+        }
+        doc_causal_bad = lint_site.parse_html_file(
+            "index.html",
+            Path("index.html"),
+            '<!doctype html><html><body><div class="causal-panel" id="sec-ashare-causal">'
+            '<table><thead><tr><th>指数</th><th>本期相对估值</th></tr></thead>'
+            '<tbody><tr><td>上证</td><td class="val-pos">+1.2%</td></tr></tbody></table></div></body></html>',
+        )
+        errs_cb = []
+        lint_site.run_gate_s6(
+            {"index.html": doc_causal_bad},
+            {"new_buy_allowed": True},
+            {"markets": {}},
+            errs_cb,
+            [],
+            already_checked_json_gold=True,
+            profile="reader",
+            site_manifest=vol_only_manifest,
+        )
+        self.assertTrue(any("<th>本期相对估值</th>" in e for e in errs_cb), errs_cb)
+        self.assertTrue(any(".val-pos/.val-neg" in e for e in errs_cb), errs_cb)
+
 
 if __name__ == "__main__":
     unittest.main()

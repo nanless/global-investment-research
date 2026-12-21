@@ -319,6 +319,19 @@ class TestP0HstechAndChannels(unittest.TestCase):
             str(self.gold_snapshot.get("tier_code", "")).strip() == "Tier 0"
             or self.gold_snapshot.get("new_buy_allowed") is False
         )
+        g_auth = psd._gold_dual_track_authorization(
+            self.gold_snapshot,
+            edition=self.market_state["edition_id"],
+            cutoff=self.market_state["as_of_cst"],
+            root=REPO_ROOT,
+        )
+        gold_left_cap = float(g_auth.get("left_cap_pct") or 0.0)
+        allow_left_a = bool(
+            g_auth.get("mode") == "left_base_only"
+            and g_auth.get("left_authorized") is True
+            and g_auth.get("hard_halted") is False
+            and 0.0 < gold_left_cap <= 7.0 + 1e-6
+        )
         errs = psd._validate_merged_equity_dbs(
             self.ma_channels,
             self.etf_universe,
@@ -326,6 +339,9 @@ class TestP0HstechAndChannels(unittest.TestCase):
             edition_id=self.market_state["edition_id"],
             gold_tier0_active=gold_locked,
             expected_pool=len(self.deep_dossiers["dossiers"]),
+            market_state=self.market_state,
+            allow_gold_left_track_a=allow_left_a,
+            gold_left_cap_pct=gold_left_cap,
         )
         self.assertEqual(errs, [], f"Forensic DB validation errors: {errs}")
 

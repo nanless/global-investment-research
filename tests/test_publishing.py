@@ -331,6 +331,7 @@ class WebPublicationRecoveryTests(unittest.TestCase):
             )
             with patch.object(publish.edition_run, "publication_commit", return_value=None), \
                  patch.object(publish.edition_run, "check_publication_candidate") as preflight, \
+                 patch.object(publish.edition_run, "mark_push_started") as mark_push, \
                  patch.object(publish.edition_run, "record_push") as record, \
                  patch.object(publish, "_git", return_value=sha), \
                  patch.object(publish, "_validate_revision"), \
@@ -344,6 +345,7 @@ class WebPublicationRecoveryTests(unittest.TestCase):
             self.assertFalse(intent.exists())
             prepare.assert_not_called()
             preflight.assert_called_once_with(token, sha=sha, repository=repo)
+            mark_push.assert_called_once_with(token, git_dir=root)
             push.assert_called_once_with({}, sha, already_pushed=False, automated=True)
             record.assert_called_once_with(token, sha=sha, repository=repo)
 
@@ -383,6 +385,7 @@ class WebPublicationRecoveryTests(unittest.TestCase):
             publish._save_json(intent, {"edition": edition, "repository": repo, "sha": sha})
             with patch.object(publish.edition_run, "publication_commit", return_value=None), \
                  patch.object(publish.edition_run, "check_publication_candidate"), \
+                 patch.object(publish.edition_run, "mark_push_started") as mark_push, \
                  patch.object(publish.edition_run, "record_push") as record, \
                  patch.object(publish, "_git", return_value=newer), \
                  patch.object(publish, "_validate_revision") as validate, \
@@ -396,6 +399,7 @@ class WebPublicationRecoveryTests(unittest.TestCase):
             self.assertEqual(confirmed, sha)
             self.assertFalse(intent.exists())
             validate.assert_called_once_with(sha, root / "site", {}, edition=edition)
+            mark_push.assert_called_once_with(token, git_dir=root)
             record.assert_called_once_with(token, sha=sha, repository=repo)
             push.assert_not_called()
 

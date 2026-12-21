@@ -64,6 +64,10 @@ if __package__:
     from .gir_core import events as point_in_time_events
     from .gir_core.stock_assessment import PE_BASIS, PE_LABELS, guardrail_names
     from .gir_core.gold_authorization import gold_dual_track_authorization
+    from .gir_core.leak_patterns import (
+        scrub_reader_legacy_html,
+        scrub_reader_legacy_text,
+    )
     from .gir_core.time_cst import edition_window
     from .gir_core.taxonomy import CHANNEL_IDS
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
@@ -99,6 +103,10 @@ else:
     from gir_core import events as point_in_time_events
     from gir_core.stock_assessment import PE_BASIS, PE_LABELS, guardrail_names
     from gir_core.gold_authorization import gold_dual_track_authorization
+    from gir_core.leak_patterns import (
+        scrub_reader_legacy_html,
+        scrub_reader_legacy_text,
+    )
     from gir_core.time_cst import edition_window
     from gir_core.taxonomy import CHANNEL_IDS
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
@@ -197,8 +205,12 @@ LAB_ONLY_PAGES: frozenset[str] = frozenset(PAGES_LAB_ONLY_PAGES)
 _LAB_STEMS_PATTERN = "|".join(
     re.escape(page.removesuffix(".html")) for page in sorted(LAB_ONLY_PAGES)
 )
+_SAME_ORIGIN_PAGES_PREFIX_RE = re.compile(
+    r"^https?://nanless\.github\.io/global-investment-research/",
+    re.IGNORECASE,
+)
 _LAB_HREF_RE = re.compile(
-    rf'href=(["\'])((?!https?://|//)(?:[^"\']*/)?(?:{_LAB_STEMS_PATTERN})\.html[^"\']*)\1',
+    rf'href=(["\'])((?:https?://nanless\.github\.io/global-investment-research/|(?!https?://|//))(?:[^"\']*/)?(?:{_LAB_STEMS_PATTERN})\.html[^"\']*)\1',
     re.IGNORECASE,
 )
 _PWA_HASHED_ASSETS: tuple[str, ...] = (
@@ -462,14 +474,26 @@ def build_service_worker_js(
 
 def _rewrite_lab_href_for_reader(href: str, base_prefix: str = "") -> str:
     """Route any excluded lab-page href cleanly to a valid Reader Portal target."""
-    parsed = urllib.parse.urlsplit(href)
-    if parsed.scheme or parsed.netloc:
-        return href
+    same_origin_m = _SAME_ORIGIN_PAGES_PREFIX_RE.match(href)
+    if same_origin_m:
+        parsed = urllib.parse.urlsplit(href[same_origin_m.end():])
+        prefix = base_prefix
+    else:
+        parsed = urllib.parse.urlsplit(href)
+        if parsed.scheme or parsed.netloc:
+            return href
+        prefix = "../" if parsed.path.startswith("../") else base_prefix
     page_name = parsed.path.rsplit("/", 1)[-1].lower()
-    prefix = "../" if parsed.path.startswith("../") else base_prefix
     frag = parsed.fragment.lower()
     qs = urllib.parse.parse_qs(parsed.query)
     if page_name == "asset-news.html":
+        market = (qs.get("market") or [""])[0].strip().lower()
+        if market == "gold":
+            return f"{prefix}daily/gold-latest.html"
+        if market == "non-equity":
+            return f"{prefix}channels.html"
+        if market in ("a-share", "hk-stock", "us-stock"):
+            return f"{prefix}daily/{market}-latest.html"
         asset_id = (qs.get("asset_id") or [""])[0]
         if asset_id.startswith("fund:"):
             return f"{prefix}etfs.html"
@@ -499,7 +523,7 @@ def _rewrite_lab_href_for_reader(href: str, base_prefix: str = "") -> str:
 
 
 _READER_SCORECARD_LAB_ANCHOR_RE = re.compile(
-    r'href=(["\'])((?:\.\./)?scorecard\.html)#(?:edition-coverage|edition-judgments|event-evidence|news-receipt-coverage|publication-timing)\1',
+    r'href=(["\'])((?:https?://nanless\.github\.io/global-investment-research/|(?:\.\./)+|\./|/)?scorecard\.html)#(?:edition-coverage|edition-judgments|event-evidence|news-receipt-coverage|publication-timing)\1',
     re.IGNORECASE,
 )
 
@@ -827,33 +851,41 @@ def _summarize_promotion_gate(
     shadow_cnt = 0
     lab_cnt = 0
     tampered_tracks: list[str] = []
+    promoted_by_track: dict[str, bool] = {}
     for track_id, val in pmap.items():
         total += 1
+        tid = str(track_id)
         if not isinstance(val, dict):
             shadow_cnt += 1
-            tampered_tracks.append(str(track_id))
+            tampered_tracks.append(tid)
+            promoted_by_track[tid] = False
             continue
         verified_promoted, is_tampered = _verify_track_promotion_verdict(
-            str(track_id), val, gold_blocked=eff_gold_blocked
+            tid, val, gold_blocked=eff_gold_blocked
         )
         if verified_promoted and (
             set(pmap) != set(promotion_gate.TRACK_IDS) or not ga.get("edition_id")
-            or not promotion_gate.verified_verdict(track_id, val, edition=ga["edition_id"])
+            or not promotion_gate.verified_verdict(tid, val, edition=ga["edition_id"])
         ):
             is_tampered = True
         if is_tampered:
             shadow_cnt += 1
-            tampered_tracks.append(str(track_id))
+            tampered_tracks.append(tid)
+            promoted_by_track[tid] = False
         elif verified_promoted:
             promoted_cnt += 1
+            promoted_by_track[tid] = True
         elif str(val.get("tier") or val.get("promotion_tier") or "").strip().lower() == "shadow_suppressed":
             shadow_cnt += 1
+            promoted_by_track[tid] = False
         else:
             lab_cnt += 1
+            promoted_by_track[tid] = False
 
     if tampered_tracks:
         promoted_cnt = 0
         any_promoted = False
+        promoted_by_track = {tid: False for tid in promoted_by_track}
     else:
         any_promoted = promoted_cnt > 0 and total > 0
     return {
@@ -864,6 +896,7 @@ def _summarize_promotion_gate(
         "shadow_tracks": shadow_cnt,
         "lab_tracks": lab_cnt,
         "tampered_tracks": tampered_tracks,
+        "promoted_by_track": promoted_by_track,
     }
 
 
@@ -3056,7 +3089,7 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
         "key": "gold_track_ab",
         "term": "黄金左右双轨（Track A 实物底仓 vs Track B 右侧动量）",
         "cat": "大盘信号",
-        "plain": "黄金将底仓与追涨彻底解耦：Track A 仅针对低费实物金 ETF，在极值出清且无极端熔断时允许小比例（上限 ≤7%）左侧分批建底仓；Track B 与高弹性金矿股/金矿 ETF 必须等四道右侧红绿灯全过才解锁。",
+        "plain": "黄金将底仓与追涨彻底解耦：Track A 仅针对低费实物金 ETF，在极值出清且无极端熔断时按当期实时风控核定的小比例分批管理左侧底仓（具体额度以当期看板为准）；Track B 与高弹性金矿股/金矿 ETF 必须等四道右侧红绿灯全过才解锁。",
         "avoid": "避坑提醒：即使左侧 Track A 实物底仓开放，高弹性金矿股（紫金/山东黄金/517520/GDX）与杠杆期金依然严格红灯锁 0%。",
     },
     {
@@ -5298,7 +5331,7 @@ def _resolve_etf_kline_close_label(
     if not (isinstance(krow, dict) and krow.get("stale") is False):
         return ""
     ch_txt = str(it.get("channel") or "").strip()
-    if "爱尔兰" in ch_txt or str(krow.get("provider") or "") == "ft_chartapi":
+    if "爱尔兰" in ch_txt or str(krow.get("provider") or "") in {"ft_chartapi", "yahoo_lse_usd"}:
         k_mkt = "uk-stock"
     elif ch_txt.startswith("境内"):
         k_mkt = "a-share"
@@ -5516,28 +5549,6 @@ def build_channel_detail_page(
     )
 
     prods = [dict(p) for p in (ch.get("products") or []) if isinstance(p, dict)]
-    if as_of_date and as_of_date >= "2026-12-07":
-        if cid == "tax_advantaged_accounts":
-            for product in prods:
-                if "881款全货架" in str(product.get("code") or ""):
-                    product["code"] = "880款在售货架"
-                if "881" in str(product.get("name") or ""):
-                    product["name"] = str(product["name"]).replace("881款", "880款")
-        elif cid == "bonds":
-            for product in prods:
-                if "511090" in str(product.get("code") or "") and "12/02" in str(product.get("metric") or ""):
-                    product["metric"] = "12-04 收盘 121.805 / 111.554（见下方关联 ETF 实时核验表）"
-        elif cid == "reverse_repo":
-            for product in prods:
-                if "511880" in str(product.get("code") or "") and "12/02" in str(product.get("metric") or ""):
-                    product["metric"] = "12-04 收盘 101.050 / 100.004 · 7日年化约 1.01%–1.09%（见下方关联 ETF 核验表）"
-        elif cid == "commodity_etfs":
-            for product in prods:
-                if str(product.get("code") or "").strip() in {"159980", "159981"}:
-                    note_s = str(product.get("note") or "")
-                    note_s = re.sub(r"[，,]?\s*12/02\s*贴近平价(?:但)?", "，", note_s)
-                    note_s = re.sub(r"[，,]{2,}", "，", note_s).strip("，, ")
-                    product["note"] = note_s + ("。" if note_s and not note_s.endswith("。") else "")
     if cid == "commodity_etfs":
         for product in prods:
             if re.search(r"\b161226\b", str(product.get("code") or "")):
@@ -5724,32 +5735,8 @@ def build_channel_detail_page(
     )
     hnw_hero_badge = '<span class="ch-hnw-badge">合格投资者</span>' if is_hnw else ""
     hero_badge_txt = str(ch.get("badge") or "").strip()
-    if as_of_date and as_of_date >= "2026-12-07":
-        if cid == "convertible_bonds" and ("12/02" in hero_badge_txt or "12/03" in hero_badge_txt):
-            hero_badge_txt = "零门槛 T+0 转债基金 · 盯强赎/摘牌死线与 Z 标识预警"
-        elif cid == "qdii_mrf" and "12/02" in hero_badge_txt:
-            hero_badge_txt = "多只纳指基盘初临停警示 · 直销/支付宝分轨限额 · 关注 LOF 拟议退市"
-        elif cid == "tax_advantaged_accounts" and "在售881款" in hero_badge_txt:
-            hero_badge_txt = hero_badge_txt.replace("在售881款", "在售880款")
     ch_yield_range = str(ch.get("yield_range") or "")
     ch_liquidity = str(ch.get("liquidity") or "")
-    if as_of_date and as_of_date >= "2026-12-07":
-        if cid == "bonds" and "12/02" in ch_yield_range:
-            cgb_anchor_val = next(
-                (str(a.get("value") or "") for a in (channels_data.get("macro_anchors") or [])
-                 if isinstance(a, dict) and "中债" in str(a.get("label") or "")),
-                "",
-            )
-            ch_yield_range = (
-                f"中债国债收益率 {cgb_anchor_val}（12月4日曲线） · 债基净值随久期波动"
-                if cgb_anchor_val
-                else "中债 12月4日国债 2Y 1.1680% / 10Y 1.5580% / 30Y 2.0443% · 债基净值随久期波动"
-            )
-        elif cid == "convertible_bonds":
-            if "12/02" in ch_yield_range:
-                ch_yield_range = "中证转债 000832 12月4日收 430.53 点（-1.74%）｜非对称股债弹性，强赎与信用风险分化"
-            if "12/02" in ch_liquidity:
-                ch_liquidity = "极高（全线 T+0 回转免印花税，场内债基 511380/511180 实时成交见下方核验表）"
     raw_summary = str(ch.get("summary") or "").strip() or (evidence.intro if evidence else "")
     if len(raw_summary) > 180:
         sent_m = re.search(r"[。！？]", raw_summary[:180])
@@ -7253,12 +7240,12 @@ def _render_wallet_calculator(
         '<select class="wcalc-select" data-wcalc-tax="1">'
         '<option value="0">0%（免税/未达起征点）</option>'
         '<option value="3">3%（年应纳税所得 ≤3.6万）</option>'
-        '<option value="10" selected>10%（3.6–14.4万）</option>'
-        '<option value="20">20%（14.4–30万）</option>'
+        '<option value="10">10%（3.6–14.4万）</option>'
+        '<option value="20" selected>20%（14.4–30万）</option>'
         '<option value="25">25%（30–42万）</option><option value="30">30%（42–66万）</option><option value="35">35%（66–96万）</option><option value="45">45%（96万以上）</option>'
         "</select></label>"
         '<label class="wcalc-extra-item"><span>存量房贷利率（%，无房贷填 0）</span>'
-        '<input type="number" class="wcalc-input wcalc-input-sm" data-wcalc-mortgage="1" min="0" max="10" step="0.05" value="3.20"></label>'
+        '<input type="number" class="wcalc-input wcalc-input-sm" data-wcalc-mortgage="1" min="0" max="10" step="0.05" value="3.05"></label>'
         '<label class="wcalc-check"><input type="checkbox" data-wcalc-hasgold="1"> 已有存量黄金持仓</label>'
         '<label class="wcalc-extra-item" style="display:none"><span>已有黄金市值（元）</span>'
         '<input type="number" class="wcalc-input" data-wcalc-gold-held="1" min="0" step="0.01" placeholder="请填写" autocomplete="off"></label>'
@@ -9818,7 +9805,7 @@ def build_cockpit_page(
     # Dynamic Gold new-buy label, household legend suffix, and mirror badge
     if (not gold_new_buy or gold_tier_code == "Tier 0") and gold_left_ok and gold_left_cap > 0:
         gold_new_buy_val = f"左实物≤{gold_left_cap:.2f}% · 右侧 0%"
-        gold_new_buy_sub = "Track A 分 3 批限价 · 追涨与金矿锁 0% · 总上限 10%–15%"
+        gold_new_buy_sub = "Track A 分 3 批限价（仅限低费实物金） · 追涨与金矿锁 0%"
         gold_alloc_suffix = f"（左实物≤{gold_left_cap:.2f}%·右侧0%）"
         gold_mirror_badge = f"右侧红灯锁 · 左实物≤{gold_left_cap:.2f}%"
         g_dt_m = dt_core_home.get("gold") if isinstance(dt_core_home, dict) else {}
@@ -11062,7 +11049,7 @@ def build_cockpit_page(
     {home_kline_deck_html}
 
     {model_eval_start}
-    {render_realtime_eval_panel(realtime_eval, compact=True, accuracy_href="scorecard.html" if is_reader else "equity-accuracy.html#realtime-eval")}
+    {render_realtime_eval_panel(realtime_eval, compact=True, accuracy_href="scorecard.html" if is_reader else "equity-accuracy.html#realtime-eval", site_profile="reader" if is_reader else "lab")}
     {model_end}
 
     <section class="radar-section" id="sec-risk-radar" data-pro-section="1" aria-label="跨市场风险雷达与家庭总账">
@@ -12452,7 +12439,7 @@ def build_etfs_page(
                 krow = kline_by_code.get(code_up)
                 if isinstance(krow, dict) and krow.get("stale") is False:
                     ch_txt = str(it.get("channel") or "").strip()
-                    if "爱尔兰" in ch_txt or str(krow.get("provider") or "") == "ft_chartapi":
+                    if "爱尔兰" in ch_txt or str(krow.get("provider") or "") in {"ft_chartapi", "yahoo_lse_usd"}:
                         k_mkt = "uk-stock"
                     elif ch_txt.startswith("境内"):
                         k_mkt = "a-share"
@@ -12553,9 +12540,8 @@ def build_etfs_page(
         if snapshot_day and snapshot_day >= "2026-12-07" and "12/02 景顺 159509" in r_txt:
             r_txt = (
                 "境内美股与商品溢价铁律：下单前必核实时参考净值（IOPV）与交易所临停公告，"
-                "场内溢价高企或盘初临停期间严禁市价追高（如 12/07 共 10 只纳指跨境基 09:30–10:30 临停一小时，"
-                "标普 513500 发溢价警示）；优先使用恢复限额申购的场外联接按净值分批定投"
-                "（如大成纳指场外联接现行直销 50 元、代销 5 元）。"
+                "场内溢价高企或盘初临停期间严禁市价追高；优先核对各基金公司有效公告中的"
+                "场外联接申购与定投限额，按净值分批管理。"
             )
         display_rules.append(r_txt)
     rules_html = "".join(
@@ -13671,7 +13657,7 @@ def build_scorecard_page(
     def _scrub_reader_scorecard_md(text: str) -> str:
         if not is_reader:
             return text
-        return re.sub(r"\bV7\.\d+\s*", "", text)
+        return scrub_reader_legacy_text(text)
 
     def _fold_gold_scorecard_stacked_leads(md_text: str) -> tuple[str, list[str]]:
         """Keep only the latest GOLD_EDITION_SCORECARD lead expanded; collect older lead blurbs to fold."""
@@ -15105,7 +15091,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             site_profile=profile,
             content_html=(
                 equity_accuracy_page.render(REPO_ROOT, assets_dir=out_dir / "assets/accuracy")
-                + render_realtime_eval_panel(realtime_eval_report, compact=False)
+                + render_realtime_eval_panel(realtime_eval_report, compact=False, site_profile=profile)
             ),
         )
         (out_dir / "equity-accuracy.html").write_text(accuracy_html, encoding="utf-8")
@@ -15189,10 +15175,14 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     total_flagship_charts = sum(flagship_stats.values())
     midday_snapshot_html = "" if is_reader else research_archive.publish_midday_snapshot(REPO_ROOT, out_dir)
     archive_notes, research_count = research_archive.publish(REPO_ROOT, out_dir)
-    dated_equity_evidence = audit_asset_models.read_public_late_evidence(
-        REPO_ROOT, audit_asset_models.PUBLIC_LATE_EDITION, audit_asset_models.PUBLIC_LATE_CUTOFF,
+    dated_equity_evidence = (
+        None
+        if is_reader
+        else audit_asset_models.read_public_late_evidence(
+            REPO_ROOT, audit_asset_models.PUBLIC_LATE_EDITION, audit_asset_models.PUBLIC_LATE_CUTOFF,
+        )
     )
-    if dated_equity_evidence:
+    if not is_reader and dated_equity_evidence:
         dated_page = render_page_shell(
             title="12 月 3 日晚报港美股后续证据", active_nav="archive", base_prefix="../",
             market_attr="overview", doc_kind="research", total_pool=total_pool,
@@ -15221,7 +15211,9 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     if is_reader and (out_dir / "research").is_dir():
         for res_html_path in sorted((out_dir / "research").glob("*.html")):
             raw_res = res_html_path.read_text(encoding="utf-8")
-            cleaned_res = _strip_lab_links_for_reader(raw_res, base_prefix="../")
+            cleaned_res = scrub_reader_legacy_html(
+                _strip_lab_links_for_reader(raw_res, base_prefix="../")
+            )
             if cleaned_res != raw_res:
                 res_html_path.write_text(cleaned_res, encoding="utf-8")
     archive_html = render_page_shell(
@@ -15400,7 +15392,33 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     # ------------------------------------------------------------------
     # F. Build Global Weather Cockpit (index.html)
     # ------------------------------------------------------------------
-    latest_quotes = market_observation_tape.load_latest(REPO_ROOT)
+    def _tape_may_exceed_formal(repo_root: Path, formal_iso: str | None) -> bool:
+        if not formal_iso:
+            return True
+        try:
+            formal_dt = datetime.fromisoformat(str(formal_iso))
+            if formal_dt.utcoffset() is None:
+                return True
+        except ValueError:
+            return True
+        folder = repo_root / market_observation_tape.FOLDER
+        if not folder.is_dir():
+            return False
+        for pkt_path in sorted(folder.glob("*.json")):
+            try:
+                hdr = json.loads(pkt_path.read_bytes())
+                obs = datetime.fromisoformat(str(hdr.get("observed_through") or ""))
+                if obs.utcoffset() is None or obs > formal_dt:
+                    return True
+            except Exception:
+                return True
+        return False
+
+    latest_quotes = (
+        market_observation_tape.load_latest(REPO_ROOT)
+        if _tape_may_exceed_formal(REPO_ROOT, eq_state.get("as_of_cst"))
+        else {}
+    )
     fresh_front = market_front_page.render(current_brief, updates, latest_quotes)
     cockpit_html = render_page_shell(
         title="全球投研总览 · 六大市场（A/港/美 · 债/金/非美）",

@@ -113,6 +113,52 @@ PHASE_DAG_WAVES: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
 }
 
+# Explicit hard upstream dependencies within each phase.
+# If any active upstream dependency failed (or was blocked), downstream steps are skipped
+# and marked [BLOCKED] rather than consuming stale prior-edition data.
+STEP_DEPENDENCIES: dict[str, tuple[str, ...]] = {
+    "valuations": ("markets", "companies"),
+    "preopen-register": ("valuations",),
+    "cross-market": ("edition-markets", "events"),
+    "market-study": ("edition-markets",),
+    "forecast-study": ("edition-markets", "cross-market"),
+    "sector-challenger": ("edition-markets", "market-study"),
+    "freeze": (
+        "edition-markets",
+        "events",
+        "cross-market",
+        "forecast-study",
+        "market-study",
+        "market-quotes",
+        "sector-challenger",
+        "funding-challenger",
+    ),
+    "stock-challenger": ("stock-study",),
+    "challenger-trials": ("stock-study", "market-challenger", "stock-challenger"),
+    "equity-register": ("stock-study",),
+    "equity-settle": ("stock-study",),
+}
+
+
+def _blocked_dependencies(
+    root: Path,
+    edition: str,
+    step: str,
+    allowed_steps: set[str],
+    failed_steps: set[str],
+) -> list[str]:
+    blocked_by: list[str] = []
+    for dep in STEP_DEPENDENCIES.get(step, ()):
+        if dep not in allowed_steps:
+            continue
+        if dep in failed_steps:
+            blocked_by.append(dep)
+            continue
+        rec = read_record(root, edition, dep)
+        if rec is None or needs_resume(rec) or rec["attempts"][-1]["status"] != "ok":
+            blocked_by.append(dep)
+    return blocked_by
+
 
 def waves_for(edition, phase):
     allowed = set(steps_for(edition, phase))
@@ -534,7 +580,8 @@ def _capture_news_candidates(root, edition, deadline, *, followup=False):
             record = {"edition_id": edition, "collection": collection, "collection_sha256": digest}
             data = (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode()
             target = root / DIRECTORY / edition / name
-            with state_write_lock(root, blocking=False):
+            lock_wait = min(10.0, max(0.0, deadline - time.monotonic()))
+            with state_write_lock(root, blocking=True, timeout=lock_wait):
                 if (time.monotonic() >= deadline or target.exists()
                         or not _news_capture_allowed(
                             root, edition, datetime.now(CST), followup=followup, targets=due)):
@@ -1010,53 +1057,94 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
                 return 1
             return 0
 
+        phase_steps = steps_for(edition, action)
+        allowed_phase_steps = set(phase_steps)
+
         if not batch:
-            for step in steps_for(edition, action):
+            blocked_steps: set[str] = set()
+            for step in phase_steps:
                 if needs_resume(read_record(root, edition, step)):
+                    deps = _blocked_dependencies(root, edition, step, allowed_phase_steps, blocked_steps)
+                    if deps:
+                        blocked_steps.add(step)
+                        print(f"[BLOCKED] {step} 因前置依赖失败或未完成已跳过：{', '.join(deps)}")
+                        continue
                     code = execute(root, edition, step, deadline=deadline)
                     news_code = review_news()
                     print(f"下次继续运行 {action}；每次只执行一项。")
                     return news_code or code
             news_code = review_news()
+            if blocked_steps:
+                print(f"{action} 剩余项目因前置依赖未满足被阻塞：{', '.join(sorted(blocked_steps))}。")
+                return news_code or 1
             closure = _finish_phase(root, edition, action)
             failed = any(read_record(root, edition, step)["attempts"][-1]["status"] == "failed"
-                         for step in steps_for(edition, action))
+                         for step in phase_steps)
             print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
             return news_code or closure or int(failed)
 
         any_failed = False
-        with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
-            news_future = None
-            if (collect_news or followup) and max_workers > 1:
-                news_future = pool.submit(review_news)
-            for wave in waves_for(edition, action):
-                pending = iter(step for step in wave if needs_resume(read_record(root, edition, step)))
-                active = {}
-                while True:
-                    while len(active) < max(1, max_workers) and time.monotonic() < deadline:
-                        step = next(pending, None)
-                        if step is None:
-                            break
-                        future = pool.submit(execute, root, edition, step, deadline=deadline)
-                        active[future] = step
-                    if not active:
-                        break
-                    finished, _ = wait(active, return_when=FIRST_COMPLETED)
-                    for future in finished:
-                        step = active.pop(future)
-                        try:
-                            if future.result() not in (0, RESUMABLE):
-                                any_failed = True
-                        except Exception as exc:
+        failed_steps: set[str] = set()
+        blocked_steps: dict[str, list[str]] = {}
+        eff_workers = max(1, max_workers)
+        news_pool: ThreadPoolExecutor | None = None
+        news_future = None
+        if (collect_news or followup) and eff_workers > 1:
+            news_pool = ThreadPoolExecutor(max_workers=1)
+            news_future = news_pool.submit(review_news)
+        try:
+            with ThreadPoolExecutor(max_workers=eff_workers) as pool:
+                for wave in waves_for(edition, action):
+                    runnable: list[str] = []
+                    for step in wave:
+                        if not needs_resume(read_record(root, edition, step)):
+                            continue
+                        deps = _blocked_dependencies(root, edition, step, allowed_phase_steps, failed_steps)
+                        if deps:
                             any_failed = True
-                            print(f"{step} failed {type(exc).__name__}: {exc}")
-                if time.monotonic() >= deadline or any(needs_resume(read_record(root, edition, s)) for s in wave):
-                    break
-        if news_future is not None and news_future.result():
+                            failed_steps.add(step)
+                            blocked_steps[step] = deps
+                            print(f"[BLOCKED] {step} 因前置依赖失败或未完成已跳过：{', '.join(deps)}")
+                        else:
+                            runnable.append(step)
+                    pending = iter(runnable)
+                    active = {}
+                    while True:
+                        while len(active) < max(1, max_workers) and time.monotonic() < deadline:
+                            step = next(pending, None)
+                            if step is None:
+                                break
+                            future = pool.submit(execute, root, edition, step, deadline=deadline)
+                            active[future] = step
+                        if not active:
+                            break
+                        finished, _ = wait(active, return_when=FIRST_COMPLETED)
+                        for future in finished:
+                            step = active.pop(future)
+                            try:
+                                res_code = future.result()
+                                if res_code not in (0, RESUMABLE):
+                                    any_failed = True
+                                    failed_steps.add(step)
+                            except Exception as exc:
+                                any_failed = True
+                                failed_steps.add(step)
+                                print(f"{step} failed {type(exc).__name__}: {exc}")
+                    if time.monotonic() >= deadline or any(
+                        s not in blocked_steps and needs_resume(read_record(root, edition, s)) for s in wave
+                    ):
+                        break
+        finally:
+            if news_pool is not None:
+                news_pool.shutdown(wait=True)
+        news_rc = 0
+        if news_future is not None:
+            news_rc = news_future.result()
+        elif collect_news or followup:
+            news_rc = review_news()
+        if news_rc:
             return 1
-        if max_workers <= 1 and review_news():
-            return 1
-        remaining = [s for s in steps_for(edition, action) if needs_resume(read_record(root, edition, s))]
+        remaining = [s for s in phase_steps if needs_resume(read_record(root, edition, s))]
         if remaining and any_failed:
             print(f"{action} 执行失败，需排查以上回执或错误。未完成：{', '.join(remaining)}")
             return 1
@@ -1066,7 +1154,7 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
         closure = _finish_phase(root, edition, action)
         if closure:
             return closure
-        failed = [s for s in steps_for(edition, action) if read_record(root, edition, s)["attempts"][-1]["status"] == "failed"]
+        failed = [s for s in phase_steps if read_record(root, edition, s)["attempts"][-1]["status"] == "failed"]
         if failed:
             print(f"{action} 已完成全部尝试，失败项目：{', '.join(failed)}。请查阅回执并核对公开缺数说明。")
         elif not any_failed:

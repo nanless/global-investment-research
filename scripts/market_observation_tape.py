@@ -53,6 +53,12 @@ def _local(value):
     return stamp.replace(tzinfo=CST)
 
 
+def _parse_cfets_dt(value: str) -> datetime:
+    """Parse CFETS showDateCN strings, normalizing unpadded morning hours like '2026-12-16 9:30'."""
+    normalized = re.sub(r"([\sT])(\d):", r"\g<1>0\2:", str(value).strip())
+    return _local(normalized)
+
+
 def _number(value):
     if isinstance(value, str):
         value = value.strip().replace(",", "").removesuffix("%")
@@ -206,7 +212,7 @@ def _cfets_close(raw, code, url):
 
 def _cfets_repo(raw, code, url):
     data = json.loads(raw)
-    observed = _local(data["data"]["showDateCN"])
+    observed = _parse_cfets_dt(data["data"]["showDateCN"])
     row, = [item for item in data["records"] if item["productCode"] == code]
     if datetime.strptime(row["date"], "%y-%m-%d").date() != observed.date():
         raise ValueError("回购利率交易日不符")

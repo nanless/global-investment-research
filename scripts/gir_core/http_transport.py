@@ -17,15 +17,20 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import email.parser
 import gzip
 from hashlib import sha256
+import http.client
 from http.client import IncompleteRead
 import inspect
+import io
+import ipaddress
 import json
 import os
 from pathlib import Path
 import random
 import re
+import socket
 import ssl
 import subprocess
 import sys
@@ -35,7 +40,7 @@ import time
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPSHandler, Request, build_opener, urlopen
 
 from .cas import compress_json_gz
 from .json_io import canonical_bytes, sha256_bytes
@@ -239,8 +244,7 @@ class HostRateLimiter:
     """Thread-safe minimum interval pacer per destination host."""
 
     DEFAULT_HOST_INTERVALS: dict[str, float] = {
-        "data.sec.gov": 0.25,
-        "www.sec.gov": 0.25,
+        "sec.gov": 0.25,
         "api.stlouisfed.org": 0.20,
         "fred.stlouisfed.org": 0.20,
         "api.fiscaldata.treasury.gov": 0.15,
@@ -263,26 +267,149 @@ class HostRateLimiter:
         self._lock = Lock()
         self._next_allowed: dict[str, float] = {}
 
-    def interval_for(self, url: str) -> float:
+    def _resolve_bucket_and_interval(self, url: str) -> tuple[str, float]:
         host = _extract_host(url)
-        return self._host_intervals.get(host, self._default_interval)
+        if not host:
+            return "", self._default_interval
+        if host in self._host_intervals:
+            return host, self._host_intervals[host]
+        parts = host.split(".")
+        for idx in range(1, len(parts) - 1):
+            parent = ".".join(parts[idx:])
+            if parent in self._host_intervals:
+                return parent, self._host_intervals[parent]
+        return host, self._default_interval
+
+    def interval_for(self, url: str) -> float:
+        _, interval = self._resolve_bucket_and_interval(url)
+        return interval
 
     def wait(self, url: str) -> float:
-        host = _extract_host(url)
-        interval = self._host_intervals.get(host, self._default_interval)
-        if interval <= 0:
+        bucket, interval = self._resolve_bucket_and_interval(url)
+        if interval <= 0 or not bucket:
             return 0.0
         with self._lock:
             now = time.monotonic()
-            target = self._next_allowed.get(host, now)
+            target = self._next_allowed.get(bucket, now)
             sleep_for = max(0.0, target - now)
-            self._next_allowed[host] = max(now, target) + interval
+            self._next_allowed[bucket] = max(now, target) + interval
         if sleep_for > 0:
             time.sleep(sleep_for)
         return sleep_for
 
 
 _LIMITER = HostRateLimiter()
+
+_CGNAT_NETWORK = ipaddress.IPv4Network("100.64.0.0/10")
+
+
+def _is_public_ip(raw_ip: str) -> bool:
+    if not raw_ip or "%" in raw_ip:
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(raw_ip.strip("[]"))
+    except ValueError:
+        return False
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
+        return False
+    return (
+        ip_obj.is_global
+        and not ip_obj.is_private
+        and not ip_obj.is_loopback
+        and not ip_obj.is_link_local
+        and not ip_obj.is_multicast
+        and not ip_obj.is_reserved
+        and not ip_obj.is_unspecified
+    )
+
+
+def resolve_and_validate_public_ips(host: str, port: int = 443) -> list[str]:
+    """Resolve `host` via `socket.getaddrinfo` and reject any private/loopback/link-local/CGNAT/reserved IP."""
+    cleaned = (host or "").strip().lower().rstrip(".")
+    if cleaned.startswith("[") and cleaned.endswith("]"):
+        cleaned = cleaned[1:-1]
+    if not cleaned:
+        raise ValueError("Empty hostname for public IP validation")
+    infos = socket.getaddrinfo(cleaned, port, type=socket.SOCK_STREAM)
+    seen: list[str] = []
+    for _family, _socktype, _proto, _canonname, sockaddr in infos:
+        ip_str = str(sockaddr[0])
+        if not _is_public_ip(ip_str):
+            raise ValueError(f"Refusing non-public IP {ip_str!r} resolved for host {cleaned!r}")
+        if ip_str not in seen:
+            seen.append(ip_str)
+    if not seen:
+        raise ValueError(f"DNS resolution returned no addresses for host {cleaned!r}")
+    return seen
+
+
+class PinningHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection that validates resolved IPs as public and pins the socket directly to them."""
+
+    def connect(self) -> None:
+        pinned_ips = resolve_and_validate_public_ips(self.host, self.port)
+        last_err: OSError | None = None
+        sock = None
+        for ip in pinned_ips:
+            try:
+                sock = socket.create_connection((ip, self.port), self.timeout, self.source_address)
+                break
+            except OSError as exc:
+                last_err = exc
+        if sock is None:
+            if last_err is not None:
+                raise last_err
+            raise OSError(f"Failed to connect to any validated IP for {self.host}")
+        self.sock = sock
+        if self._tunnel_host:
+            server_hostname = self._tunnel_host
+            self._tunnel()
+        else:
+            server_hostname = self.host
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=server_hostname)
+
+
+class PinningHTTPSHandler(HTTPSHandler):
+    """urllib HTTPSHandler enforcing public-IP DNS pinning against DNS rebinding."""
+
+    def __init__(self, *, context: ssl.SSLContext | None = None, debuglevel: int = 0) -> None:
+        super().__init__(debuglevel=debuglevel, context=context or build_ssl_context())
+
+    def https_open(self, req: Request):
+        return self.do_open(PinningHTTPSConnection, req, context=self._context)
+
+
+def _opener_uses_pinning(opener: Any) -> bool:
+    if opener is None:
+        return False
+    if getattr(opener, "_uses_pinning_https", None) is True:
+        return True
+    for candidate in (opener, getattr(opener, "__self__", None)):
+        handlers = getattr(candidate, "handlers", None)
+        if isinstance(handlers, (list, tuple)) and any(
+            isinstance(h, PinningHTTPSHandler) for h in handlers
+        ):
+            return True
+    return False
+
+
+def _check_not_sunset_endpoint(url: str) -> None:
+    if not url:
+        return
+    try:
+        from scripts.providers.l1_registry import is_sunset_endpoint
+    except ImportError:
+        try:
+            from providers.l1_registry import is_sunset_endpoint  # type: ignore[no-redef]
+        except ImportError:
+            return
+    hit = is_sunset_endpoint(url)
+    if hit is not None:
+        raise ValueError(
+            f"Refusing decommissioned L4 sunset endpoint ({hit['id']}): {redact_secrets(url)}"
+        )
 
 
 @dataclass(frozen=True)
@@ -362,6 +489,30 @@ def _read_bounded(response: Any, max_bytes: int, oversize_error: str | None = No
     return body
 
 
+_CURL_STATUS_LINE_RE = re.compile(r"^HTTP/\d(?:\.\d)?\s+(\d{3})(?:\s+(.*))?$")
+_REDIRECT_HTTP_CODES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
+
+
+def _parse_curl_header_dump(raw_headers: bytes) -> tuple[int | None, str, Any]:
+    """Parse the final HTTP response status & headers from curl `--dump-header` output."""
+    if not raw_headers:
+        return None, "", None
+    text = raw_headers.decode("iso-8859-1", errors="replace").replace("\r\n", "\n")
+    blocks = [blk.strip("\n") for blk in text.split("\n\n") if blk.strip()]
+    http_blocks = [blk for blk in blocks if blk.lstrip().startswith("HTTP/")]
+    if not http_blocks:
+        return None, "", None
+    lines = http_blocks[-1].splitlines()
+    match = _CURL_STATUS_LINE_RE.match(lines[0].strip())
+    if not match:
+        return None, "", None
+    status_code = int(match.group(1))
+    reason = (match.group(2) or "").strip()
+    header_body = "\n".join(lines[1:]) + "\n"
+    parsed_headers = email.parser.Parser().parsestr(header_body)
+    return status_code, reason, parsed_headers
+
+
 def curl_read(
     url: str | Request,
     *,
@@ -369,6 +520,7 @@ def curl_read(
     timeout: float | int = 15,
     max_bytes: int = MAX_RESPONSE_BYTES,
     follow_redirects: bool = True,
+    resolve_ip: str | None = None,
     cause: BaseException | None = None,
 ) -> bytes:
     """Fetch a public HTTPS GET resource using verified `/usr/bin/curl` (binary-safe)."""
@@ -394,32 +546,66 @@ def curl_read(
         resolved = build_headers(full_url, headers) if headers is None else enforce_sec_headers(full_url, headers)
         header_items = list(resolved.items())
 
+    resolve_args: list[str] = []
+    if resolve_ip is not None:
+        cleaned_ip = str(resolve_ip).strip().strip("[]")
+        if not _is_public_ip(cleaned_ip):
+            raise ValueError(f"Refusing non-public resolve_ip {resolve_ip!r} for curl_read")
+        parsed = _safe_urlparse(full_url)
+        host = (parsed.hostname or "").lower().rstrip(".") if parsed is not None else ""
+        port = (parsed.port or 443) if parsed is not None else 443
+        if not host:
+            raise ValueError(f"Cannot pin curl --resolve without hostname in {redact_secrets(full_url)}")
+        formatted_ip = f"[{cleaned_ip}]" if ":" in cleaned_ip else cleaned_ip
+        resolve_args = ["--resolve", f"{host}:{port}:{formatted_ip}"]
+
     safe_url = redact_secrets(full_url)
     header_args = [arg for k, v in header_items for arg in ("-H", f"{k}: {v}")]
-    cmd = ["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location"]
-    if not follow_redirects:
-        cmd.extend(["--max-redirs", "0"])
+    cmd = ["/usr/bin/curl", "--fail", "--silent", "--show-error"]
+    hdr_path: Path | None = None
+    if follow_redirects:
+        cmd.append("--location")
+    else:
+        fd, tmp_hdr = tempfile.mkstemp(prefix="gir_curl_hdr_", suffix=".txt")
+        os.close(fd)
+        hdr_path = Path(tmp_hdr)
+        cmd.extend(["--max-redirs", "0", "--dump-header", str(hdr_path)])
     cmd.extend([
         "--proto", "=https",
         "--proto-redir", "=https",
         "--max-filesize", str(max_bytes),
         "--max-time", str(timeout),
+        *resolve_args,
         *header_args,
         full_url,
     ])
     try:
-        result = subprocess.run(cmd, capture_output=True, timeout=float(timeout) + 2.0)
-    except subprocess.TimeoutExpired:
-        raise TimeoutError(f"curl timed out for {safe_url}") from None
-    if result.returncode:
-        stderr = redact_secrets(result.stderr.decode(errors="replace").strip())
-        match = _CURL_HTTP_ERROR_RE.search(stderr)
-        if match:
-            raise HTTPError(safe_url, int(match[1]), stderr, None, None) from cause
-        raise OSError(stderr or f"curl exited with code {result.returncode} for {safe_url}") from cause
-    if len(result.stdout) > max_bytes:
-        raise ValueError(f"HTTP response exceeded {max_bytes} byte limit")
-    return result.stdout
+        try:
+            result = subprocess.run(cmd, capture_output=True, timeout=float(timeout) + 2.0)
+        except subprocess.TimeoutExpired:
+            raise TimeoutError(f"curl timed out for {safe_url}") from None
+        if result.returncode:
+            stderr = redact_secrets(result.stderr.decode(errors="replace").strip())
+            match = _CURL_HTTP_ERROR_RE.search(stderr)
+            if match:
+                raise HTTPError(safe_url, int(match[1]), stderr, None, None) from cause
+            raise OSError(stderr or f"curl exited with code {result.returncode} for {safe_url}") from cause
+        if hdr_path is not None and hdr_path.is_file():
+            status_code, reason, resp_headers = _parse_curl_header_dump(hdr_path.read_bytes())
+            if status_code in _REDIRECT_HTTP_CODES:
+                raise HTTPError(
+                    safe_url,
+                    status_code,
+                    redact_secrets(reason or f"HTTP {status_code}"),
+                    resp_headers,
+                    io.BytesIO(result.stdout),
+                ) from cause
+        if len(result.stdout) > max_bytes:
+            raise ValueError(f"HTTP response exceeded {max_bytes} byte limit")
+        return result.stdout
+    finally:
+        if hdr_path is not None:
+            hdr_path.unlink(missing_ok=True)
 
 
 def read_request(
@@ -433,15 +619,25 @@ def read_request(
     empty_error: str | None = None,
     oversize_error: str | None = None,
     opener: Callable[..., Any] | None = None,
+    allow_sunset: bool = False,
+    pin_public_ip: bool = False,
 ) -> bytes:
     """Execute one verified HTTP/HTTPS request with OpenSSL 3.x hardening & curl fallback."""
     if max_bytes <= 0:
         raise ValueError("max_bytes must be positive")
     full_url = request.full_url
+    if not allow_sunset:
+        _check_not_sunset_endpoint(full_url)
     safe_url = redact_secrets(full_url)
     is_https = _is_https_url(full_url)
-    active_opener = opener if opener is not None else urlopen
     ctx = build_ssl_context() if is_https else None
+    if opener is not None:
+        active_opener = opener
+    elif pin_public_ip and is_https:
+        active_opener = build_opener(PinningHTTPSHandler(context=ctx)).open
+    else:
+        active_opener = urlopen
+    effective_pin = bool(pin_public_ip or _opener_uses_pinning(active_opener))
 
     try:
         with call_opener(active_opener, request, timeout=timeout, context=ctx) as response:
@@ -474,12 +670,19 @@ def read_request(
             exc.reason = redact_secrets(exc.reason)
         if not should_curl_fallback(full_url, request.get_method(), exc):
             raise
+        pinned_ip: str | None = None
+        if effective_pin:
+            parsed = _safe_urlparse(full_url)
+            host = (parsed.hostname or "") if parsed is not None else ""
+            port = (parsed.port or 443) if parsed is not None else 443
+            pinned_ip = resolve_and_validate_public_ips(host, port)[0]
         try:
             body = curl_read(
                 request,
                 timeout=timeout,
                 max_bytes=max_bytes,
-                follow_redirects=(follow_redirects and not require_exact_url),
+                follow_redirects=(False if effective_pin else (follow_redirects and not require_exact_url)),
+                resolve_ip=pinned_ip,
                 cause=exc,
             )
         except FileNotFoundError:
@@ -529,10 +732,14 @@ def fetch_bytes(
     data: bytes | None = None,
     opener: Callable[..., Any] | None = None,
     reader: Callable[..., bytes] | None = None,
+    allow_sunset: bool = False,
+    pin_public_ip: bool = False,
 ) -> bytes:
     """Fetch raw bytes with SEC headers, per-host pacing, TLS hardening, curl fallback & retries."""
     if max_bytes <= 0:
         raise ValueError("max_bytes must be positive")
+    if not allow_sunset:
+        _check_not_sunset_endpoint(url)
     reader_kwargs: dict[str, Any] = {}
     if reader is not None:
         if _accepts_keyword(reader, "max_bytes"):
@@ -562,6 +769,8 @@ def fetch_bytes(
                 max_bytes=max_bytes,
                 follow_redirects=follow_redirects,
                 opener=opener,
+                allow_sunset=allow_sunset,
+                pin_public_ip=pin_public_ip,
             )
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
@@ -590,6 +799,7 @@ def fetch_with_receipt(
     opener: Callable[..., Any] | None = None,
     reader: Callable[..., bytes] | None = None,
     now_fn: Callable[[], datetime] | None = None,
+    pin_public_ip: bool = False,
 ) -> tuple[bytes, FetchReceipt]:
     """Fetch raw bytes and return `(payload, FetchReceipt)` with redacted URL & SHA-256."""
     body = fetch_bytes(
@@ -605,6 +815,7 @@ def fetch_with_receipt(
         data=data,
         opener=opener,
         reader=reader,
+        pin_public_ip=pin_public_ip,
     )
     now = now_fn() if now_fn is not None else datetime.now(timezone.utc)
     receipt = FetchReceipt(
@@ -629,6 +840,7 @@ def fetch_json(
     opener: Callable[..., Any] | None = None,
     reader: Callable[..., bytes] | None = None,
     now_fn: Callable[[], datetime] | None = None,
+    pin_public_ip: bool = False,
 ) -> tuple[Any, FetchReceipt]:
     """Fetch UTF-8 JSON and return `(parsed_json, FetchReceipt)`."""
     raw, receipt = fetch_with_receipt(
@@ -643,6 +855,7 @@ def fetch_json(
         opener=opener,
         reader=reader,
         now_fn=now_fn,
+        pin_public_ip=pin_public_ip,
     )
     return json.loads(raw.decode("utf-8")), receipt
 
@@ -655,10 +868,13 @@ def receive_strict(
     max_bytes: int = MAX_RESPONSE_BYTES,
     opener: Callable[..., Any] | None = None,
     now_fn: Callable[[], datetime] | None = None,
+    allow_sunset: bool = False,
 ) -> tuple[bytes, FetchReceipt]:
     """Read an exact non-redirected HTTPS response under strict byte and total-time budgets."""
     if max_bytes <= 0:
         raise ValueError("max_bytes must be positive")
+    if not allow_sunset:
+        _check_not_sunset_endpoint(url)
     deadline = time.monotonic() + timeout
     request = Request(url, headers=build_headers(url, headers))
     is_https = _is_https_url(url)
@@ -1200,6 +1416,8 @@ __all__ = [
     "MAX_CAS_ENVELOPE_BYTES",
     "MAX_RESPONSE_BYTES",
     "PRICE_BASIS_VALUES",
+    "PinningHTTPSConnection",
+    "PinningHTTPSHandler",
     "RETRYABLE_HTTP_CODES",
     "SEC_USER_AGENT",
     "_LIMITER",
@@ -1219,6 +1437,7 @@ __all__ = [
     "receive_strict",
     "redact_secrets",
     "redact_url_secrets",
+    "resolve_and_validate_public_ips",
     "sec_accession_key",
     "sec_user_agent",
     "should_curl_fallback",

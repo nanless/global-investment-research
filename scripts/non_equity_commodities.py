@@ -6,6 +6,7 @@ import argparse
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 import csv
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
@@ -19,8 +20,10 @@ import math
 import os
 from pathlib import Path
 import re
-from urllib.parse import quote, urlencode, urljoin
-from urllib.error import HTTPError
+import ssl
+import time as _time
+from urllib.parse import quote, urlencode, urljoin, urlsplit
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -28,12 +31,28 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from . import fetch_kline_data as kl
+    from .gir_core.http_transport import (
+        HostRateLimiter,
+        MAX_RESPONSE_BYTES,
+        RETRYABLE_HTTP_CODES,
+        build_ssl_context,
+        call_opener,
+        fetch_with_receipt,
+    )
     from .non_equity_rates import read_payloads, settlement_receipts
     from .providers import eia_weekly_inventory
     from .providers.eia_fallback import is_gold_only_receipt
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import fetch_kline_data as kl
+    from gir_core.http_transport import (
+        HostRateLimiter,
+        MAX_RESPONSE_BYTES,
+        RETRYABLE_HTTP_CODES,
+        build_ssl_context,
+        call_opener,
+        fetch_with_receipt,
+    )
     from non_equity_rates import read_payloads, settlement_receipts
     from providers import eia_weekly_inventory
     from providers.eia_fallback import is_gold_only_receipt
@@ -257,15 +276,93 @@ def _parse_warehouse_int(raw):
     return int(dec)
 
 
+_NO_RATE_LIMIT = HostRateLimiter(default_interval_s=0.0, host_intervals={})
+_CCB_LEGACY_TLS_HOSTS = frozenset({"www.ccb.com"})
+
+
 def download(url, referer=None):
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": referer or url})
-    with urlopen(req, timeout=15) as res:
-        body = res.read()
+    body, receipt = fetch_with_receipt(
+        url,
+        headers={"User-Agent": "Mozilla/5.0", "Referer": referer or url},
+        timeout=15,
+        retries=2,
+        backoff_base=0.5,
+        rate_limiter=_NO_RATE_LIMIT,
+        opener=urlopen,
+        now_fn=lambda: datetime.now(timezone.utc),
+    )
     return body, {
-        "url": _redact_api_key(url),
-        "received_at": now(),
-        "source_sha256": sha256(body).hexdigest(),
+        "url": _redact_api_key(receipt.url),
+        "received_at": receipt.received_at,
+        "source_sha256": receipt.source_sha256,
     }
+
+
+_DEFAULT_DOWNLOAD = download
+
+
+def _fetch_worldbank_bytes(url, referer=None):
+    """Fetch World Bank CMO resources through unified http_transport (OpenSSL 3.x + macOS curl fallback)."""
+    body, receipt = fetch_with_receipt(
+        url,
+        headers={"User-Agent": "Mozilla/5.0", "Referer": referer or url},
+        timeout=20,
+        retries=2,
+        backoff_base=0.5,
+        rate_limiter=_NO_RATE_LIMIT,
+        opener=urlopen,
+        now_fn=lambda: datetime.now(timezone.utc),
+    )
+    return body, {
+        "url": _redact_api_key(receipt.url),
+        "received_at": receipt.received_at,
+        "source_sha256": receipt.source_sha256,
+    }
+
+
+def _ccb_legacy_ssl_context(url: str) -> ssl.SSLContext:
+    """Narrow host-allowlisted legacy TLS context for www.ccb.com ONLY (strict cert + hostname checks)."""
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme.lower() != "https" or host not in _CCB_LEGACY_TLS_HOSTS:
+        raise ValueError(
+            f"OP_LEGACY_SERVER_CONNECT is restricted strictly to www.ccb.com, got {url!r}"
+        )
+    ctx = build_ssl_context()
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0)
+    return ctx
+
+
+def _download_ccb(url: str, referer: str | None = None, *, retries: int = 2, backoff_base: float = 0.5):
+    ctx = _ccb_legacy_ssl_context(url)
+    req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": referer or url})
+    total_attempts = 1 + max(0, int(retries))
+    last_exc: Exception | None = None
+    for attempt in range(total_attempts):
+        try:
+            with call_opener(urlopen, req, timeout=15, context=ctx) as res:
+                body = res.read(MAX_RESPONSE_BYTES + 1)
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise ValueError(f"HTTP response exceeded {MAX_RESPONSE_BYTES} byte limit")
+            return body, {
+                "url": _redact_api_key(url),
+                "received_at": now(),
+                "source_sha256": sha256(body).hexdigest(),
+            }
+        except HTTPError as exc:
+            last_exc = exc
+            if attempt + 1 >= total_attempts or exc.code not in RETRYABLE_HTTP_CODES:
+                raise
+        except (URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt + 1 >= total_attempts:
+                raise
+        if backoff_base > 0:
+            _time.sleep(min(4.0, backoff_base * (2 ** attempt)))
+    assert last_exc is not None
+    raise last_exc
 
 
 def price_number(v, allow_signed=False):
@@ -447,8 +544,9 @@ def worldbank(raw):
 
 def worldbank_source():
     url = WB
+    fetcher = _fetch_worldbank_bytes if download is _DEFAULT_DOWNLOAD else download
     try:
-        page, _ = download(WEB["worldbank"])
+        page, _ = fetcher(WEB["worldbank"])
         published = re.search(
             r'https://thedocs\.worldbank\.org/[^"\s<>]+/CMO-Historical-Data-Monthly\.xlsx',
             page.decode(),
@@ -457,7 +555,7 @@ def worldbank_source():
             url = published.group()
     except (UnicodeError, OSError):
         pass
-    raw, rec = download(url)
+    raw, rec = fetcher(url, WEB["worldbank"])
     return {**rec, "series": worldbank(raw)}
 
 
@@ -616,15 +714,30 @@ def weekly_inventory_fallback(identifier, name):
         urls = [provider.OIL_URL.format(year=day.year, day=day.strftime("%Y_%m_%d"))
                 for day in (wednesday, wednesday - timedelta(days=7))]
     for url in urls:
+        def _checked_opener(req, *, timeout=10, context=None, _url=url):
+            resp = call_opener(urlopen, req, timeout=timeout, context=context)
+            final_url = resp.geturl() if hasattr(resp, "geturl") else _url
+            if (not provider.source_matches(identifier, final_url)
+                    or (identifier == "oil_inventory" and final_url != _url)):
+                with contextlib.suppress(Exception):
+                    resp.close()
+                raise ValueError("EIA weekly report redirected outside the expected source")
+            return resp
+
         try:
-            with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as response:
-                final_url = response.geturl()
-                if (not provider.source_matches(identifier, final_url)
-                        or (identifier == "oil_inventory" and final_url != url)):
-                    raise ValueError("EIA weekly report redirected outside the expected source")
-                raw = response.read(180_000)
-                received = now()
-            return provider.make_indicator(identifier, name, url, raw, received)
+            raw, receipt = fetch_with_receipt(
+                url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=10,
+                max_bytes=180_000,
+                retries=1,
+                backoff_base=0.5,
+                follow_redirects=(identifier != "oil_inventory"),
+                rate_limiter=_NO_RATE_LIMIT,
+                opener=_checked_opener,
+                now_fn=lambda: datetime.now(timezone.utc),
+            )
+            return provider.make_indicator(identifier, name, url, raw, receipt.received_at)
         except (OSError, ValueError):
             continue
     return None
@@ -2165,7 +2278,8 @@ def capture_retail(root):
     ]:
         url = "https://www.ccb.com/cn/home/news/" + filename
         try:
-            data, rec = download(url, portal)
+            fetcher = _download_ccb if download is _DEFAULT_DOWNLOAD else download
+            data, rec = fetcher(url, portal)
             items = ET.fromstring(data).findall(".//ReferencePriceSettlement")
             if product == "标准建行金":
                 row = next(

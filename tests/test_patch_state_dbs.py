@@ -2226,7 +2226,7 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
     def test_permissions_json_includes_new_patch_state_dbs_commands_safely(self):
         repo = Path(__file__).resolve().parent.parent
         perms = json.loads((repo / "automations" / "permissions.json").read_text("utf-8"))
-        self.assertEqual(len(perms), 56)
+        self.assertEqual(len(perms), install_sidecars.PERMISSION_GRANT_COUNT)
         self.assertIn("command(python3 __REPO_ROOT__/scripts/fetch_kline_data.py)", perms)
         self.assertIn("command(__PYTHON_BIN__ __REPO_ROOT__/scripts/fetch_kline_data.py)", perms)
         for verb in (
@@ -2278,6 +2278,15 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
 
             mid_ed = "2099-12-31_1130"
             gold_obj = json.loads((sandbox / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+            refs = (gold_obj.get("gold_dual_track") or {}).get("input_receipts")
+            if isinstance(refs, dict):
+                for rec_rel in (
+                    f"gold/evidence/{refs.get('dfii10_sha256')}.csv",
+                    f"equity/state/non_equity_commodities/{refs.get('commodity_sha256')}.json",
+                ):
+                    if (real_root / rec_rel).is_file():
+                        (sandbox / rec_rel).parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(real_root / rec_rel, sandbox / rec_rel)
             live_gold_locked = (
                 gold_obj.get("tier_code") == "Tier 0" or gold_obj.get("new_buy_allowed") is False
             )

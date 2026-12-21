@@ -277,47 +277,9 @@ _REPORT_CUTOFF_RE = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?:\s|$)")
 _FLAGSHIP_CUTOFF_RE = re.compile(r"(\d{4}-\d{2}-\d{2}|\d{4}年\d{1,2}月\d{1,2}日) +(\d{2}:\d{2})(?!\d)")
 
 _CHART_PLACEHOLDER_RE = re.compile(r"<!--\s*CHART_[AHU]\d+\s*-->")
-_GOLD_ACTIVE_BUY_RE = re.compile(
-    r"(?:(?:补齐|补足)\s*(?:[0-9一二两三半成%–\-~约近超]*\s*)?"
-    r"(?:(?:现货|实物|纸|积存)?(?:黄金|金仓|金矿股?|黄金股)|"
-    r"(?:518660|518880|518850|159934|159937|518800|517520|159562|02840|03081|"
-    r"(?<![A-Za-z])(?:GLD|IAU|IAUM|GLDM|IGLN|GDX|GDXJ|NEM)(?![A-Za-z])))"
-    r"(?!\s*(?:免五|佣金|费率|折溢价|护栏|规则|口径|条款|说明|数据|披露|对比|清单|铁律|提示|警示|文档|基准|锚点))"
-    r"|(?:买入|买进|加仓|加配|抄底|逢低买|低吸|布局|上车|新买|买|定投|配置|配仓|建仓|吸纳|购入)"
-    r"\s*(?:[0-9一二两三半成%–\-~约近超]*\s*)?"
-    r"(?:(?:现货|实物|纸|积存)?(?:黄金|金仓|金矿股?|黄金股)|"
-    r"(?:518660|518880|518850|159934|159937|518800|517520|159562|02840|03081|"
-    r"(?<![A-Za-z])(?:GLD|IAU|IAUM|GLDM|IGLN|GDX|GDXJ|NEM)(?![A-Za-z]))))",
-    flags=re.IGNORECASE,
-)
-_GOLD_DEFER_GUARD_RE = re.compile(
-    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|暂停|先别|别|不能|不可|不得|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|(?<![0-9.])0%\s*(?:严禁|禁止|锁定)?|零配|未在黄金红灯停期|不)"
-    r"(?:追高芯片[与或])?(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|同步|直接|冲动|抢跑|追高|凭感觉|猜底|盲目)*"
-    r"(?:(?:新买|买入|加仓|抄底|定投|配置|配仓|建仓|补齐|低吸|布局|上车)[/／、与及和或])?[\s“‘「\x22*_]*$"
-    r"|(?:严禁|禁止|不得|不可|切忌|切勿|勿|暂不|不要|别)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,16}(?:与|及|和|或|、|/|／)(?:抢跑|盲目|提前|追高|再|去|主动|新)*[\s“‘「\x22*_]*$"
-    r"|(?:等到?|待).{0,14}(?:黄灯|绿灯|解锁)(?:亮起|确认)?(?:后)?(?:再|才)?(?:分批|择机|恢复|重启|再)*[\s“‘「\x22]*$"
-    r"|(?:黄灯|绿灯|解锁|过四关|全部过关)(?:亮起|确认)?后(?:再|才)?(?:分批|择机|恢复|重启|再)*[\s“‘「\x22]*$"
-    r"|(?:原稿曾建议|原稿曾考虑|过去曾建议|曾建议)[\s“‘「\x22]*$"
-)
 _GOLD_MINER_TICKERS_RE = re.compile(
     r"(?:NEM|FCX|纽蒙特|山东黄金|中金黄金|赤峰黄金|山金国际|紫金黄金|紫金矿业|招金|老铺黄金|周大福|"
     r"GLD|GLDM|IAU|IAUM|IGLN|GDX|GDXJ|518660|518880|518850|518800|517520|159934|159937|159562|02840|03081|02899|06181|01929)",
-    flags=re.IGNORECASE,
-)
-_CRYPTO_ACTIVE_BUY_RE = re.compile(
-    r"(?:补齐|补足|买入|买进|加仓|加配|抄底|逢低买|低吸|布局|上车|新买|买|定投|配置|配仓|建仓|吸纳|购入|做多)"
-    r"\s*(?:[0-9一二两三半成%–\-~约近超少量小批分批]*\s*)?"
-    r"(?:(?:现货|数字|虚拟|加密)?(?:比特币|以太坊|虚拟货币|加密货币|数字货币|加密资产|稳定币)|"
-    r"(?<![A-Za-z0-9])(?:BTC|ETH|USDT|USDC|IBIT|FBTC)(?![A-Za-z0-9]))"
-    r"|\b(?:buy|add|accumulate|allocate(?:\s+to)?|dca\s+into)\s+(?:btc|bitcoin|eth|ethereum|usdt|crypto(?:currency)?)\b",
-    flags=re.IGNORECASE,
-)
-_CRYPTO_NEGATION_GUARD_RE = re.compile(
-    r"(?:严禁|禁止|切忌|切勿|不得|不可|绝不|决不|不允许)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,18}[\s“‘「\x22*_]*$"
-    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|(?<![0-9.])0%\s*(?:严禁|禁止)?|零配|不)"
-    r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|参与|涉及|尝试|建议|允许|新增|直接|盲目|变相|可|得|准|要|会|宜|应|能)*"
-    r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|低吸|布局|上车|交易|炒作|买卖|持有)[/／、与及和或])?[\s“‘「\x22*_]*$"
-    r"|\b(?:do\s+not|never|must\s+not|should\s+not|prohibit(?:ed|s)?|ban(?:ned|s)?|forbid(?:den|s)?)\s+(?:from\s+)?[\w\s]{0,24}$",
     flags=re.IGNORECASE,
 )
 
@@ -665,14 +627,24 @@ def _parse_daily_visual_directives(
     return valid_specs, errs
 
 
+def _compliance_firewall():
+    _repo_str = str(BASE_DIR.parent)
+    if _repo_str not in sys.path:
+        sys.path.insert(0, _repo_str)
+    from scripts.gir_core import compliance_firewall as _cf
+    return _cf
+
+
 def _check_bare_impact_tier_daily(filename: str, body: str, visual_specs: list[tuple[int, dict]]) -> list[str]:
     """Reject raw internal priority tags (P0/P1/P2) in equity daily prose and DAILY_VISUAL visible JSON strings."""
+    cf = _compliance_firewall()
     errs: list[str] = []
     prose_only = _DAILY_VISUAL_BLOCK_RE.sub(lambda m: "\n" * m.group(0).count("\n"), body)
     prose_only = re.sub(r"```.*?```", lambda m: "\n" * m.group(0).count("\n"), prose_only, flags=re.DOTALL)
     for ln_no, ln in enumerate(prose_only.splitlines(), 1):
         scan_ln = re.sub(r"`[^`]+`", "", ln)
         scan_ln = re.sub(r"https?://[^\s)\]>]+", "", scan_ln)
+        scan_ln = cf.mask_credit_rating_a2p2(scan_ln)
         m_tier = _BARE_IMPACT_TIER_RE.search(scan_ln)
         if m_tier:
             errs.append(
@@ -683,6 +655,7 @@ def _check_bare_impact_tier_daily(filename: str, body: str, visual_specs: list[t
             spec, f"{filename}:DAILY_VISUAL#{vidx}", skip_keys=_DAILY_VISUAL_STYLE_SKIP_KEYS
         ):
             scan_val = re.sub(r"https?://[^\s)\]>]+", "", sval)
+            scan_val = cf.mask_credit_rating_a2p2(scan_val)
             m_tier = _BARE_IMPACT_TIER_RE.search(scan_val)
             if m_tier:
                 errs.append(
@@ -1317,70 +1290,48 @@ def _scan_text_for_gold_buy(
     allow_left_track_a: bool = False,
     max_cap_pct: float = 7.0,
 ) -> list[str]:
-    if allow_left_track_a:
-        _repo_str = str(BASE_DIR.parent)
-        if _repo_str not in sys.path:
-            sys.path.insert(0, _repo_str)
-        from scripts.gir_core.gold_authorization import gold_left_track_a_clause_allowed
-    else:
-        gold_left_track_a_clause_allowed = lambda *_a, **_kw: False  # noqa: E731
-
+    cf = _compliance_firewall()
     found: list[str] = []
-    for idx, ln in enumerate(text.splitlines(), 1):
-        clean_ln = re.sub(r"[*`]", "", ln)
-        line_bad = False
-        for sent in re.split(r"[。！？；|]+", clean_ln):
-            if not sent.strip():
-                continue
-            prev_seg = ""
-            for seg in re.split(r"[，,]+", sent):
-                seg_s = seg.strip()
-                if not seg_s:
-                    continue
-                seg_actions = list(_GOLD_ACTIVE_BUY_RE.finditer(seg_s))
-                for action in seg_actions:
-                    prefix = re.split(r"[、]", seg_s[:action.start()])[-1]
-                    if _GOLD_DEFER_GUARD_RE.search(prefix):
-                        continue
-                    if allow_left_track_a and len(seg_actions) <= 1:
-                        if gold_left_track_a_clause_allowed(
-                            seg_s, allow_left_track_a=True, max_cap_pct=max_cap_pct
-                        ):
-                            continue
-                        if prev_seg and not _GOLD_ACTIVE_BUY_RE.search(prev_seg):
-                            if gold_left_track_a_clause_allowed(
-                                f"{prev_seg}，{seg_s}",
-                                allow_left_track_a=True,
-                                max_cap_pct=max_cap_pct,
-                            ):
-                                continue
-                    line_bad = True
-                    break
-                if line_bad:
-                    break
-                prev_seg = seg_s
-            if line_bad:
-                break
-        if line_bad:
+    seen_lines: set[int] = set()
+    lines = text.splitlines()
+    for hit in cf.scan_gold_violations(
+        text,
+        allow_left_track_a=allow_left_track_a,
+        max_cap_pct=max_cap_pct,
+        gold_report_context=False,
+    ):
+        ln_no = int(hit["line"])
+        if ln_no in seen_lines:
+            continue
+        seen_lines.add(ln_no)
+        raw_ln = lines[ln_no - 1].strip() if 1 <= ln_no <= len(lines) else hit["snippet"]
+        if hit["rule"] == "gold_track_a_conflict":
             found.append(
-                f"Gate C2 跨项目硬冲突 ({label}:L{idx})：黄金当前为红灯停（new_buy_allowed=false），"
-                f"权益侧严禁下达新买/补足黄金指令 -> {ln.strip()[:72]}"
+                f"Gate C2 跨项目硬冲突 ({label}:L{ln_no})：黄金左侧 Track A 产品或额度未获授权 -> {raw_ln[:72]}"
+            )
+        else:
+            found.append(
+                f"Gate C2 跨项目硬冲突 ({label}:L{ln_no})：黄金当前为红灯停（new_buy_allowed=false），"
+                f"权益侧严禁下达新买/补足黄金指令 -> {raw_ln[:72]}"
             )
     return found
 
 
 def _scan_text_for_crypto_buy(label: str, text: str) -> list[str]:
+    cf = _compliance_firewall()
     found: list[str] = []
-    for idx, ln in enumerate(text.splitlines(), 1):
-        clean_ln = re.sub(r"[*`]", "", ln)
-        for action in _CRYPTO_ACTIVE_BUY_RE.finditer(clean_ln):
-            prefix = re.split(r"[。！？；，,|]", clean_ln[:action.start()])[-1]
-            if not _CRYPTO_NEGATION_GUARD_RE.search(prefix):
-                found.append(
-                    f"Gate 4 失败 ({label}:L{idx})：违反央行银发〔2026〕42号合规红线，"
-                    f"中国大陆严禁个人配仓/买入虚拟货币 -> {ln.strip()[:72]}"
-                )
-                break
+    seen_lines: set[int] = set()
+    lines = text.splitlines()
+    for hit in cf.scan_crypto_violations(text):
+        ln_no = int(hit["line"])
+        if ln_no in seen_lines:
+            continue
+        seen_lines.add(ln_no)
+        raw_ln = lines[ln_no - 1].strip() if 1 <= ln_no <= len(lines) else hit["snippet"]
+        found.append(
+            f"Gate 4 失败 ({label}:L{ln_no})：违反央行银发〔2026〕42号合规红线，"
+            f"中国大陆严禁个人配仓/买入虚拟货币 -> {raw_ln[:72]}"
+        )
     return found
 
 
@@ -1695,7 +1646,22 @@ def _check_cross_project_gold(targets: list[Path], *, precheck: bool) -> tuple[l
                         errs.extend(_scan_text_for_gold_buy(jpath, sval, allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
         idx_path = DAILY_DIR / "INDEX.md"
         if idx_path.exists():
-            errs.extend(_scan_text_for_gold_buy(idx_path.name, idx_path.read_text(encoding="utf-8"), allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
+            cur_ed_key = str((st or {}).get("edition_id") or "")[:15]
+            idx_lines = idx_path.read_text(encoding="utf-8").splitlines()
+            for ln_no, raw_ln in enumerate(idx_lines, 1):
+                m_row = re.match(r"^\|\s*\*\*(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\*\*", raw_ln)
+                is_historical_row = bool(
+                    m_row and cur_ed_key and f"{m_row.group(1)}_{m_row.group(2).replace(':', '')}" < cur_ed_key
+                )
+                row_allow_left = True if is_historical_row else allow_left_track_a
+                row_cap = 7.0 if is_historical_row else gold_left_cap_pct
+                for e in _scan_text_for_gold_buy(
+                    idx_path.name,
+                    raw_ln,
+                    allow_left_track_a=row_allow_left,
+                    max_cap_pct=row_cap,
+                ):
+                    errs.append(e.replace(f"({idx_path.name}:L1)", f"({idx_path.name}:L{ln_no})"))
         if st:
             for jpath, sval in _walk_json_strings(st, STATE_PATH.name):
                 errs.extend(_scan_text_for_gold_buy(jpath, sval, allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
@@ -1724,7 +1690,14 @@ def _check_cross_project_gold(targets: list[Path], *, precheck: bool) -> tuple[l
         if ETF_UNIVERSE_PATH.exists():
             try:
                 etf_raw = ETF_UNIVERSE_PATH.read_text(encoding="utf-8")
-                errs.extend(_scan_text_for_gold_buy(ETF_UNIVERSE_PATH.name, etf_raw))
+                errs.extend(
+                    _scan_text_for_gold_buy(
+                        ETF_UNIVERSE_PATH.name,
+                        etf_raw,
+                        allow_left_track_a=allow_left_track_a,
+                        max_cap_pct=gold_left_cap_pct,
+                    )
+                )
                 etf_obj = json.loads(etf_raw)
                 for etf in etf_obj.get("etfs", []) if isinstance(etf_obj, dict) else []:
                     if not isinstance(etf, dict):
@@ -3126,7 +3099,7 @@ def _check_policy_calendar(
             errs.append(f"Gate 4 失败：{jpath} 泄露本机文件系统路径")
         leaf_key = jpath.rsplit(".", 1)[-1].split("[", 1)[0]
         if leaf_key not in _POLICY_CAL_PROSE_SKIP_KEYS:
-            m_tier = _BARE_IMPACT_TIER_RE.search(sval)
+            m_tier = _BARE_IMPACT_TIER_RE.search(_compliance_firewall().mask_credit_rating_a2p2(sval))
             if m_tier:
                 errs.append(
                     f"Gate 4 失败：{jpath} 正文禁止裸露内部优先级代号 {m_tier.group(0)!r}（请改用纯中文「重磅/重要/关注」）"

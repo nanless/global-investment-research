@@ -1378,8 +1378,13 @@ class OperationalRegressionTest(unittest.TestCase):
             paused_entries = dict(entries)
             paused_entries[paused] = {**entries[paused], "enabled": False, "resolvedPermissions": {}}
             registry.write_text(json.dumps({"sidecars": paused_entries}))
-            paused_problems = install_sidecars.check_registry(registry, rendered)
-            self.assertIn(f"{paused}: disabled in Antigravity", paused_problems)
+            paused_notes = []
+            paused_problems = install_sidecars.check_registry(registry, rendered, paused_notes)
+            self.assertTrue(any(f"{paused}: disabled in Antigravity" in n for n in paused_notes))
+            self.assertIn(
+                f"{paused}: disabled in Antigravity",
+                install_sidecars.check_registry(registry, rendered, require_enabled=True),
+            )
             self.assertTrue(any("has not resolved" in p for p in paused_problems))
 
             # Retired or replay entries lingering in config.json must fail check_registry
@@ -1417,7 +1422,9 @@ class OperationalRegressionTest(unittest.TestCase):
             for invalid in (grants[:-1], grants + ["read_file(__REPO_ROOT__/tests)"], grants[:-1] + [grants[0]]):
                 with self.subTest(length=len(invalid)):
                     permissions.write_text(json.dumps(invalid), encoding="utf-8")
-                    with self.assertRaisesRegex(ValueError, "exactly 56 distinct"):
+                    with self.assertRaisesRegex(
+                        ValueError, f"exactly {install_sidecars.PERMISSION_GRANT_COUNT} distinct"
+                    ):
                         install_sidecars.render_template(next(iter(templates.values())), fixture, sys.executable)
 
     @staticmethod
@@ -2229,14 +2236,14 @@ class OperationalRegressionTest(unittest.TestCase):
         root = Path(install_sidecars.__file__).resolve().parent.parent
         raw_perms = json.loads((root / "automations" / "permissions.json").read_text(encoding="utf-8"))
         expected_grants = len(install_sidecars._dedupe_preserve_order(raw_perms))
-        self.assertEqual(expected_grants, 56)
+        self.assertEqual(expected_grants, install_sidecars.PERMISSION_GRANT_COUNT)
         templates = dict(install_sidecars.discover_templates(root / "automations" / "sidecars"))
         self.assertEqual(len(templates), 2)
         for _, path in templates.items():
             _, definition = install_sidecars.render_template(path, root, "/usr/bin/python3")
             grants = definition["agent_permissions"]["access_grants"]
             self.assertEqual(len(grants), expected_grants)
-            self.assertEqual(len(grants), 56)
+            self.assertEqual(len(grants), install_sidecars.PERMISSION_GRANT_COUNT)
             self.assertTrue(any("patch_state_dbs.py --apply" in str(g) for g in grants))
             self.assertTrue(any("patch_state_dbs.py --prepend-gold-ledgers" in str(g) for g in grants))
             self.assertTrue(any("fetch_kline_data.py" in str(g) for g in grants))
@@ -2260,6 +2267,13 @@ class OperationalRegressionTest(unittest.TestCase):
 
             next_ed = "2099-12-31_1800_r99"
             gold_obj = json.loads((sandbox / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+            ms_obj = json.loads((sandbox / "equity/state/market_state.json").read_text(encoding="utf-8"))
+            live_gold_auth = patch_state_dbs._gold_dual_track_authorization(
+                gold_obj,
+                edition=gold_obj.get("edition_id"),
+                cutoff=ms_obj.get("as_of_cst"),
+                root=real_root,
+            )
             live_tier_code = gold_obj.get("tier_code")
             live_new_buy = gold_obj.get("new_buy_allowed")
             live_gold_locked = (live_tier_code == "Tier 0" or live_new_buy is False)
@@ -2268,7 +2282,6 @@ class OperationalRegressionTest(unittest.TestCase):
             (sandbox / "gold/data_snapshot.json").write_text(
                 json.dumps(gold_obj, ensure_ascii=False), encoding="utf-8"
             )
-            ms_obj = json.loads((sandbox / "equity/state/market_state.json").read_text(encoding="utf-8"))
             ms_obj["edition_id"] = next_ed
             ms_obj["as_of_cst"] = "2099-12-31T23:55:00+08:00"
             (sandbox / "equity/state/market_state.json").write_text(
@@ -2328,7 +2341,10 @@ class OperationalRegressionTest(unittest.TestCase):
                 },
             }
             patch_path.write_text(json.dumps(good_patch, ensure_ascii=False), encoding="utf-8")
-            with patch.object(patch_state_dbs, "REPO_ROOT", sandbox):
+            with (
+                patch.object(patch_state_dbs, "REPO_ROOT", sandbox),
+                patch.object(patch_state_dbs, "_gold_dual_track_authorization", return_value=live_gold_auth),
+            ):
                 rc_dry = patch_state_dbs.main(["--apply", "--dry-run"])
                 self.assertEqual(rc_dry, 0)
                 self.assertTrue(patch_path.exists())
@@ -3025,7 +3041,7 @@ class OperationalRegressionTest(unittest.TestCase):
     def test_upgraded_prompt_institutional_contract_and_56_grants(self):
         repo = Path(__file__).resolve().parent.parent
         grants = json.loads((repo / "automations" / "permissions.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(grants), 56)
+        self.assertEqual(len(grants), install_sidecars.PERMISSION_GRANT_COUNT)
 
         prompt_text = (repo / "automations" / "unified-edition.prompt.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(prompt_text.splitlines()), 62)
@@ -3202,6 +3218,455 @@ class OperationalRegressionTest(unittest.TestCase):
         self.assertIn("    concurrency:", deploy_block)
         self.assertIn('group: "pages"', deploy_block)
         self.assertIn("cancel-in-progress: false", deploy_block)
+
+
+class TrackDPipelineConcurrencyTests(unittest.TestCase):
+    """Tests for Wave 1 Track D: v2 coordination lease, reap sync, lock timeout, DAG deps & news pool."""
+
+    def test_coordination_v2_lease_heartbeat_reclaim_and_v1_compat(self):
+        from datetime import datetime, timedelta, timezone
+        from scripts import edition_coordination as coord
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            folder = base / "coord"
+            clone_a = base / "clone_a"
+            clone_b = base / "clone_b"
+            clone_a.mkdir()
+            clone_b.mkdir()
+            t0 = datetime(2026, 12, 20, 10, 0, 0, tzinfo=timezone.utc)
+
+            with coord.locked(folder):
+                rec = coord.reserve(folder, clone_a, "2026-12-20_1800", now=t0)
+            self.assertEqual(rec["version"], 2)
+            self.assertEqual(rec["edition"], "2026-12-20_1800")
+            self.assertEqual(rec["owner"], coord.owner(clone_a))
+            self.assertEqual(rec["phase"], "research")
+            self.assertFalse(rec["push_started"])
+            self.assertEqual(rec["acquired_at"], "2026-12-20T10:00:00+00:00")
+            self.assertEqual(rec["expires_at"], "2026-12-20T12:00:00+00:00")
+            fencing = rec["fencing_token"]
+
+            # Heartbeat updates phase, heartbeat_at, expires_at while preserving fencing_token & acquired_at
+            t1 = t0 + timedelta(minutes=30)
+            hb = coord.heartbeat(folder, clone_a, "2026-12-20_1800", phase="gold", now=t1)
+            self.assertEqual(hb["fencing_token"], fencing)
+            self.assertEqual(hb["acquired_at"], rec["acquired_at"])
+            self.assertEqual(hb["phase"], "gold")
+            self.assertEqual(hb["heartbeat_at"], "2026-12-20T10:30:00+00:00")
+            self.assertEqual(hb["expires_at"], "2026-12-20T12:30:00+00:00")
+            self.assertFalse(hb["push_started"])
+
+            # Another clone cannot reclaim before expiry
+            with self.assertRaisesRegex(ValueError, "another clone"):
+                coord.check(folder, clone_b, "2026-12-20_1800", allow_reclaim_stale=True, now=t1 + timedelta(hours=1))
+
+            # After expiry AND push_started=False, another clone CAN reclaim when allow_reclaim_stale=True
+            t_expired = t1 + timedelta(hours=2, minutes=1)
+            with self.assertRaisesRegex(ValueError, "another clone"):
+                coord.check(folder, clone_b, "2026-12-20_1800", allow_reclaim_stale=False, now=t_expired)
+            coord.check(folder, clone_b, "2026-12-20_1800", allow_reclaim_stale=True, now=t_expired)
+
+            # Once push_started=True, even after expiry another clone MUST NOT reclaim!
+            hb_push = coord.heartbeat(folder, clone_a, "2026-12-20_1800", phase="publish", push_started=True, now=t1)
+            self.assertTrue(hb_push["push_started"])
+            with self.assertRaisesRegex(ValueError, "another clone"):
+                coord.check(folder, clone_b, "2026-12-20_1800", allow_reclaim_stale=True, now=t_expired)
+
+            # finish() compares edition + owner (not full dict equality) and unlinks v2 active.json
+            coord.finish(folder, clone_b, "2026-12-20_1800")
+            self.assertTrue((folder / "active.json").exists())
+            coord.finish(folder, clone_a, "2026-12-20_1800")
+            self.assertFalse((folder / "active.json").exists())
+
+            # Backward-compatibility with v1 active.json (only edition + owner)
+            (folder / "active.json").write_text(
+                json.dumps({"edition": "2026-12-21_0730", "owner": coord.owner(clone_a)}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "another clone"):
+                coord.check(folder, clone_b, "2026-12-21_0730", allow_reclaim_stale=True, now=t_expired)
+            coord.finish(folder, clone_a, "2026-12-21_0730")
+            self.assertFalse((folder / "active.json").exists())
+
+    def test_edition_run_reap_syncs_active_json_heartbeat_and_sqlite_0600(self):
+        from contextlib import closing
+        from datetime import datetime, timedelta, timezone
+        import os
+        from stat import S_IMODE
+        from scripts import edition_coordination as coord
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "repo"
+            root.mkdir()
+            env = {**os.environ, "XDG_STATE_HOME": str(base / "state")}
+            subprocess.check_call(["git", "-C", str(root), "init", "-b", "main", "-q"])
+            subprocess.check_call(["git", "-C", str(root), "config", "user.name", "Test"])
+            subprocess.check_call(["git", "-C", str(root), "config", "user.email", "t@example.invalid"])
+            subprocess.check_call(["git", "-C", str(root), "remote", "add", "origin", "https://github.com/example/d.git"])
+            wf = root / ".github/workflows/deploy-pages.yml"
+            wf.parent.mkdir(parents=True)
+            wf.write_text("fixture", encoding="utf-8")
+            for rel in edition_run.GOLD_HISTORY_LEDGERS:
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("fixture\n", encoding="utf-8")
+            subprocess.check_call(["git", "-C", str(root), "add", "."])
+            subprocess.check_call(["git", "-C", str(root), "commit", "-qm", "init"])
+
+            with patch.dict(os.environ, env, clear=True), patch.object(edition_run, "ROOT", root):
+                folder = coord.location("example/d")
+                db_path = root / ".git/edition-runs.sqlite3"
+                with closing(edition_run.open_runs()) as runs:
+                    self.assertEqual(S_IMODE(db_path.stat().st_mode), 0o600)
+                    token = edition_run.begin(runs, "2026-12-20_0730")
+                    lease_path = folder / "active.json"
+                    self.assertTrue(lease_path.is_file())
+                    lease0 = json.loads(lease_path.read_text(encoding="utf-8"))
+                    self.assertEqual(lease0["version"], 2)
+                    self.assertEqual(lease0["phase"], "research")
+
+                    # heartbeat() updates active.json
+                    edition_run.heartbeat(runs, token)
+                    lease1 = json.loads(lease_path.read_text(encoding="utf-8"))
+                    self.assertEqual(lease1["fencing_token"], lease0["fencing_token"])
+
+                    # Standalone reap_stale_unpushed_run() calls _sync_terminal() and unlinks active.json
+                    stale_ts = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat(timespec="seconds")
+                    with runs:
+                        runs.execute("UPDATE runs SET updated = ? WHERE token = ?", (stale_ts, token))
+                    reaped = edition_run.reap_stale_unpushed_run(runs, "2026-12-20_1800")
+                    self.assertEqual(reaped, "2026-12-20_0730")
+                    self.assertFalse(lease_path.exists())
+
+                    # _record_push marks active.json push_started=True
+                    token2 = edition_run.begin(runs, "2026-12-20_1800")
+                    with runs:
+                        runs.execute("UPDATE runs SET phase = 'publish' WHERE token = ?", (token2,))
+                    with patch.object(edition_run, "_check_publication_candidate"):
+                        edition_run._record_push(runs, token2, sha="b" * 40, repository="example/d")
+                    lease_pushed = json.loads(lease_path.read_text(encoding="utf-8"))
+                    self.assertTrue(lease_pushed["push_started"])
+                    self.assertEqual(lease_pushed["phase"], "publish")
+
+    def test_state_write_lock_timeout_retries_and_expires(self):
+        import threading
+        import time as _time
+        from scripts.state_transaction import state_write_lock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. Timeout expires with BlockingIOError when another thread holds lock
+            held = threading.Event()
+            release = threading.Event()
+
+            def holder():
+                with state_write_lock(root):
+                    held.set()
+                    release.wait(timeout=3.0)
+
+            t = threading.Thread(target=holder)
+            t.start()
+            self.assertTrue(held.wait(timeout=2.0))
+            try:
+                t0 = _time.monotonic()
+                with self.assertRaises(BlockingIOError):
+                    with state_write_lock(root, blocking=True, timeout=0.08):
+                        pass
+                self.assertGreaterEqual(_time.monotonic() - t0, 0.06)
+
+                # 2. Succeeds when lock is released before timeout expires
+                acquired = False
+                threading.Timer(0.05, release.set).start()
+                with state_write_lock(root, blocking=True, timeout=1.0):
+                    acquired = True
+                self.assertTrue(acquired)
+            finally:
+                release.set()
+                t.join(timeout=2.0)
+
+    def test_edition_research_step_dependencies_block_downstream_on_upstream_failure(self):
+        import contextlib
+        from scripts import edition_research as er
+
+        self.assertIn("stock-challenger", er.STEP_DEPENDENCIES)
+        self.assertEqual(er.STEP_DEPENDENCIES["stock-challenger"], ("stock-study",))
+        self.assertEqual(
+            er.STEP_DEPENDENCIES["challenger-trials"],
+            ("stock-study", "market-challenger", "stock-challenger"),
+        )
+        self.assertEqual(er.STEP_DEPENDENCIES["valuations"], ("markets", "companies"))
+        self.assertEqual(er.STEP_DEPENDENCIES["preopen-register"], ("valuations",))
+
+        edition = "2026-12-20_1800"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "equity/state").mkdir(parents=True)
+            (root / er.MARKET).write_text(
+                json.dumps({"edition_id": edition, "data_caveats": []}),
+                encoding="utf-8",
+            )
+            executed: list[str] = []
+
+            def fake_execute(r, ed, step, *, retry=False, deadline=None):
+                executed.append(step)
+                status = "failed" if step == "stock-study" else "ok"
+                rc = 1 if status == "failed" else 0
+                rec = {
+                    "edition_id": ed,
+                    "step": step,
+                    "attempts": [{
+                        "started_at": "2026-12-20T18:00:00+08:00",
+                        "finished_at": "2026-12-20T18:00:01+08:00",
+                        "status": status,
+                        "returncode": rc,
+                        "output_sha256": "0" * 64,
+                    }],
+                }
+                p = er.receipt_path(r, ed, step)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(json.dumps(rec), encoding="utf-8")
+                return rc
+
+            buf = StringIO()
+            with patch.object(er, "_check_prior_phases_before_close"), \
+                    patch.object(er, "execute", side_effect=fake_execute), \
+                    patch.object(er, "_finish_phase", return_value=0), \
+                    contextlib.redirect_stdout(buf):
+                rc = er.run("close", edition, root=root, batch=True, max_workers=4, include_news_candidates=False)
+
+            out = buf.getvalue()
+            self.assertEqual(rc, 1)
+            self.assertIn("stock-study", executed)
+            # Downstream dependents of failed stock-study MUST be skipped & marked [BLOCKED]
+            for dep_step in ("stock-challenger", "challenger-trials", "equity-register", "equity-settle"):
+                self.assertNotIn(dep_step, executed, f"{dep_step} must not execute after upstream failure")
+                self.assertIn(f"[BLOCKED] {dep_step}", out)
+
+    def test_capture_news_candidates_waits_for_state_write_lock_contention(self):
+        import threading
+        import time as _time
+        from scripts import edition_research as er
+        from scripts.state_transaction import state_write_lock
+
+        edition = "2026-12-20_1800"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.check_call(["git", "-C", str(root), "init", "-b", "main", "-q"])
+            (root / "equity/state").mkdir(parents=True)
+            (root / er.MARKET).write_text(json.dumps({"edition_id": edition}), encoding="utf-8")
+
+            collection = {
+                "started_at": "2026-12-20T18:00:00+08:00",
+                "finished_at": "2026-12-20T18:00:05+08:00",
+                "sources": [{"name": "test_src", "state": "取得线索", "window_complete": True}],
+                "candidates": [{"title": "央行降准", "source": "test_src"}],
+            }
+            fake_proc = subprocess.CompletedProcess(
+                ["news_candidates.py"], 0, stdout=json.dumps(collection).encode("utf-8"), stderr=b"",
+            )
+            held = threading.Event()
+            release = threading.Event()
+
+            def brief_holder():
+                with state_write_lock(root):
+                    held.set()
+                    release.wait(timeout=2.0)
+
+            real_run = er.subprocess.run
+
+            def fake_run(cmd, *args, **kwargs):
+                if not any("news_candidates.py" in str(part) for part in cmd):
+                    return real_run(cmd, *args, **kwargs)
+                # Trigger release 60ms after subprocess finishes, simulating concurrent wave install
+                threading.Timer(0.06, release.set).start()
+                return fake_proc
+
+            t = threading.Thread(target=brief_holder)
+            t.start()
+            self.assertTrue(held.wait(timeout=2.0))
+            try:
+                with patch.object(er.subprocess, "run", side_effect=fake_run), \
+                        patch.object(er, "_news_focus_targets", return_value=[]):
+                    er._capture_news_candidates(root, edition, _time.monotonic() + 15.0)
+            finally:
+                release.set()
+                t.join(timeout=2.0)
+
+            saved = root / er.DIRECTORY / edition / er.NEWS_CANDIDATES_FILE
+            self.assertTrue(saved.is_file(), "News candidates must persist after waiting out brief lock contention")
+            self.assertEqual(json.loads(saved.read_text(encoding="utf-8"))["edition_id"], edition)
+
+    def test_coordination_forbids_zombie_resurrection_deferred_reap_sync_and_pre_push_mark(self):
+        from contextlib import closing
+        from datetime import datetime, timedelta, timezone
+        import os
+        from scripts import edition_coordination as coord
+        from scripts import publish_site
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "repo"
+            root.mkdir()
+            env = {**os.environ, "XDG_STATE_HOME": str(base / "state")}
+            subprocess.check_call(["git", "-C", str(root), "init", "-b", "main", "-q"])
+            subprocess.check_call(["git", "-C", str(root), "config", "user.name", "Test"])
+            subprocess.check_call(["git", "-C", str(root), "config", "user.email", "t@example.invalid"])
+            subprocess.check_call(["git", "-C", str(root), "remote", "add", "origin", "https://github.com/example/r2.git"])
+            wf = root / ".github/workflows/deploy-pages.yml"
+            wf.parent.mkdir(parents=True)
+            wf.write_text("fixture", encoding="utf-8")
+            for rel in edition_run.GOLD_HISTORY_LEDGERS:
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("fixture\n", encoding="utf-8")
+            subprocess.check_call(["git", "-C", str(root), "add", "."])
+            subprocess.check_call(["git", "-C", str(root), "commit", "-qm", "init"])
+
+            with patch.dict(os.environ, env, clear=True), patch.object(edition_run, "ROOT", root):
+                folder = coord.location("example/r2")
+                lease_path = folder / "active.json"
+                with closing(edition_run.open_runs()) as runs:
+                    # 1. begin() persists fencing_token in run_leases; deleting active.json blocks heartbeat resurrection
+                    token = edition_run.begin(runs, "2026-12-20_0730")
+                    lease0 = json.loads(lease_path.read_text(encoding="utf-8"))
+                    self.assertEqual(edition_run._stored_fencing_token(runs, token), lease0["fencing_token"])
+                    lease_path.unlink()
+                    with self.assertRaisesRegex(ValueError, "refusing to resurrect"):
+                        edition_run.heartbeat(runs, token)
+                    self.assertFalse(lease_path.exists())
+
+                    # Explicit legacy adoption still works when expected_fencing_token is None & allow_adopt_legacy=True
+                    adopted = coord.heartbeat(
+                        folder, root / ".git", "2026-12-20_0730",
+                        phase="research", allow_adopt_legacy=True,
+                    )
+                    self.assertTrue(lease_path.is_file())
+                    # But mismatched fencing_token in SQLite still rejects heartbeat
+                    with self.assertRaisesRegex(ValueError, "fencing token mismatch"):
+                        edition_run.heartbeat(runs, token)
+                    with runs:
+                        edition_run._store_fencing_token(runs, token, adopted["fencing_token"])
+
+                    # 2. Rolled-back begin(..., reap_stale=True) MUST NOT delete active.json!
+                    stale_ts = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat(timespec="seconds")
+                    with runs:
+                        runs.execute("UPDATE runs SET updated = ? WHERE token = ?", (stale_ts, token))
+                    with patch.object(edition_run, "_begin", side_effect=RuntimeError("boom")):
+                        with self.assertRaisesRegex(RuntimeError, "boom"):
+                            edition_run.begin(runs, "2026-12-20_1800", reap_stale=True)
+                    # SQLite rolled back to running AND active.json is still intact!
+                    row = runs.execute("SELECT status FROM runs WHERE token = ?", (token,)).fetchone()
+                    self.assertEqual(row["status"], "running")
+                    self.assertTrue(lease_path.is_file())
+
+                    # 3. mark_push_started marks active.json push_started=True BEFORE git push
+                    with runs:
+                        runs.execute("UPDATE runs SET phase = 'publish' WHERE token = ?", (token,))
+                    edition_run.mark_push_started(token)
+                    lease_pre_push = json.loads(lease_path.read_text(encoding="utf-8"))
+                    self.assertTrue(lease_pre_push["push_started"])
+                    self.assertEqual(lease_pre_push["phase"], "publish")
+
+                    # Verify publish_site._push_edition invokes mark_push_started in before_push
+                    order: list[str] = []
+
+                    def fake_push_main(env_arg, out_arg, git_dir_arg, *, edition, before_push, on_push_rejected, **kw):
+                        before_push("a" * 40)
+                        order.append("git_push")
+                        return "a" * 40
+
+                    with patch.object(publish_site, "_prepare_commit", return_value=(None, base / "out")), \
+                            patch.object(publish_site, "_push_main", side_effect=fake_push_main), \
+                            patch.object(publish_site.edition_run, "publication_commit", return_value=None), \
+                            patch.object(publish_site.edition_run, "check_publication_candidate"), \
+                            patch.object(publish_site.edition_run, "mark_push_started", side_effect=lambda t, **kw: order.append("mark_push_started")), \
+                            patch.object(publish_site.edition_run, "record_push", side_effect=lambda t, **kw: order.append("record_push")):
+                        publish_site._push_edition(
+                            token, "2026-12-20_0730", "example/r2", env,
+                            git_dir=root / ".git", common=root / ".git", work=base, output=base / "out", message=None,
+                        )
+                    self.assertEqual(order, ["mark_push_started", "git_push", "record_push"])
+
+    def test_edition_research_batch_false_skips_blocked_and_max_workers_1_no_news_pool(self):
+        import contextlib
+        from scripts import edition_research as er
+
+        edition = "2026-12-20_1800"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "equity/state").mkdir(parents=True)
+            (root / er.MARKET).write_text(
+                json.dumps({"edition_id": edition, "data_caveats": []}),
+                encoding="utf-8",
+            )
+            # Mark stock-study failed so stock-challenger/challenger-trials/equity-register/equity-settle are blocked,
+            # while market-challenger (comes right after stock-study) is independent and runnable!
+            failed_rec = {
+                "edition_id": edition,
+                "step": "stock-study",
+                "attempts": [{
+                    "started_at": "2026-12-20T18:00:00+08:00",
+                    "finished_at": "2026-12-20T18:00:01+08:00",
+                    "status": "failed",
+                    "returncode": 1,
+                    "output_sha256": "0" * 64,
+                }],
+            }
+            p = er.receipt_path(root, edition, "stock-study")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(failed_rec), encoding="utf-8")
+            # Mark market-challenger ok, so next in phase_steps is stock-challenger (BLOCKED),
+            # followed by challenger-trials (BLOCKED), equity-register (BLOCKED), equity-settle (BLOCKED),
+            # followed by check-assets (INDEPENDENT & RUNNABLE!)
+            ok_rec = {
+                "edition_id": edition,
+                "step": "market-challenger",
+                "attempts": [{
+                    "started_at": "2026-12-20T18:00:00+08:00",
+                    "finished_at": "2026-12-20T18:00:01+08:00",
+                    "status": "ok",
+                    "returncode": 0,
+                    "output_sha256": "0" * 64,
+                }],
+            }
+            er.receipt_path(root, edition, "market-challenger").write_text(json.dumps(ok_rec), encoding="utf-8")
+
+            executed: list[str] = []
+
+            def fake_exec(r, ed, step, *, retry=False, deadline=None):
+                executed.append(step)
+                return 0
+
+            buf = StringIO()
+            with patch.object(er, "_check_prior_phases_before_close"), \
+                    patch.object(er, "execute", side_effect=fake_exec), \
+                    contextlib.redirect_stdout(buf):
+                rc = er.run("close", edition, root=root, batch=False, include_news_candidates=False)
+            self.assertEqual(rc, 0)
+            self.assertEqual(executed, ["check-assets"])
+            self.assertIn("[BLOCKED] stock-challenger", buf.getvalue())
+
+            # max_workers=1 in batch=True mode must NOT spawn a second concurrent ThreadPoolExecutor for news_pool
+            pool_creations: list[int] = []
+            real_tpe = er.ThreadPoolExecutor
+
+            class SpyPool(real_tpe):
+                def __init__(self, max_workers=None, *args, **kwargs):
+                    pool_creations.append(max_workers)
+                    super().__init__(max_workers=max_workers, *args, **kwargs)
+
+            news_called: list[bool] = []
+            with patch.object(er, "ThreadPoolExecutor", SpyPool), \
+                    patch.object(er, "_news_capture_allowed", return_value=True), \
+                    patch.object(er, "_capture_news_candidates", side_effect=lambda *a, **kw: news_called.append(True)), \
+                    patch.object(er, "waves_for", return_value=[]), \
+                    patch.object(er, "steps_for", return_value=[]), \
+                    contextlib.redirect_stdout(StringIO()):
+                er.run("collect", edition, root=root, batch=True, max_workers=1, include_news_candidates=True)
+            self.assertEqual(pool_creations, [1])
+            self.assertEqual(news_called, [True])
 
 
 if __name__ == "__main__":

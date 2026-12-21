@@ -63,6 +63,7 @@ _SOURCE_CODE_BY_NAME: dict[str, str] = {
     "stock_challenger_dual_verified_close": "sc_px",
     "valuation_checks_tencent_close": "vc_px",
     "klines_manifest_close": "kl_px",
+    "ashare_tencent_quote_receipt": "cn_qt",
     "hk_tencent_quote_receipt": "hk_qt",
     "computed_close_over_hk_annual_eps": "hk_px_eps",
     "hk_annual_evidence_filing_converted_hkd": "hk_eps_fx",
@@ -125,6 +126,7 @@ _BASIS_CODE_BY_NAME: dict[str, str] = {
 _RECEIPT_CODE_BY_TYPE: dict[str, str] = {
     "cninfo_annual_report_pdf": "cn_pdf",
     "hkex_annual_report_pdf": "hk_pdf",
+    "tencent_ashare_quote_receipt": "cn_qt",
     "tencent_hk_quote_receipt": "hk_qt",
     "sec_edgar_xbrl": "sec_xbrl",
     "sec_edgar_filing": "sec_filing",
@@ -207,6 +209,45 @@ def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
     if target.is_file():
         return json_io.read_json(target)
     return None
+
+
+def _parse_ashare_tencent_receipt(receipt: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Parse verified raw A-share Tencent quote line stored in `valuation_checks`."""
+    if not isinstance(receipt, dict):
+        return None
+    ql = str(receipt.get("quote_line") or "")
+    if '="' not in ql:
+        return None
+    body = ql.split('="', 1)[1].rsplit('";', 1)[0]
+    parts = body.split("~")
+    if len(parts) < 54:
+        return None
+    close = _safe_float(parts[3])
+    if close is None or close <= 0.0:
+        return None
+    pe_dyn = _safe_float(parts[39])
+    pb = _safe_float(parts[46])
+    pe_ttm = _safe_float(parts[52])
+    pe_static = _safe_float(parts[53])
+    exch_time = str(parts[30]).strip() if len(parts) > 30 else ""
+    exch_date = (
+        f"{exch_time[:4]}-{exch_time[4:6]}-{exch_time[6:8]}"
+        if len(exch_time) >= 8 and exch_time[:8].isdigit()
+        else exch_time[:10].replace("/", "-")
+    )
+    return {
+        "close": round(close, 4),
+        "pe_dyn": round(pe_dyn, 3) if (pe_dyn is not None and pe_dyn > 0.0) else None,
+        "pe_ttm": round(pe_ttm, 3) if (pe_ttm is not None and pe_ttm > 0.0) else None,
+        "pe_ttm_raw": round(pe_ttm, 3) if pe_ttm is not None else None,
+        "pe_static": round(pe_static, 3) if (pe_static is not None and pe_static > 0.0) else None,
+        "pb": round(pb, 3) if (pb is not None and pb > 0.0) else None,
+        "exchange_time": exch_time,
+        "exchange_date": exch_date,
+        "line_sha256": receipt.get("line_sha256"),
+        "request_url": receipt.get("request_url"),
+        "received_at": receipt.get("received_at"),
+    }
 
 
 def _parse_hk_tencent_receipt(receipt: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -730,6 +771,17 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 }
 
         elif market == "a-share":
+            cn_qt = _parse_ashare_tencent_receipt(vc_rec.get("close_receipt"))
+            if cn_qt and (
+                cn_qt.get("exchange_date") != as_of_date
+                or price is None
+                or abs(price - cn_qt["close"]) > 1e-4
+            ):
+                cn_qt = None
+            if cn_qt is not None and cn_qt["pb"] is not None:
+                pb = cn_qt["pb"]
+                field_sources["pb"] = "ashare_tencent_quote_receipt"
+
             ec = sc_assess.get("earnings_change") or {}
             sc_eps = _safe_float(ec.get("current_eps"))
             cn_man = cn_manual_by_code.get(code)
@@ -782,6 +834,19 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
             elif eps_ttm is not None and eps_ttm <= 0.0:
                 extra_metrics["is_loss_making_annual"] = True
 
+            # Fallback to verified A-share Tencent quote receipt PE TTM only when filing PE is unavailable
+            if (
+                pe_ttm is None
+                and cn_qt is not None
+                and not split_adjustment_pending
+                and not extra_metrics.get("is_loss_making_annual")
+            ):
+                if cn_qt["pe_ttm"] is not None:
+                    pe_ttm = cn_qt["pe_ttm"]
+                    field_sources["pe_ttm"] = "ashare_tencent_quote_receipt"
+                elif cn_qt.get("pe_ttm_raw") is not None and cn_qt["pe_ttm_raw"] <= 0.0:
+                    extra_metrics["is_loss_making_ttm"] = True
+
             # Accession receipt from cn_annual_evidence / stock_challenger / valuation_checks
             if cn_man:
                 accession_receipt = {
@@ -804,6 +869,13 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                     "source_url": vc_eps.get("source_url"),
                     "filed": vc_eps.get("filed"),
                     "period_end": vc_eps.get("period_end"),
+                }
+            elif cn_qt is not None:
+                accession_receipt = {
+                    "source_type": "tencent_ashare_quote_receipt",
+                    "source_url": cn_qt.get("request_url"),
+                    "quote_receipt_sha256": cn_qt.get("line_sha256"),
+                    "received_at": cn_qt.get("received_at"),
                 }
 
         else:  # us-stock

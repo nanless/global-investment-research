@@ -32,8 +32,9 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from gold.entry_rules import compute_wilder_rsi, evaluate_gold_left_right_gate
+from gold.entry_rules import LOW_FEE_GOLD_CODES, compute_wilder_rsi, evaluate_gold_left_right_gate
 if __package__ and __package__.startswith("scripts."):
+    from scripts.gir_core.compliance_firewall import classify_gold_etf_badge
     from scripts.gir_core.gold_authorization import (
         GOLD_DOSSIER_KEYS,
         GOLD_EXTRA_DOSSIER_KEYS,
@@ -47,6 +48,7 @@ if __package__ and __package__.startswith("scripts."):
     from scripts.gir_core import tax_rules
     from scripts.gir_core.stock_assessment import guardrail_names, stock_observation
 else:
+    from gir_core.compliance_firewall import classify_gold_etf_badge
     from gir_core.gold_authorization import (
         GOLD_DOSSIER_KEYS,
         GOLD_EXTRA_DOSSIER_KEYS,
@@ -2457,27 +2459,54 @@ def _evaluate_etfs_dual_track(
                     "rsi_14": tel.get("rsi_14"),
                 }
             else:
-                # Physical Gold ETF!
+                # Physical Gold ETF: Track A left-base authorization is STRICTLY restricted
+                # to LOW_FEE_GOLD_CODES = ("518660", "518850") via compliance_firewall SSOT.
                 estate_warn = code_bare == "02840"
                 if estate_warn:
                     anti_traps.append("02840.HK 须核对资产归属。对适用的非美国公民、非美国住所者，6万美元为美国所在地遗产等合计的申报门槛，税额另算。另可比较03081.HK与IGLN。")
                 g_hard_halted = bool(gold_lr.get("hard_halted"))
+                etf_badge = classify_gold_etf_badge(code, auth=gold_auth, name=name)
+                is_low_fee_gold = bool(etf_badge["low_fee_eligible"])
                 if hard_block:
                     ls, lt, lb, ll = 0.0, "no_dip_knife", "⛔ 禁买", f"⛔ {hard_reason}"
                 elif g_hard_halted or gold_lr["left_tier"] == "no_dip_knife":
                     ls, lt, lb, ll = gold_lr["left_score"], "no_dip_knife", "⛔ 禁抄底", gold_lr["left_label"]
                 elif estate_warn:
                     ls = max(0.0, gold_lr["left_score"] - 10.0)
-                    lt, lb, ll = "watch_wait", "⚠️ 换03081/IGLN", "⚠️ 税务不优，用 03081.HK / IGLN / 518660 替代"
-                else:
+                    lt, lb, ll = etf_badge["left_tier"], etf_badge["badge"], etf_badge["label"]
+                elif is_low_fee_gold:
                     ls = gold_lr["left_score"]
-                    lt = gold_lr["left_tier"]
-                    lb = f"🎯 左侧底仓≤{gold_lr['left_buy_cap_pct']:.1f}%" if gold_lr["left_buy_allowed"] else "⏳ 左侧等待"
-                    ll = gold_lr["left_label"]
-                rt = gold_lr["right_tier"]
-                rb = "🚀 右侧主攻" if rt == "right_go" else ("🟡 右侧试探" if rt == "right_probe" else "🛡️ 右侧锁0%")
+                    lt = etf_badge["left_tier"]
+                    lb = etf_badge["badge"]
+                    ll = etf_badge["label"]
+                else:
+                    ls = min(gold_lr["left_score"], 50.0)
+                    lt = etf_badge["left_tier"]
+                    lb = etf_badge["badge"]
+                    ll = etf_badge["label"]
+                    if gold_lr["left_buy_allowed"]:
+                        anti_traps.append(
+                            f"非低费黄金对照标的：左侧实物底仓仅授权低费 {'/'.join(LOW_FEE_GOLD_CODES)}"
+                        )
+                if estate_warn or not etf_badge["right_authorized"]:
+                    rt = "right_defend"
+                    rb = "⚠️ 换03081/IGLN" if estate_warn else "🛡️ 右侧锁0%"
+                    r_score = 0.0 if (hard_block or estate_warn) else gold_lr["right_score"]
+                    r_label = etf_badge["label"] if estate_warn else gold_lr["right_label"]
+                else:
+                    rt = gold_lr["right_tier"]
+                    rb = "🚀 右侧主攻" if rt == "right_go" else ("🟡 右侧试探" if rt == "right_probe" else "🛡️ 右侧锁0%")
+                    r_score = 0.0 if hard_block else gold_lr["right_score"]
+                    r_label = gold_lr["right_label"]
                 ct, cl, ctone = _synthesize_combined(lt, rt, hard_block=hard_block, hard_block_reason=hard_reason)
-                if not hard_block and not g_hard_halted and not estate_warn and gold_lr["mode"] == "left_base_only":
+                if (
+                    not hard_block
+                    and not g_hard_halted
+                    and not estate_warn
+                    and is_low_fee_gold
+                    and etf_badge["left_authorized"]
+                    and gold_lr["mode"] == "left_base_only"
+                ):
                     cl = f"🎯 左侧实物底仓（上限{gold_lr['left_buy_cap_pct']:.2f}%）· 右侧锁0%"
                     ctone = "left"
                 out[code] = {
@@ -2485,18 +2514,19 @@ def _evaluate_etfs_dual_track(
                     "name": name,
                     "asset_class": ac,
                     "gold_sub_type": "physical" if is_phys else "other",
+                    "low_fee_track_a_eligible": is_low_fee_gold,
                     "hard_block": hard_block,
                     "hard_block_reason": hard_reason,
                     "left_score": round(_clip(ls, 0.0, 100.0), 1),
                     "left_tier": lt,
                     "left_badge": lb,
                     "left_label": ll,
-                    "left_triggers": [] if (hard_block or g_hard_halted) else g_trigs,
+                    "left_triggers": [] if (hard_block or g_hard_halted or not is_low_fee_gold) else g_trigs,
                     "anti_trap_flags": anti_traps,
-                    "right_score": 0.0 if hard_block else gold_lr["right_score"],
+                    "right_score": r_score,
                     "right_tier": rt,
                     "right_badge": rb,
-                    "right_label": gold_lr["right_label"],
+                    "right_label": r_label,
                     "combined_tier": ct,
                     "combined_label": cl,
                     "combined_tone": ctone,

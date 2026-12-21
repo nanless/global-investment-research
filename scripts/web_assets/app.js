@@ -6561,8 +6561,8 @@
 
     let curWan = 10;
     let curProfile = "balanced"; // conservative | balanced | aggressive
-    let curTax = 10;
-    let curMortgage = 3.2;
+    let curTax = 20;
+    let curMortgage = 3.05;
     let curHasGold = false;
     let curHasOffshore = false;
     // Earlier versions persisted personal balances. Keep this calculator in memory only.
@@ -7833,7 +7833,14 @@
         }
         return { r: r, estateRisk: estateRisk, finalVal: finalVal, cgtPaid: cgtPaid, effCagr: effCagr };
       });
-      const bestVal = Math.max.apply(null, computed.map(function (x) { return x.finalVal; }));
+      const eligible = computed.filter(function (x) {
+        if (pending && x.r.id === "us_etf") return false;
+        if (x.r.id === "qdii_exch" && qdiiPrem >= 0.02) return false;
+        return true;
+      });
+      const bestVal = eligible.length
+        ? Math.max.apply(null, eligible.map(function (x) { return x.finalVal; }))
+        : NaN;
 
       outEl.innerHTML = computed
         .map(function (x) {
@@ -7843,8 +7850,8 @@
               (nonTreaty ? "20" : "10") + '%），境外超扣退税另核。</div></div>';
           }
           const blockedPremium = x.r.id === "qdii_exch" && qdiiPrem >= 0.02;
-          const isBest = !pending && !blockedPremium && Math.abs(x.finalVal - bestVal) < 1;
-          const diff = x.finalVal - bestVal;
+          const isBest = !pending && !blockedPremium && Number.isFinite(bestVal) && Math.abs(x.finalVal - bestVal) < 1;
+          const diff = Number.isFinite(bestVal) ? (x.finalVal - bestVal) : 0;
           const badge = blockedPremium ? '<span class="status-chip chip-warn">达到2%回避线，仅作情景比较</span>' :
             pending ? '<span class="sec-sub">抵免待核，暂不排序</span>' : isBest
             ? '<span class="status-chip chip-ok">' + (crsOn ? "本情景税后净终值最高" : "未计中国居民个税的终值最高") + '</span>'
@@ -8061,7 +8068,11 @@
   function roundTo(val, digits) {
     if (!Number.isFinite(val)) return null;
     const factor = Math.pow(10, digits);
-    return Math.round((val + Number.EPSILON) * factor) / factor;
+    const scaled = val * factor;
+    const absScaled = Math.abs(scaled);
+    const eps = Math.max(1e-12, absScaled * 1e-12);
+    const rounded = (scaled < 0 ? -1 : 1) * Math.floor(absScaled + 0.5 + eps) / factor;
+    return rounded === 0 ? 0 : rounded;
   }
 
   function escCalcHtml(s) {
@@ -8293,7 +8304,7 @@
       exceeds_2026_csrc_cap: exceedsCap,
       csrc_2026_caps: Object.assign({}, caps),
       hold_days: holdDays,
-      amount_rmb: amountRmb,
+      amount_rmb: roundTo(amountRmb, 2),
       a_fee_pct: roundTo(aFeePct, 4),
       c_fee_pct: roundTo(cFeePct, 4),
       a_fee_rmb: aFeeRmb,
@@ -8354,8 +8365,8 @@
    */
   function mortgagePrepayHurdle(opts) {
     const cfg = opts || {};
-    const mortgageRatePct = Math.max(0, finiteOr(cfg.mortgage_rate_pct, 3.05));
-    const candidateYieldPct = finiteOr(cfg.candidate_after_tax_yield_pct, 1.70);
+    const mortgageRatePct = Math.max(0, Math.min(100, finiteOr(cfg.mortgage_rate_pct, 3.05)));
+    const candidateYieldPct = Math.max(0, Math.min(100, finiteOr(cfg.candidate_after_tax_yield_pct, 1.70)));
     const claimFirstHome = Boolean(cfg.claim_first_mortgage_deduction);
     const marginalTaxPct = Math.max(0, Math.min(45, finiteOr(cfg.marginal_tax_pct, 0.0)));
     const rawPrincipal = finiteOr(cfg.remaining_principal_rmb, null);
@@ -8364,9 +8375,10 @@
     const term = Math.max(1, Math.min(600, Math.round(finiteOr(cfg.remaining_months, 240))));
     const months = claimFirstHome ? Math.max(0, Math.min(term, 240, Math.round(finiteOr(cfg.deductible_months, 12)))) : 0;
     const monthly = claimFirstHome ? FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB * (cfg.deduction_share_pct === 50 ? 0.5 : 1) : 0;
-    const income = finiteOr(cfg.annual_taxable_income_rmb, null);
+    const rawIncome = finiteOr(cfg.annual_taxable_income_rmb, null);
+    const income = rawIncome !== null ? Math.max(0, rawIncome) : null;
     const saving = n => income === null ? monthly * n * marginalTaxPct / 100 :
-      comprehensiveTax(income) - comprehensiveTax(income - n * monthly);
+      comprehensiveTax(income) - comprehensiveTax(Math.max(0, income - n * monthly));
     const annualIitSaving = saving(Math.min(12, months));
     const rate = mortgageRatePct / 1200;
     const discount = Math.pow(1 + candidateYieldPct / 100, 1 / 12);
@@ -8376,8 +8388,9 @@
     for (let i = 0; i < months; i += 12) {
       taxPv += saving(Math.min(12, months - i)) / Math.pow(discount, Math.min(term, i + 12));
     }
-    const benefit = debtPv - 1 - finiteOr(cfg.penalty_pct, 0) / 100;
-    const partial = finiteOr(cfg.partial_prepayment_rmb, 100000);
+    const penaltyPct = Math.max(0, Math.min(100, finiteOr(cfg.penalty_pct, 0)));
+    const benefit = debtPv - 1 - penaltyPct / 100;
+    const partial = Math.max(0, finiteOr(cfg.partial_prepayment_rmb, 100000));
     const fullPv = remainingPrincipalRmb ? roundTo(remainingPrincipalRmb * benefit - taxPv, 2) : null;
     const offset = remainingPrincipalRmb ? annualIitSaving * 100 / remainingPrincipalRmb : 0;
     const hurdle = mortgageRatePct - offset;

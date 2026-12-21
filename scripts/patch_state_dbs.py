@@ -51,10 +51,16 @@ if __package__:
     )
     from .gir_core import news_materials
     from .gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
+    from .gir_core.compliance_firewall import (
+        mask_credit_rating_a2p2 as _mask_credit_rating_a2p2,
+        scan_crypto_violations as _scan_crypto_violations,
+        scan_gold_violations as _scan_gold_violations,
+    )
     from .gir_core.gold_authorization import (
         GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS,
         GOLD_ETF_CODES,
         GOLD_EXTRA_DOSSIER_KEYS,
+        gold_dual_track_authorization as _gold_dual_track_authorization,
     )
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
@@ -78,10 +84,16 @@ else:
     )
     from gir_core import news_materials
     from gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
+    from gir_core.compliance_firewall import (
+        mask_credit_rating_a2p2 as _mask_credit_rating_a2p2,
+        scan_crypto_violations as _scan_crypto_violations,
+        scan_gold_violations as _scan_gold_violations,
+    )
     from gir_core.gold_authorization import (
         GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS,
         GOLD_ETF_CODES,
         GOLD_EXTRA_DOSSIER_KEYS,
+        gold_dual_track_authorization as _gold_dual_track_authorization,
     )
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
@@ -346,41 +358,9 @@ GOLD_BASE_NEGATION_RE = re.compile(
     r"(?:[/／、及与和或]|且|亦|也|更)?(?:严禁|禁止|切忌|不可|不得|暂不|不宜|绝不|不|勿)?){0,4}"
     r"(?:列为|标为|作为|当成|视为|纳入|归为|定为)?[\s“‘「\x22*_]*$"
 )
-GOLD_ACTIVE_BUY_RE = re.compile(
-    r"(?:补齐|补足|买入|买进|加仓|加配|抄底|逢低买|低吸|布局|上车|新买|买|定投|配置|建仓|吸纳)"
-    r"\s*(?:[0-9一二两三半成%–\-~约近超]*\s*)?"
-    r"(?:(?:现货|实物|纸|积存)?(?:黄金|金仓|金矿股?|黄金股)|"
-    r"(?:518660|518880|518850|159934|159937|518800|517520|159562|02840|03081|"
-    r"(?<![A-Za-z])(?:GLD|IAU|IAUM|GLDM|IGLN|GDX|GDXJ)(?![A-Za-z])))",
-    flags=re.IGNORECASE,
-)
-GOLD_DEFER_GUARD_RE = re.compile(
-    r"(?:暂不|严禁|禁止|切忌|勿|停止|暂停|先别|不能|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|未在黄金红灯停期|不)"
-    r"(?:追高芯片[与或])?(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|同步|直接|冲动|抢跑)*"
-    r"(?:(?:新买|买入|加仓|抄底|定投|配置|建仓|补齐|低吸|布局|上车)[/／、与或])?[\s“‘「\x22*_]*$"
-    r"|(?:等到?|待).{0,14}(?:黄灯|绿灯|解锁)(?:亮起|确认)?(?:后)?(?:再|才)?(?:分批|择机|恢复|重启|再)*[\s“‘「\x22]*$"
-    r"|(?:黄灯|绿灯|解锁|过四关|全部过关)(?:亮起|确认)?后(?:再|才)?(?:分批|择机|恢复|重启|再)*[\s“‘「\x22]*$"
-    r"|(?:原稿曾建议|原稿曾考虑|过去曾建议|曾建议)[\s“‘「\x22]*$"
-)
 GOLD_MINER_TICKERS_RE = re.compile(
     r"(?:(?<![A-Za-z0-9])(?:NEM|FCX)(?![A-Za-z0-9])|纽蒙特|山东黄金|中金黄金|赤峰黄金|山金国际|紫金黄金|紫金矿业|招金|老铺黄金|周大福|"
     r"GLD|GLDM|IAU|IAUM|IGLN|GDX|GDXJ|518660|518880|518850|518800|517520|159934|159937|159562|02840|03081|02899|06181|01929)",
-    flags=re.IGNORECASE,
-)
-CRYPTO_ACTIVE_BUY_RE = re.compile(
-    r"(?:补齐|补足|买入|买进|加仓|加配|抄底|逢低买|低吸|布局|上车|新买|买|定投|配置|配仓|建仓|吸纳|购入|做多)"
-    r"\s*(?:[0-9一二两三半成%–\-~约近超少量小批分批]*\s*)?"
-    r"(?:(?:现货|数字|虚拟|加密)?(?:比特币|以太坊|虚拟货币|加密货币|加密资产|稳定币)|"
-    r"(?<![A-Za-z0-9])(?:BTC|ETH|USDT|USDC|IBIT|FBTC)(?![A-Za-z0-9]))"
-    r"|\b(?:buy|add|accumulate|allocate(?:\s+to)?|dca\s+into)\s+(?:btc|bitcoin|eth|ethereum|crypto(?:currency)?)\b",
-    flags=re.IGNORECASE,
-)
-CRYPTO_NEGATION_GUARD_RE = re.compile(
-    r"(?:严禁|禁止|切忌|勿|不得|不可|不能|不宜|不要|绝不|决不|暂不|停止|拒绝|不允许|不应|不会|0%\s*(?:严禁|禁止)?|零配|不)"
-    r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|参与|涉及|尝试|建议|允许|新增|直接|盲目|变相)*"
-    r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|低吸|布局|上车|交易|炒作|买卖|持有)[/／、与及和或])?[\s“‘「\x22*_]*$"
-    r"|(?:严禁|禁止|不得|切忌|不可|绝不)(?:[^。！？；，,|但可应须宜]{0,14})(?:与|及|和|或|、|/|／)[\s“‘「\x22*_]*$"
-    r"|\b(?:do\s+not|never|must\s+not|should\s+not|prohibit(?:ed|s)?|ban(?:ned|s)?)\s+(?:from\s+)?(?:buy|add|accumulat|allocat|dca|trad)[\w\s]{0,16}$",
     flags=re.IGNORECASE,
 )
 
@@ -572,31 +552,51 @@ def _walk_json_strings(
     return out
 
 
-def _scan_text_for_gold_buy(label: str, text: str) -> list[str]:
+def _scan_text_for_gold_buy(
+    label: str,
+    text: str,
+    *,
+    allow_left_track_a: bool = False,
+    max_cap_pct: float = 0.0,
+) -> list[str]:
     found: list[str] = []
-    for idx, ln in enumerate(text.splitlines(), 1):
-        for action in GOLD_ACTIVE_BUY_RE.finditer(ln):
-            if not GOLD_DEFER_GUARD_RE.search(re.split(r"[。！？；，,、|]", ln[: action.start()])[-1]):
-                s0 = max(0, action.start() - 24)
-                s1 = min(len(ln), action.end() + 48)
-                snippet = ln[s0:s1].strip()
-                found.append(
-                    f"Gold Tier-0 互斥冲突 ({label}:L{idx})：黄金红灯停期严禁下达新买/补齐黄金指令 -> {snippet}"
-                )
-                break
+    seen_lines: set[int] = set()
+    lines = text.splitlines()
+    for hit in _scan_gold_violations(
+        text,
+        allow_left_track_a=allow_left_track_a,
+        max_cap_pct=max_cap_pct,
+        gold_report_context=False,
+    ):
+        ln_no = int(hit["line"])
+        if ln_no in seen_lines:
+            continue
+        seen_lines.add(ln_no)
+        raw_ln = lines[ln_no - 1].strip() if 1 <= ln_no <= len(lines) else hit["snippet"]
+        if hit["rule"] == "gold_track_a_conflict":
+            found.append(
+                f"Gold Tier-0 互斥冲突 ({label}:L{ln_no})：黄金左侧 Track A 产品或额度未获授权 -> {raw_ln[:72]}"
+            )
+        else:
+            found.append(
+                f"Gold Tier-0 互斥冲突 ({label}:L{ln_no})：黄金红灯停期严禁下达新买/补齐黄金指令 -> {raw_ln[:72]}"
+            )
     return found
 
 
 def _scan_text_for_crypto_buy(label: str, text: str) -> list[str]:
     found: list[str] = []
-    for idx, ln in enumerate(text.splitlines(), 1):
-        for action in CRYPTO_ACTIVE_BUY_RE.finditer(ln):
-            prefix = re.split(r"[。！？；，,|]", ln[: action.start()])[-1]
-            if not CRYPTO_NEGATION_GUARD_RE.search(prefix):
-                found.append(
-                    f"银发〔2026〕42号虚拟货币合规冲突 ({label}:L{idx})：中国大陆严禁个人配仓/买入虚拟货币 -> {ln.strip()[:72]}"
-                )
-                break
+    seen_lines: set[int] = set()
+    lines = text.splitlines()
+    for hit in _scan_crypto_violations(text):
+        ln_no = int(hit["line"])
+        if ln_no in seen_lines:
+            continue
+        seen_lines.add(ln_no)
+        raw_ln = lines[ln_no - 1].strip() if 1 <= ln_no <= len(lines) else hit["snippet"]
+        found.append(
+            f"银发〔2026〕42号虚拟货币合规冲突 ({label}:L{ln_no})：中国大陆严禁个人配仓/买入虚拟货币 -> {raw_ln[:72]}"
+        )
     return found
 
 
@@ -1676,6 +1676,8 @@ def _validate_policy_calendar(
     gold_tier0_active: bool,
     market_as_of_cst: object = None,
     enforce_live_contract: bool = False,
+    allow_gold_left_track_a: bool = False,
+    gold_left_cap_pct: float = 0.0,
 ) -> list[str]:
     errs: list[str] = []
     if "event_records" in pc:
@@ -1927,7 +1929,7 @@ def _validate_policy_calendar(
             errs.append(f"{jpath}: leaked local filesystem path.")
         leaf_key = jpath.rsplit(".", 1)[-1].split("[", 1)[0]
         if leaf_key not in POLICY_CAL_PROSE_SKIP_KEYS:
-            m_tier = BARE_IMPACT_TIER_RE.search(sval)
+            m_tier = BARE_IMPACT_TIER_RE.search(_mask_credit_rating_a2p2(sval))
             if m_tier:
                 errs.append(
                     f"{jpath}: reader-visible bare priority token {m_tier.group(0)!r} forbidden in prose "
@@ -1960,7 +1962,11 @@ def _validate_policy_calendar(
                 break
         errs.extend(_scan_text_for_crypto_buy(jpath, sval))
         if gold_tier0_active:
-            errs.extend(_scan_text_for_gold_buy(jpath, sval))
+            errs.extend(
+                _scan_text_for_gold_buy(
+                    jpath, sval, allow_left_track_a=allow_gold_left_track_a, max_cap_pct=gold_left_cap_pct
+                )
+            )
 
     return errs
 
@@ -1975,6 +1981,8 @@ def _validate_merged_equity_dbs(
     expected_pool: int,
     as_of_date: str | None = None,
     market_state: dict[str, Any] | None = None,
+    allow_gold_left_track_a: bool = False,
+    gold_left_cap_pct: float = 0.0,
 ) -> list[str]:
     errs: list[str] = []
     cutoff = date.fromisoformat(edition_id.split("_", 1)[0])
@@ -2464,7 +2472,22 @@ def _validate_merged_equity_dbs(
                         break
             errs.extend(_scan_text_for_crypto_buy(jpath, sval))
             if gold_tier0_active:
-                errs.extend(_scan_text_for_gold_buy(jpath, sval))
+                errs.extend(
+                    _scan_text_for_gold_buy(
+                        jpath,
+                        sval,
+                        allow_left_track_a=(
+                            allow_gold_left_track_a
+                            if doc_name in ("multi_asset_channels.json", "etf_universe.json")
+                            else False
+                        ),
+                        max_cap_pct=(
+                            gold_left_cap_pct
+                            if doc_name in ("multi_asset_channels.json", "etf_universe.json")
+                            else 0.0
+                        ),
+                    )
+                )
 
     return errs
 
@@ -2583,6 +2606,8 @@ def _process_event_claims_patch(
     merged_dd: dict[str, Any] | None,
     staged_materials: dict[Path, bytes],
     errors: list[str],
+    allow_gold_left_track_a: bool = False,
+    gold_left_cap_pct: float = 0.0,
 ) -> tuple[dict[str, Any] | None, dict[Path, bytes]]:
     claims_list: Any = None
     source_materials: Any = None
@@ -2702,7 +2727,14 @@ def _process_event_claims_patch(
                     errors.append(f"event_claims[{cid}].summary_zh: leaked internal term(s): {sorted(set(hits))}")
                 errors.extend(_scan_text_for_crypto_buy(f"event_claims[{cid}].summary_zh", sval))
                 if gold_claims_blocked:
-                    errors.extend(_scan_text_for_gold_buy(f"event_claims[{cid}].summary_zh", sval))
+                    errors.extend(
+                        _scan_text_for_gold_buy(
+                            f"event_claims[{cid}].summary_zh",
+                            sval,
+                            allow_left_track_a=allow_gold_left_track_a,
+                            max_cap_pct=gold_left_cap_pct,
+                        )
+                    )
 
     persisted_doc: dict[str, Any] = {
         "schema_version": 1,
@@ -2944,6 +2976,27 @@ def apply_equity_patch(
         default_lock = orig_eu.get("gold_tier0_locked", True) if isinstance(orig_eu, dict) else True
         gold_tier0_active = bool(patch_root.get("gold_tier0_locked", default_lock))
 
+    allow_gold_left_track_a = False
+    gold_left_cap_pct = 0.0
+    if gold_tier0_active and isinstance(gold_snap, dict) and isinstance(gold_snap.get("gold_dual_track"), dict):
+        try:
+            _g_auth = _gold_dual_track_authorization(
+                gold_snap,
+                edition=(market_state or {}).get("edition_id") if isinstance(market_state, dict) else None,
+                cutoff=(market_state or {}).get("as_of_cst") if isinstance(market_state, dict) else None,
+                root=repo_root,
+            )
+            gold_left_cap_pct = float(_g_auth.get("left_cap_pct") or 0.0)
+            allow_gold_left_track_a = bool(
+                _g_auth.get("mode") == "left_base_only"
+                and _g_auth.get("left_authorized") is True
+                and _g_auth.get("hard_halted") is False
+                and 0.0 < gold_left_cap_pct <= 7.0 + 1e-6
+            )
+        except Exception:
+            allow_gold_left_track_a = False
+            gold_left_cap_pct = 0.0
+
     expected_pool = 231
     if isinstance(market_state, dict) and isinstance(market_state.get("markets"), dict):
         counts = [
@@ -3044,6 +3097,8 @@ def apply_equity_patch(
                 expected_pool=expected_pool,
                 as_of_date=as_of_date,
                 market_state=market_state,
+                allow_gold_left_track_a=allow_gold_left_track_a,
+                gold_left_cap_pct=gold_left_cap_pct,
             )
         )
     if merged_pc is not None:
@@ -3055,6 +3110,8 @@ def apply_equity_patch(
                 gold_tier0_active=gold_tier0_active,
                 market_as_of_cst=market_state.get("as_of_cst") if isinstance(market_state, dict) else None,
                 enforce_live_contract=enforce_live_contract,
+                allow_gold_left_track_a=allow_gold_left_track_a,
+                gold_left_cap_pct=gold_left_cap_pct,
             )
         )
     errors.extend(_validate_market_state_fx_proof(market_state, edition_id=edition_id))
@@ -3111,6 +3168,8 @@ def apply_equity_patch(
             merged_dd=merged_dd,
             staged_materials=materials,
             errors=errors,
+            allow_gold_left_track_a=allow_gold_left_track_a,
+            gold_left_cap_pct=gold_left_cap_pct,
         )
 
     staged_file_writes: list[tuple[Path, bytes]] = []

@@ -10,6 +10,8 @@ from pathlib import Path
 from .time_cst import CST, edition_window, parse_iso_aware
 
 ENTRY_GATE_IDS = ("real_yield", "rate_spread", "vix", "ny_close")
+GOLD_ACTIVE_TIERS: frozenset[str] = frozenset({"Tier 1", "Tier 2", "Tier 3"})
+GOLD_HALT_TIER: str = "Tier 0"
 
 ASHARE_GOLD_LOCKED_STOCKS: frozenset[str] = frozenset({"600547", "601899"})
 GOLD_LOCKED_STOCK_CODES: frozenset[str] = frozenset({
@@ -144,20 +146,24 @@ def gold_dual_track_authorization(
     gold_prices: list[float] | tuple[float, ...] | None = None,
     cot_percentile: float | None = None,
     root: Path | None = None,
+    allow_unbounded_diagnostic: bool = False,
 ) -> dict:
     """Authorize Gold Left-Side (Track A physical base) & Right-Side (Track B / 4-gate) independently.
 
     Strictly fail-closed:
-      - If edition/cutoff is provided and `gold_snapshot_time` fails, BOTH Left and Right fail closed to False / 0.0%.
+      - If BOTH `edition` and `cutoff` are `None`, fails closed (`time_valid=False`, `mode="full_red_halt"`,
+        0.0% caps) UNLESS `allow_unbounded_diagnostic=True` is explicitly passed for offline diagnostics.
+      - If either `edition` or `cutoff` is provided and `gold_snapshot_time` fails, BOTH Left and Right
+        fail closed to False / 0.0%.
       - Right-side authorization requires four gates, positive momentum budget and no hard halt.
-      - Left-side Track A physical-gold base authorization requires verified snapshot timing (when bounded),
-        non-halted state (`gold_hard_halt == False`), positive D1 `track_a_pct <= 7.0%`, and >= 2 verified
-        left-side dip triggers (including onshore bubble cleared & vol normalized).
+      - Left-side Track A physical-gold base authorization requires verified snapshot timing,
+        non-halted state (`hard_halted == False`), positive D1 `track_a_pct <= 7.0%`, both preconditions
+        (`sge_bubble_cleared` & `vol_normalized`), at least one price-dip alpha trigger, and `left_score >= 55.0`.
       - High-beta gold miners & miner ETFs NEVER unlock via Track A alone (`miners_right_locked = not right_authorized`).
     """
     from gold.entry_rules import LOW_FEE_GOLD_CODES, evaluate_gold_left_right_gate
 
-    # Verify all 4 canonical right-side gates strictly in BOTH time-bounded and unbounded modes
+    # Verify all 4 canonical right-side gates strictly
     gates = snapshot.get("tier1_gates")
     gates_ok = (
         isinstance(gates, list)
@@ -166,14 +172,13 @@ def gold_dual_track_authorization(
         and tuple(g.get("id") for g in gates) == ENTRY_GATE_IDS
     )
     time_bounded = (edition is not None) or (cutoff is not None)
-    time_valid = (
-        gold_snapshot_time(snapshot, edition=edition, cutoff=cutoff) is not None
-        if time_bounded
-        else True
-    )
+    if time_bounded:
+        time_valid = gold_snapshot_time(snapshot, edition=edition, cutoff=cutoff) is not None
+    else:
+        time_valid = bool(allow_unbounded_diagnostic)
     right_ok = (
         time_valid and gates_ok and snapshot.get("new_buy_allowed") is True
-        and snapshot.get("tier_code") in ("Tier 1", "Tier 2", "Tier 3")
+        and snapshot.get("tier_code") in GOLD_ACTIVE_TIERS
         and type(snapshot.get("tier1_passed")) is int and snapshot["tier1_passed"] == 4
         and type(snapshot.get("tier1_total")) is int and snapshot["tier1_total"] == 4
     )
@@ -220,11 +225,19 @@ def gold_dual_track_authorization(
         lr["hard_halted"] = True
         lr["left_buy_allowed"] = False
         lr["left_buy_cap_pct"] = 0.0
+        lr["left_eligible_scope"] = "none"
+        lr["left_eligible_codes"] = []
         lr["right_buy_allowed"] = False
         lr["right_buy_cap_pct"] = 0.0
         lr["miners_right_locked"] = True
-        lr["halt_reasons"] = list(lr.get("halt_reasons") or []) + ["黄金快照时效未通过当班截点核验"]
+        reason = (
+            "黄金快照未提供当班 edition/cutoff，默认失效保护全锁 0%"
+            if not time_bounded
+            else "黄金快照时效未通过当班截点核验"
+        )
+        lr["halt_reasons"] = list(lr.get("halt_reasons") or []) + [reason]
     return {
+        "time_valid": bool(time_valid),
         "right_authorized": bool(lr["right_buy_allowed"]),
         "left_authorized": bool(lr["left_buy_allowed"]),
         "hard_halted": bool(lr["hard_halted"]),
@@ -341,25 +354,52 @@ def verify_gold_execution(snapshot: dict, *, edition: str, cutoff: str, root: Pa
 
 
 # Look for allocation statements independently of the generic buy verb regex.
+_TRACK_A_TOKEN_RE = re.compile(r"\bTrack\s*A\b", re.IGNORECASE)
+_TRACK_A_CONFLICT_ANCHOR_RE = re.compile(
+    r"左侧.{0,24}(?:Track\s*A|实物(?:黄金|金)?底仓|低费实物|实物金\s*ETF|实物黄金\s*ETF)"
+    r"|(?:Track\s*A|实物(?:黄金|金)?底仓).{0,24}左侧"
+    r"|\bTrack\s*A\b",
+    re.IGNORECASE,
+)
 _LEFT_CAP_RE = re.compile(r"(?:上限(?:为)?|不超过|≤|最多)\s*(\d+(?:\.\d+)?)\s*%")
 _LEFT_ACTION_RE = re.compile(r"(?:限价承接|承接|买入|低吸|建仓|加仓|限价买|购入|定投|新买)")
+_TRACK_A_NEG_RE = re.compile(r"暂不|不再|禁止|严禁|不能|不宜|切勿|不适用|不继承|不含|除外|而非|不是|并非")
+_TRACK_A_ZERO_RE = re.compile(r"(?<![0-9.])0(?:\.0+)?\s*%|为零|锁\s*0")
+_TRACK_A_CODE_RE = re.compile(r"(?<![0-9])([0-9]{5,6})(?![0-9])")
+_TRACK_A_OFFSHORE_GOLD_RE = re.compile(
+    r"(?<![A-Za-z])(?:GLD|IAU|IAUM|GLDM|IGLN|GDX|GDXJ|NEM|FCX|AEM|WPM|FNV)(?![A-Za-z])",
+    re.IGNORECASE,
+)
 
 
 def gold_track_a_conflict(text: str, *, allowed: bool, cap: float) -> bool:
-    """Guard current allocation prose even when the asset precedes the action."""
-    if "左侧" not in text:
+    """Guard current allocation prose even when the asset precedes the action or omits '左侧'."""
+    clause = unicodedata.normalize("NFKC", str(text))
+    if "左侧" not in clause and not _TRACK_A_TOKEN_RE.search(clause):
         return False
-    clause = unicodedata.normalize("NFKC", text)
-    if not _LEFT_TRACK_A_ANCHOR_RE.search(clause):
+    if not _TRACK_A_CONFLICT_ANCHOR_RE.search(clause):
         return False
+    from gold.entry_rules import LOW_FEE_GOLD_CODES
     # Keep the local gold clause separate from adjacent inline HTML cards.
-    for match in _LEFT_TRACK_A_ANCHOR_RE.finditer(clause):
+    for match in _TRACK_A_CONFLICT_ANCHOR_RE.finditer(clause):
         part = clause[match.start():match.end() + 75]
-        part = re.split(r"[。!？?;|,\n]", part, 1)[0]
+        part = re.split(r"[。!！？?;；|\n]", part, maxsplit=1)[0]
         amount = _LEFT_CAP_RE.search(part)
         if amount and float(amount[1]) > (cap if allowed else 0) + 1e-6:
             return True
-        if _LEFT_ACTION_RE.search(part) and not re.search(r"暂不|不再|禁止|严禁|不能|不宜|切勿", part):
-            if not gold_left_track_a_clause_allowed(part, allow_left_track_a=allowed, max_cap_pct=cap):
-                return True
+        for sp in re.split(r"[,，]", part):
+            sp_s = sp.strip()
+            if not sp_s:
+                continue
+            if _LEFT_ACTION_RE.search(sp_s) and not _TRACK_A_NEG_RE.search(sp_s):
+                if not gold_left_track_a_clause_allowed(sp_s, allow_left_track_a=allowed, max_cap_pct=cap):
+                    return True
+            if _TRACK_A_ZERO_RE.search(sp_s):
+                continue
+            for m_code in _TRACK_A_CODE_RE.finditer(sp_s):
+                if m_code.group(1) not in LOW_FEE_GOLD_CODES and not _TRACK_A_NEG_RE.search(sp_s[: m_code.start()]):
+                    return True
+            for m_off in _TRACK_A_OFFSHORE_GOLD_RE.finditer(sp_s):
+                if not _TRACK_A_NEG_RE.search(sp_s[: m_off.start()]):
+                    return True
     return False

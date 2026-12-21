@@ -141,6 +141,8 @@ FT_UCITS_XID_MAP: dict[str, str] = {
 }
 # Fund-directory keys stay stable. These two charts use the corresponding USD listings in London.
 UCITS_LONDON_USD_TICKERS = {"SWDA": "IWDA", "EQQQ": "EQQU"}
+# Secondary Yahoo LSE USD counter fallback allowlist when FT ChartAPI fails.
+UCITS_YAHOO_FALLBACK_SYMBOLS: dict[str, str] = {"EQQQ": "EQQU.L"}
 
 FT_INDEX_XID_MAP: dict[str, str] = {
     "DAX": "596850",
@@ -1620,6 +1622,57 @@ def bar_close_change(bars: list[list[Any]]) -> tuple[float | None, float | None]
     return previous_close, change
 
 
+def parse_yahoo_chart_bars(
+    raw_text: str,
+    *,
+    expected_symbol: str,
+    expected_currency: str,
+    expected_timezone: str | None = None,
+) -> list[list[Any]]:
+    """Parse Yahoo v8/finance/chart JSON into [date_iso, open, high, low, close, volume] rows."""
+    payload = json.loads(raw_text)
+    results = (payload.get("chart") or {}).get("result") or []
+    if not results or not isinstance(results[0], dict):
+        return []
+    item = results[0]
+    meta = item.get("meta") or {}
+    if str(meta.get("symbol") or "").upper() != expected_symbol.upper():
+        return []
+    if str(meta.get("currency") or "").upper() != expected_currency.upper():
+        return []
+    tz_name = str(meta.get("exchangeTimezoneName") or "")
+    if expected_timezone and tz_name != expected_timezone:
+        return []
+    try:
+        tz = ZoneInfo(tz_name) if tz_name else timezone.utc
+    except Exception:
+        return []
+    timestamps = item.get("timestamp") or []
+    quotes = (item.get("indicators") or {}).get("quote") or []
+    if not quotes or not isinstance(quotes[0], dict):
+        return []
+    q = quotes[0]
+    opens = q.get("open") or []
+    highs = q.get("high") or []
+    lows = q.get("low") or []
+    closes = q.get("close") or []
+    vols = q.get("volume") or []
+    if not timestamps or len(timestamps) != len(closes):
+        return []
+    out: list[list[Any]] = []
+    for idx, ts in enumerate(timestamps):
+        c = closes[idx]
+        if c is None:
+            continue
+        day_iso = datetime.fromtimestamp(ts, tz).date().isoformat()
+        o = opens[idx] if idx < len(opens) and opens[idx] is not None else c
+        h = highs[idx] if idx < len(highs) and highs[idx] is not None else c
+        l = lows[idx] if idx < len(lows) and lows[idx] is not None else c
+        v = vols[idx] if idx < len(vols) and vols[idx] is not None else 0
+        out.append([day_iso, o, h, l, c, v])
+    return out
+
+
 def build_series_record(
     spec: InstrumentSpec,
     bars: list[list[Any]],
@@ -1627,6 +1680,7 @@ def build_series_record(
     provider: str,
     stale: bool = False,
     price_adjustment: str | None = None,
+    repaired_gaps: list[str] | None = None,
 ) -> dict[str, Any]:
     """Assemble standardized series record for shard JSON."""
     has_volume = False if spec.force_no_volume else any((b[5] or 0) > 0 for b in bars)
@@ -1660,6 +1714,8 @@ def build_series_record(
         rec["dossier_key"] = spec.dossier_key
     if price_adjustment is not None:
         rec["price_adjustment"] = price_adjustment
+    if repaired_gaps:
+        rec["repaired_gaps"] = list(repaired_gaps)
     return rec
 
 
@@ -1691,7 +1747,61 @@ def catalog_entry_from_series(rec: dict[str, Any], shard: str) -> dict[str, Any]
         entry["dossier_key"] = rec["dossier_key"]
     if rec.get("price_adjustment"):
         entry["price_adjustment"] = rec["price_adjustment"]
+    if rec.get("repaired_gaps"):
+        entry["repaired_gaps"] = list(rec["repaired_gaps"])
     return entry
+
+
+def _try_splice_isolated_gaps(
+    fetched_bars: list[list[Any]],
+    cached_bars: list[list[Any]],
+    *,
+    bars_limit: int,
+    max_gap_days: int = 3,
+    protected_tail_sessions: int = 10,
+    max_jump_ratio: float = 0.15,
+) -> tuple[list[list[Any]] | None, list[str]]:
+    """Splice verified cached bars for isolated historical gaps strictly older than the last 10 sessions.
+
+    Fail-closed whenever:
+      - more than `max_gap_days` cached sessions are missing,
+      - any missing session falls within the most recent `protected_tail_sessions` live sessions,
+      - any spliced bar shows a >= `max_jump_ratio` (15%) close-to-close discontinuity with neighbors.
+    """
+    first_live_day = fetched_bars[0][0]
+    live_days = {bar[0] for bar in fetched_bars}
+    missing_cached = [
+        bar for bar in cached_bars if bar[0] >= first_live_day and bar[0] not in live_days
+    ]
+    if not missing_cached:
+        return fetched_bars, []
+    if len(missing_cached) > max_gap_days or len(fetched_bars) <= protected_tail_sessions:
+        return None, [bar[0] for bar in missing_cached]
+    protected_cutoff = fetched_bars[-protected_tail_sessions][0]
+    if any(bar[0] >= protected_cutoff for bar in missing_cached):
+        return None, [bar[0] for bar in missing_cached]
+
+    missing_day_set = {bar[0] for bar in missing_cached}
+    candidate = sorted([*fetched_bars, *missing_cached], key=lambda b: b[0])
+    for idx, bar in enumerate(candidate):
+        if bar[0] not in missing_day_set:
+            continue
+        spliced_close = _to_float(bar[4])
+        if spliced_close is None or spliced_close <= 0:
+            return None, [b[0] for b in missing_cached]
+        for nb_idx in (idx - 1, idx + 1):
+            if 0 <= nb_idx < len(candidate):
+                nb_close = _to_float(candidate[nb_idx][4])
+                if nb_close is None or nb_close <= 0:
+                    return None, [b[0] for b in missing_cached]
+                if abs(spliced_close - nb_close) / nb_close >= max_jump_ratio:
+                    return None, [b[0] for b in missing_cached]
+
+    if bars_limit > 0 and len(candidate) > bars_limit:
+        candidate = candidate[-bars_limit:]
+    kept_days = {bar[0] for bar in candidate}
+    repaired = [bar[0] for bar in missing_cached if bar[0] in kept_days]
+    return candidate, repaired
 
 
 def merge_with_stale_cache(
@@ -1709,6 +1819,7 @@ def merge_with_stale_cache(
     """Preserve prior candles when a live response fails, regresses or loses history."""
     cached_bars = []
     cached_provider = "cached"
+    repaired_gaps: list[str] = []
     market = cash_kline_market(spec)
     allowed = cash_day_allowed or cash_bar_day_filter()
     session_day = (lambda day: allowed(market, day)) if market else None
@@ -1717,10 +1828,13 @@ def merge_with_stale_cache(
         if not fetched_bars:
             error_reason = "live response contains no cash-market trading dates"
     if spec.kind == "ucits_ft":
-        if fetched_bars and provider != "ft_chartapi":
+        allowed_ucits = {"ft_chartapi"}
+        if spec.provider_symbol in UCITS_YAHOO_FALLBACK_SYMBOLS:
+            allowed_ucits.add("yahoo_lse_usd")
+        if fetched_bars and provider not in allowed_ucits:
             error_reason = "UCITS data does not identify the configured exchange listing feed"
             fetched_bars = None
-        if cached_entry and cached_entry.get("provider") != "ft_chartapi":
+        if cached_entry and cached_entry.get("provider") not in allowed_ucits:
             cached_entry = None
     if cached_entry and isinstance(cached_entry.get("bars"), list) and cached_entry["bars"]:
         cached_bars = sanitize_bars(
@@ -1738,18 +1852,27 @@ def merge_with_stale_cache(
     if fetched_bars and cached_bars and fetched_bars[-1][0] < cached_bars[-1][0]:
         error_reason = f"live bars through {fetched_bars[-1][0]} predate cached bars through {cached_bars[-1][0]}"
         fetched_bars = None
+    if fetched_bars and cached_bars:
+        spliced, gap_days = _try_splice_isolated_gaps(
+            fetched_bars, cached_bars, bars_limit=bars_limit
+        )
+        if spliced is None:
+            error_reason = f"live response omits cached trading day {gap_days[0]} within the reported history"
+            fetched_bars = None
+        else:
+            fetched_bars = spliced
+            repaired_gaps = gap_days
     if fetched_bars and len(fetched_bars) < len(cached_bars):
         error_reason = f"live response has {len(fetched_bars)} bars, fewer than the {len(cached_bars)} valid cached bars"
         fetched_bars = None
-    if fetched_bars and cached_bars:
-        first_live_day = fetched_bars[0][0]
-        live_days = {bar[0] for bar in fetched_bars}
-        missing = next((bar[0] for bar in cached_bars if bar[0] >= first_live_day and bar[0] not in live_days), None)
-        if missing:
-            error_reason = f"live response omits cached trading day {missing} within the reported history"
-            fetched_bars = None
     if fetched_bars:
-        rec = build_series_record(spec, fetched_bars, provider=provider or "unknown", price_adjustment=price_adjustment)
+        rec = build_series_record(
+            spec,
+            fetched_bars,
+            provider=provider or "unknown",
+            price_adjustment=price_adjustment,
+            repaired_gaps=repaired_gaps or None,
+        )
         return rec, None
 
     if cached_bars:
@@ -1845,6 +1968,23 @@ class KlineFetcher:
             data=json.dumps(payload).encode("utf-8"),
         )
         return parse_ft_batch_series(raw)
+
+    def _fetch_yahoo_lse_usd(self, yahoo_symbol: str, currency: str) -> list[list[Any]]:
+        """Secondary fallback for allowlisted LSE USD UCITS counters (e.g. EQQU.L for etf_EQQQ)."""
+        now_utc = datetime.now(timezone.utc)
+        start_utc = now_utc - timedelta(days=max(260, int(self.bars_limit * 1.65) + 30))
+        end_utc = now_utc + timedelta(days=2)
+        url = (
+            f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yahoo_symbol)}"
+            f"?period1={int(start_utc.timestamp())}&period2={int(end_utc.timestamp())}&interval=1d"
+        )
+        raw = self.http.request_text(url, headers={"Accept": "application/json"})
+        return parse_yahoo_chart_bars(
+            raw,
+            expected_symbol=yahoo_symbol,
+            expected_currency=currency,
+            expected_timezone="Europe/London",
+        )
 
     def prefetch_ft_ucits(
         self, base_codes: list[str], prior_days: dict[str, set[str]] | None = None,
@@ -2258,6 +2398,15 @@ class KlineFetcher:
                 if bars:
                     return bars, "ft_chartapi", None
             errors.append("ft_chartapi:empty")
+            yahoo_sym = UCITS_YAHOO_FALLBACK_SYMBOLS.get(base)
+            if yahoo_sym:
+                try:
+                    bars = _clean(self._fetch_yahoo_lse_usd(yahoo_sym, spec.currency))
+                    if bars:
+                        return bars, "yahoo_lse_usd", None
+                    errors.append("yahoo_lse_usd:empty")
+                except Exception as exc:
+                    errors.append(f"yahoo_lse_usd:{type(exc).__name__}")
 
         elif kind == "sina_global_futures":
             url = (
@@ -2552,7 +2701,7 @@ def run_fetch(
             prior_days = {
                 strip_lse_suffix(prior["code"]): {bar[0] for bar in prior["bars"] if isinstance(bar, list) and bar and isinstance(bar[0], str)}
                 for prior in existing_by_shard.get("etfs_offshore", {}).values()
-                if prior.get("provider") == "ft_chartapi" and isinstance(prior.get("bars"), list)
+                if prior.get("provider") in ("ft_chartapi", "yahoo_lse_usd") and isinstance(prior.get("bars"), list)
             }
             batches.append(pool.submit(fetcher.prefetch_ft_ucits, ucits_bases, prior_days))
         if cnbc_syms:
@@ -2671,8 +2820,11 @@ def run_fetch(
 
     stale_count = sum(1 for c in final_catalog if c.get("stale"))
     ok_count = len(final_catalog)
+    fresh_count = ok_count - stale_count
     failed_count = sum(1 for f in final_failures if not f.get("used_stale_cache"))
     total_instruments = ok_count + failed_count
+    coverage_rate = round(ok_count / total_instruments, 4) if total_instruments else 0.0
+    freshness_rate = round(fresh_count / total_instruments, 4) if total_instruments else 0.0
 
     manifest = {
         "schema_version": SCHEMA_VERSION,
@@ -2682,9 +2834,11 @@ def run_fetch(
         "calendar_version": 2,
         "total_instruments": total_instruments,
         "ok_count": ok_count,
-        "fresh_count": ok_count - stale_count,
+        "fresh_count": fresh_count,
         "stale_count": stale_count,
         "failed_count": failed_count,
+        "coverage_rate": coverage_rate,
+        "freshness_rate": freshness_rate,
         "shards": final_shards,
         "catalog": final_catalog,
         "partial_failures": final_failures,
@@ -2735,9 +2889,11 @@ def run_fetch(
         "elapsed_sec": elapsed,
         "total_instruments": total_instruments,
         "ok_count": ok_count,
-        "fresh_count": ok_count - stale_count,
+        "fresh_count": fresh_count,
         "stale_count": stale_count,
         "failed_count": failed_count,
+        "coverage_rate": coverage_rate,
+        "freshness_rate": freshness_rate,
         "omitted_optional": omitted_optional,
         "manifest_bytes": len(manifest_content) if promoted else 0,
         "promoted": promoted,
