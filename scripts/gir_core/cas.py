@@ -18,6 +18,7 @@ from typing import Any
 from .json_io import canonical_bytes, sha256_bytes
 
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+DEFAULT_MAX_CAS_BYTES = 32 * 1024 * 1024
 
 
 def object_digest(path: Path) -> str | None:
@@ -26,13 +27,36 @@ def object_digest(path: Path) -> str | None:
     return match[1] if match else None
 
 
-def checked_object_bytes(path: Path, *, disk: bytes | None = None) -> bytes:
+def checked_object_bytes(
+    path: Path,
+    *,
+    disk: bytes | None = None,
+    max_bytes: int = DEFAULT_MAX_CAS_BYTES,
+) -> bytes:
+    if type(max_bytes) is not int or max_bytes <= 0:
+        raise ValueError(f"max_bytes must be a positive integer, got {max_bytes!r}")
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlink CAS object: {path.name}")
     expected = object_digest(path)
     if not expected:
         raise ValueError(f"Unrecognized content-addressed object: {path.name}")
     if disk is None:
+        size = path.stat().st_size
+        if size > max_bytes:
+            raise ValueError(f"CAS object {path.name} exceeds {max_bytes} byte limit ({size} bytes)")
         disk = path.read_bytes()
-    raw = gzip.decompress(disk) if path.name.endswith(".json.gz") else disk
+    elif len(disk) > max_bytes:
+        raise ValueError(f"CAS object {path.name} exceeds {max_bytes} byte limit ({len(disk)} bytes)")
+    if path.name.endswith(".json.gz"):
+        try:
+            with gzip.GzipFile(fileobj=BytesIO(disk), mode="rb") as gz:
+                raw = gz.read(max_bytes + 1)
+        except (OSError, EOFError, ValueError) as exc:
+            raise ValueError(f"Corrupt gzip CAS object: {path.name}") from exc
+        if len(raw) > max_bytes:
+            raise ValueError(f"Decompressed CAS object {path.name} exceeds {max_bytes} byte limit")
+    else:
+        raw = disk
     if sha256_bytes(raw) != expected:
         raise ValueError(f"CAS SHA-256 mismatch for {path.name}")
     return raw
@@ -59,22 +83,22 @@ def cas_path(folder: Path, digest: str, *, prefer_gz: bool = True) -> Path | Non
     raw_path = folder / f"{digest}.json"
     candidates = (gz_path, raw_path) if prefer_gz else (raw_path, gz_path)
     for candidate in candidates:
-        if candidate.is_file():
+        if candidate.is_file() and not candidate.is_symlink():
             return candidate
     return None
 
 
-def read_cas_bytes(folder: Path, digest: str) -> bytes:
+def read_cas_bytes(folder: Path, digest: str, *, max_bytes: int = DEFAULT_MAX_CAS_BYTES) -> bytes:
     """Read and SHA-256 verify uncompressed canonical bytes from .json.gz or .json."""
     digest = validate_sha256(digest)
     target = cas_path(folder, digest, prefer_gz=True)
     if target is None:
         raise FileNotFoundError(f"CAS object missing for {digest} in {folder}")
-    return checked_object_bytes(target)
+    return checked_object_bytes(target, max_bytes=max_bytes)
 
 
-def read_cas_json(folder: Path, digest: str) -> Any:
-    return json.loads(read_cas_bytes(folder, digest))
+def read_cas_json(folder: Path, digest: str, *, max_bytes: int = DEFAULT_MAX_CAS_BYTES) -> Any:
+    return json.loads(read_cas_bytes(folder, digest, max_bytes=max_bytes))
 
 
 def write_cas_bytes(folder: Path, raw: bytes, *, compress: bool = True) -> tuple[str, Path, bytes]:

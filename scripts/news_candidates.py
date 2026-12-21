@@ -130,6 +130,12 @@ PUBLIC_SEARCHES = {
     "uk_treasury_news": SearchSource("feed", "https://www.gov.uk/government/organisations/hm-treasury.atom", ("global_satellite", "macro", "rates", "politics")),
     "bls_latest": SearchSource("feed", "https://www.bls.gov/feed/bls_latest.rss", ("us_stock", "macro")),
     "sec_current_8k": SearchSource("feed", "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&owner=exclude&count=40&output=atom", ("us_stock", "companies")),
+    "sec_current_6k": SearchSource("feed", "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=6-K&owner=exclude&count=40&output=atom", ("us_stock", "hk_stock", "companies")),
+    "nfra_notices": SearchSource("notice_index", "https://www.nfra.gov.cn/cn/view/pages/ItemList.html?itemPId=923&itemId=925", ("a_share", "channels", "politics", "rates"), r"/cn/view/pages/(?:ItemDetail|governmentDetail)\.html|/cn/static/pages/\d{4}/\d+/\d+\.html"),
+    "ndrc_releases": SearchSource("notice_index", "https://www.ndrc.gov.cn/xwdt/xwfb/", ("a_share", "macro", "politics", "sectors"), r"/xwdt/xwfb/\d{6}/t\d+_\d+\.html"),
+    "miit_notices": SearchSource("notice_index", "https://www.miit.gov.cn/xwfb/gxdt/sjdt/index.html", ("a_share", "sectors", "politics"), r"/(?:xwfb|jgsj)/[a-z0-9_/]+/art/\d{4}/art_[a-f0-9]+\.html"),
+    "customs_stats": SearchSource("notice_index", "https://www.customs.gov.cn/customs/302249/zfxxgk/2799825/302274/index.html", ("a_share", "macro", "commodities", "fx"), r"/customs/302249/[a-z0-9_/]+/\d+/index\.html"),
+    "hkexnews_headline_feed": SearchSource("notice_index", "https://www1.hkexnews.hk/ncms/json/eds/lcisehk1relsde_1.json", ("hk_stock", "companies", "funds")),
     "us_trade_register": SearchSource("date_query", REGISTER, ("politics", "macro", "sectors", "commodities"), "international-trade-administration", False),
     "us_financial_register": SearchSource("date_query", REGISTER, ("us_stock", "rates", "funds", "channels"), "securities-and-exchange-commission", False),
 }
@@ -188,12 +194,71 @@ def _read_notices(raw, name, spec):
                 title = _plain(full[1])
         if not day or not title:
             continue
+        entry_id = f"{parts.path}?{parts.query}" if parts.query else parts.path
         item = NewsItem(name, title, "", datetime.combine(day, time.min, local).timestamp(),
-                        url, is_official=True, date_only=True, entry_id=parts.path)
+                        url, is_official=True, date_only=True, entry_id=entry_id)
         if url not in items or len(title) > len(items[url].title):
             items[url] = item
     if not items:
         raise ValueError("公告索引缺少可辨识的标题、日期或原文路径")
+    return list(items.values())
+
+
+def _hkexnews_headline_feed(raw):
+    payload = json.loads(raw.decode("utf-8-sig"))
+    rows = payload.get("newsInfoLst") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("披露易全市场公告列表缺少有效条目")
+    hkt = ZoneInfo("Asia/Hong_Kong")
+    items = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        title = _plain(str(row.get("title") or ""))
+        web_path = str(row.get("webPath") or "").strip()
+        rel_time = str(row.get("relTime") or "").strip()
+        news_id = str(row.get("newsId") or "").strip()
+        if not (title and web_path and rel_time):
+            continue
+        if not web_path.startswith("/listedco/listconews/sehk/") or ".." in web_path:
+            continue
+        url = urljoin("https://www1.hkexnews.hk", web_path)
+        parts = urlsplit(url)
+        if parts.hostname != "www1.hkexnews.hk" or not is_https_source(url, published_source=True, direct=True):
+            continue
+        stamp = None
+        for fmt in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M"):
+            try:
+                stamp = datetime.strptime(rel_time, fmt).replace(tzinfo=hkt)
+                break
+            except ValueError:
+                continue
+        if stamp is None:
+            try:
+                parsed = datetime.fromisoformat(rel_time.replace("Z", "+00:00"))
+                stamp = parsed if parsed.utcoffset() is not None else parsed.replace(tzinfo=hkt)
+            except ValueError:
+                continue
+        stocks = row.get("stock")
+        codes = [
+            str(s.get("sc")).strip()
+            for s in stocks
+            if isinstance(s, dict) and str(s.get("sc") or "").strip()
+        ] if isinstance(stocks, list) else []
+        headline = f"[{'/'.join(codes[:3])}] {title}" if codes else title
+        identity = news_id or parts.path
+        items[identity] = NewsItem(
+            "hkexnews_headline_feed",
+            headline,
+            "",
+            stamp.timestamp(),
+            url,
+            is_official=True,
+            date_only=False,
+            entry_id=identity,
+        )
+    if not items:
+        raise ValueError("披露易全市场公告列表缺少有效条目")
     return list(items.values())
 
 
@@ -506,6 +571,9 @@ def _search_public(name, since, started, timeout):
         elif name == "openai_security":
             items = _openai_security_news(raw)
             details["query_fields"] = {"rss_category": "Security"}
+        elif name == "hkexnews_headline_feed":
+            items = _hkexnews_headline_feed(raw)
+            details["query_fields"] = {"scope": "hkexnews_all_sehk_headlines_page_1"}
         elif spec.method == "notice_index":
             items = _read_notices(raw, name, spec)
         else:

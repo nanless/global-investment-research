@@ -702,17 +702,29 @@ class P2ConvergenceAdversarialTests(unittest.TestCase):
             self.assertEqual(vix_res["status"], "ok")
             self.assertEqual(vix_res["anchor_source"], "rolling_60d_mean")
 
-        # 5. Canonical shared apply_factor_to_cone enforces eff_drift = 0.0 for all horizon <= 5
+        # 5. Canonical shared apply_factor_to_cone locks eff_drift = 0.0 at ALL horizons under default vol_only,
+        #    and only unlocks horizon > 5 when direction_mode == "promoted_directional" (never horizon <= 5!).
         base_cone = {
             "cone_return_pct": {"p05": -4.0, "p10": -3.0, "p25": -1.5, "p50": 0.0, "p75": 1.5, "p90": 3.0, "p95": 4.0},
             "cvar_05_pct": -5.2,
             "evaluation": {},
         }
-        c5 = risk_cones.apply_factor_to_cone(base_cone, horizon=5, drift_pct=8.0, vol_mult=1.2, tail_skew=-0.1)
-        c20 = risk_cones.apply_factor_to_cone(base_cone, horizon=20, drift_pct=8.0, vol_mult=1.2, tail_skew=-0.1)
-        self.assertEqual(c5["factor_adjusted"]["eff_drift_pct"], 0.0)
-        self.assertEqual(c5["factor_adjusted"]["median_pct"], 0.0)
-        self.assertAlmostEqual(c20["factor_adjusted"]["eff_drift_pct"], 2.8, places=2)
+        c5_vo = risk_cones.apply_factor_to_cone(base_cone, horizon=5, drift_pct=8.0, vol_mult=1.2, tail_skew=-0.1)
+        c20_vo = risk_cones.apply_factor_to_cone(base_cone, horizon=20, drift_pct=8.0, vol_mult=1.2, tail_skew=-0.1)
+        self.assertEqual(c5_vo["factor_adjusted"]["eff_drift_pct"], 0.0)
+        self.assertEqual(c5_vo["factor_adjusted"]["median_pct"], 0.0)
+        self.assertEqual(c20_vo["factor_adjusted"]["eff_drift_pct"], 0.0)
+        self.assertEqual(c20_vo["factor_adjusted"]["median_pct"], 0.0)
+        self.assertEqual(c20_vo["factor_adjusted"]["direction_mode"], "vol_only")
+        c5_pro = risk_cones.apply_factor_to_cone(
+            base_cone, horizon=5, drift_pct=8.0, vol_mult=1.2, tail_skew=-0.1, direction_mode="promoted_directional"
+        )
+        c20_pro = risk_cones.apply_factor_to_cone(
+            base_cone, horizon=20, drift_pct=8.0, vol_mult=1.2, tail_skew=-0.1, direction_mode="promoted_directional"
+        )
+        self.assertEqual(c5_pro["factor_adjusted"]["eff_drift_pct"], 0.0)
+        self.assertAlmostEqual(c20_pro["factor_adjusted"]["eff_drift_pct"], 2.8, places=2)
+        self.assertEqual(c20_pro["factor_adjusted"]["direction_mode"], "promoted_directional")
 
     def test_promotion_gate_deduplicated_and_all_13_goodhart_bypasses_and_nan_crashes_closed(self) -> None:
         # 0. Verify duplicated incomplete beta / private helpers are deleted from promotion_gate
@@ -862,6 +874,119 @@ class P2ConvergenceAdversarialTests(unittest.TestCase):
             res = promotion_gate.evaluate_promotion_gate(cand)
             self.assertFalse(res["promoted"], f"NaN field {bad_field} promoted!")
             self.assertEqual(res["tier"], "shadow_suppressed", f"NaN field {bad_field} not shadow_suppressed!")
+
+
+class Wave2TrackCRiskConesAndScoringTests(unittest.TestCase):
+    def test_pit_cdf_from_quantiles_matches_crps_derivative_and_bounds(self) -> None:
+        q_t6 = dict(risk_cones._T6_UNIT_QUANTILES)
+        eps = 1e-6
+        for y in (-3.2, -1.5865, -0.9, 0.0, 0.72, 1.5865, 2.8):
+            u = scoring.pit_cdf_from_quantiles(y, q_t6)
+            self.assertGreater(u, 0.0)
+            self.assertLess(u, 1.0)
+            if y not in (-1.5865, 1.5865):
+                deriv = (
+                    scoring.crps_continuous_from_quantiles(y + eps, q_t6)
+                    - scoring.crps_continuous_from_quantiles(y - eps, q_t6)
+                ) / (2.0 * eps)
+                self.assertAlmostEqual(deriv, 2.0 * u - 1.0, places=5, msg=f"Mismatch at y={y}")
+
+        # Monotone increasing across grid & strict (0, 1) bounds on extreme values
+        us = [scoring.pit_cdf_from_quantiles(v, q_t6) for v in (-1e4, -5.0, -1.0, 0.0, 1.0, 5.0, 1e4)]
+        self.assertEqual(us, sorted(us))
+        self.assertTrue(all(0.0 < u < 1.0 for u in us))
+        self.assertAlmostEqual(scoring.pit_cdf_from_quantiles(1.0, {0.5: 1.0}), 0.5, places=6)
+        with self.assertRaises(ValueError):
+            scoring.pit_cdf_from_quantiles(float("nan"), q_t6)
+
+    def test_stationary_block_bootstrap_ci_auto_block_and_serial_correlation(self) -> None:
+        rng = random.Random(1234)
+        # 1. Strong negative loss differential (model clearly beats benchmark) -> CI strictly < 0
+        diffs_beat = [-0.25 + rng.gauss(0.0, 0.15) for _ in range(180)]
+        ci_beat = scoring.stationary_block_bootstrap_ci(diffs_beat, alpha=0.05, n_boot=600, seed=42)
+        self.assertTrue(ci_beat["auto_block_len"])
+        self.assertGreaterEqual(ci_beat["expected_block_len"], 1.0)
+        self.assertLess(ci_beat["ci_high"], 0.0)
+        self.assertTrue(ci_beat["ci_excludes_zero"])
+        self.assertLess(ci_beat["p_value"], 0.05)
+
+        # Deterministic seed reproducibility
+        ci_beat_2 = scoring.stationary_block_bootstrap_ci(diffs_beat, alpha=0.05, n_boot=600, seed=42)
+        self.assertEqual(ci_beat, ci_beat_2)
+
+        # 2. Persistent AR(1) series selects larger block length & wider bootstrap SE than i.i.d. same-var series
+        ar_series: list[float] = [0.0]
+        for _ in range(299):
+            ar_series.append(0.85 * ar_series[-1] + rng.gauss(0.0, 0.5))
+        ar_mean = sum(ar_series) / len(ar_series)
+        ar_std = math.sqrt(sum((x - ar_mean) ** 2 for x in ar_series) / (len(ar_series) - 1))
+        iid_series = [rng.gauss(0.0, ar_std) for _ in range(len(ar_series))]
+        ci_ar = scoring.stationary_block_bootstrap_ci(ar_series, n_boot=500, seed=7)
+        ci_iid = scoring.stationary_block_bootstrap_ci(iid_series, n_boot=500, seed=7)
+        self.assertGreater(ci_ar["expected_block_len"], ci_iid["expected_block_len"])
+        self.assertGreater(ci_ar["boot_se"], ci_iid["boot_se"])
+
+    def test_daily_1d_var_vs_var_5d_harq_rwc_asset_class_and_pit_u_emission(self) -> None:
+        bars_600, _ = _make_ohlc_series(600, seed=88, garch=True)
+        _, prices = risk_cones._validated_ohlc(bars_600)
+        vb = risk_cones.uniform_variance_operator(prices, burn_in=60)
+        self.assertIn("daily_1d_var", vb)
+        self.assertIn("var_5d", vb)
+        # True single-day variance is distinct from 5-day smoothed variance (eliminates double smoothing!)
+        self.assertNotEqual(vb["daily_1d_var"], vb["var_5d"])
+        rv_rs, rets_rs = risk_cones.rogers_satchell_daily_var(bars_600)
+        self.assertEqual(rv_rs, vb["daily_1d_var"])
+        self.assertEqual(rets_rs, vb["log_rets"])
+
+        # HARQ quarticity attenuation shrinks noisy jump spikes cleanly
+        calm_sq = [0.0001] * 22
+        spike_sq = [0.0001] * 21 + [0.025]
+        self.assertAlmostEqual(risk_cones.harq_quarticity_attenuation(calm_sq), 1.0, places=4)
+        self.assertLess(risk_cones.harq_quarticity_attenuation(spike_sq), 0.70)
+
+        # Asset-class signed SHAR leverage (gold/commodity/rates) + RWC + pit_u_values emission
+        cone_gold = risk_cones.walkforward_conformal_risk_cone(
+            bars_600, horizon=5, asset_class="gold", use_rwc=True
+        )
+        cone_rates = risk_cones.walkforward_conformal_risk_cone(
+            bars_600, horizon=5, asset_class="rates", use_rwc=False
+        )
+        self.assertEqual(len(cone_gold["har_ridge_weights"]), 6)
+        self.assertEqual(len(cone_rates["har_ridge_weights"]), 6)
+        self.assertTrue(cone_gold["evaluation"]["rwc_enabled"])
+        self.assertEqual(cone_gold["evaluation"]["asset_class"], "gold")
+        self.assertEqual(cone_rates["evaluation"]["asset_class"], "rates")
+        pit_u = cone_gold["evaluation"]["pit_u_values"]
+        self.assertEqual(len(pit_u), cone_gold["evaluation"]["samples"])
+        self.assertTrue(all(0.0 < u < 1.0 for u in pit_u))
+        ks = promotion_gate.kolmogorov_smirnov_uniform(pit_u, stride=5)
+        self.assertGreaterEqual(ks["n_non_overlapping"], 50)
+        self.assertFalse(ks["has_nan_inf"])
+
+    def test_improved_live_cn10y_and_commodity_xau_oil_hg_crps_skill(self) -> None:
+        from pathlib import Path
+        from scripts.models_v2 import commodity_valuation, fixed_income_valuation
+
+        repo = Path(__file__).resolve().parent.parent
+        fi = fixed_income_valuation.evaluate_fixed_income_panoramic(repo, include_backtest=True)
+        cn10_20d = fi["layer5_pit_backtest"]["rates_pit_backtest"]["CN10Y"]["20d"]
+        cn10_5d = fi["layer5_pit_backtest"]["rates_pit_backtest"]["CN10Y"]["5d"]
+        # Dramatic recovery from -16.6% (20d) & -0.69% (5d) after fixing unscaled ACI + 4-stacked over-inflation
+        self.assertGreater(cn10_20d["dm_vs_rw_crps"]["skill_pct"], -3.0)
+        self.assertGreater(cn10_5d["dm_vs_rw_crps"]["skill_pct"], -0.5)
+        self.assertEqual(len(cn10_20d["pit_u_values"]), cn10_20d["samples"])
+
+        cm = commodity_valuation.evaluate_commodities_panoramic(repo, include_backtest=True)
+        t5 = {t["id"]: t for t in cm["causal_backtest"]["horizon_5d"]["targets"]}
+        t20 = {t["id"]: t for t in cm["causal_backtest"]["horizon_20d"]["targets"]}
+        # Dramatic recovery from -5.63%/-8.22% (XAU), -1.92%/-4.36% (OIL), -1.43%/-14.45% (HG)
+        self.assertGreater(t5["cmd_XAU"]["crps_skill_vs_rw_pct"], -2.5)
+        self.assertGreater(t20["cmd_XAU"]["crps_skill_vs_rw_pct"], -3.0)
+        self.assertGreater(t5["cmd_OIL"]["crps_skill_vs_rw_pct"], -1.0)
+        self.assertGreater(t20["cmd_OIL"]["crps_skill_vs_rw_pct"], -3.5)
+        self.assertGreater(t5["cmd_HG"]["crps_skill_vs_rw_pct"], 0.0)
+        self.assertGreater(t20["cmd_HG"]["crps_skill_vs_rw_pct"], -2.0)
+        self.assertEqual(len(t20["cmd_XAU"]["pit_u_values"]), t20["cmd_XAU"]["n_obs"])
 
 
 if __name__ == "__main__":

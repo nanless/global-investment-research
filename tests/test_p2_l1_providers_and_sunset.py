@@ -80,6 +80,144 @@ class L1AndL4RegistryTests(unittest.TestCase):
         self.assertEqual(comex_hit["id"], "comex_vault_direct")
         self.assertIsNone(l1_registry.is_sunset_endpoint("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"))
 
+    def test_wave2_extended_l1_official_sources_and_top12_compat(self) -> None:
+        expected_ext = {
+            "treasury_dts_tga",
+            "cftc_disaggregated_cot",
+            "bis_sdmx_v2",
+            "boj_stat_api",
+            "safe_gold_reserves",
+        }
+        self.assertEqual(set(l1_registry.L1_EXTENDED_OFFICIAL_SOURCES.keys()), expected_ext)
+        summary = l1_registry.registry_summary()
+        self.assertEqual(summary["l1_official_count"], 12)
+        self.assertEqual(summary["l1_extended_count"], 5)
+        self.assertEqual(summary["l1_total_official_count"], 17)
+        all_l1 = l1_registry.all_l1_official_sources()
+        self.assertEqual(len(all_l1), 17)
+        for sid in expected_ext:
+            with self.subTest(extended_id=sid):
+                spec = l1_registry.get_l1_source(sid)
+                self.assertEqual(spec["tier"], "L1_official")
+                self.assertEqual(spec["auth"], "none")
+                self.assertTrue(spec["urls"])
+                self.assertTrue(spec["pit_release_clock"])
+                self.assertIsInstance(spec["pit_lag_days"], int)
+
+        # Verify Wave 2 Round 2 extended parsers are explicitly bound and exported
+        expected_bindings = {
+            "cftc_disaggregated_cot": "parse_cftc_disaggregated_cot_json",
+            "bis_sdmx_v2": "parse_bis_sdmx_v2_series",
+            "boj_stat_api": "parse_boj_stat_series",
+        }
+        for sid, fn_name in expected_bindings.items():
+            self.assertEqual(l1_registry.L1_EXTENDED_OFFICIAL_SOURCES[sid]["parser_fn"], fn_name)
+            self.assertIn(fn_name, l1_official_pack.__all__)
+            self.assertTrue(callable(getattr(l1_official_pack, fn_name)))
+
+    def test_wave2_extended_parsers_cftc_disagg_bis_sdmx_v2_and_boj(self) -> None:
+        # 1. CFTC Disaggregated COT JSON (Managed Money + Producer/Merchant + OI + WoW + lag_days=3)
+        disagg_rows = [
+            {
+                "report_date_as_yyyy_mm_dd": "2026-11-24T00:00:00.000",
+                "cftc_contract_market_code": "088691",
+                "market_and_exchange_names": "GOLD - COMMODITY EXCHANGE INC.",
+                "open_interest_all": "500000",
+                "m_money_positions_long_all": "210000",
+                "m_money_positions_short_all": "40000",
+                "prod_merc_positions_long_all": "60000",
+                "prod_merc_positions_short_all": "180000",
+            },
+            {
+                "report_date_as_yyyy_mm_dd": "2026-12-01T00:00:00.000",
+                "cftc_contract_market_code": "088691",
+                "market_and_exchange_names": "GOLD - COMMODITY EXCHANGE INC.",
+                "open_interest_all": "520000",
+                "m_money_positions_long_all": "230000",
+                "m_money_positions_short_all": "35000",
+                "prod_merc_positions_long_all": "55000",
+                "prod_merc_positions_short_all": "190000",
+            },
+        ]
+        cot = l1_official_pack.parse_cftc_disaggregated_cot_json(disagg_rows)
+        self.assertEqual(cot["lag_days"], 3)
+        self.assertEqual(cot["latest_report_date"], "2026-12-01")
+        gold = cot["contracts"]["088691"]
+        self.assertEqual(gold["earliest_pit_available_date"], "2026-12-04")
+        self.assertEqual(gold["m_money_net"], 195_000)
+        self.assertEqual(gold["m_money_net_wow"], 25_000)
+        self.assertEqual(gold["prod_merc_net"], -135_000)
+        self.assertEqual(gold["prod_merc_net_wow"], -15_000)
+        self.assertAlmostEqual(gold["m_money_net_oi_pct"], round(195_000 / 520_000 * 100.0, 2))
+
+        # 2. BIS SDMX v2 (SDMX-JSON 2.0 `structures` plural AND SDMX-CSV `TIME_PERIOD`/`OBS_VALUE`)
+        bis_json_v2 = {
+            "meta": {"schema": "sdmx-json-2.0"},
+            "data": {
+                "structures": [
+                    {
+                        "dimensions": {
+                            "observation": [
+                                {
+                                    "id": "TIME_PERIOD",
+                                    "values": [{"id": "2026-10"}, {"id": "2026-11"}],
+                                }
+                            ]
+                        }
+                    }
+                ],
+                "dataSets": [
+                    {
+                        "structure": 0,
+                        "series": {
+                            "0:0:0": {"observations": {"0": ["4.50"], "1": ["4.25"]}},
+                        },
+                    }
+                ],
+            },
+        }
+        bis_parsed_json = l1_official_pack.parse_bis_sdmx_v2_series(bis_json_v2)
+        self.assertEqual(bis_parsed_json["source"], "bis_sdmx_v2")
+        self.assertEqual(bis_parsed_json["latest_by_series"]["0:0:0"], ("2026-11", 4.25))
+
+        bis_csv = (
+            "DATAFLOW,FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\n"
+            "BIS:WS_CBPOL(1.0),M,US,2026-10,4.50\n"
+            "BIS:WS_CBPOL(1.0),M,US,2026-11,4.25\n"
+            "BIS:WS_CBPOL(1.0),M,JP,2026-11,0.50\n"
+        )
+        bis_parsed_csv = l1_official_pack.parse_bis_sdmx_v2_series(bis_csv)
+        self.assertEqual(bis_parsed_csv["series_count"], 2)
+        self.assertEqual(bis_parsed_csv["latest_by_series"]["BIS:WS_CBPOL(1.0).M.US"], ("2026-11", 4.25))
+        self.assertEqual(bis_parsed_csv["latest_by_series"]["BIS:WS_CBPOL(1.0).M.JP"], ("2026-11", 0.50))
+
+        # 3. Bank of Japan CSV and HTML tables (policy rate & 10Y JGB yield)
+        boj_csv = (
+            "Bank of Japan Time-Series Data\n"
+            "Date,Policy Rate (%),JGB 10Y Yield (%)\n"
+            "2026/10,0.50,1.08\n"
+            "2026/11,0.75,1.22\n"
+        )
+        boj_parsed_csv = l1_official_pack.parse_boj_stat_series(boj_csv)
+        self.assertEqual(boj_parsed_csv["format"], "csv")
+        self.assertEqual(boj_parsed_csv["latest_by_series"]["Policy Rate (%)"], ("2026-11", 0.75))
+        self.assertEqual(boj_parsed_csv["latest_by_series"]["JGB 10Y Yield (%)"], ("2026-11", 1.22))
+
+        boj_html = (
+            "<html><body><table>"
+            "<tr><th>Period</th><th>Uncollateralized Overnight Call Rate</th><th>10-Year JGB Yield</th></tr>"
+            "<tr><td>2026/11/28</td><td>0.48</td><td>1.18</td></tr>"
+            "<tr><td>2026/12/04</td><td>0.73</td><td>1.24</td></tr>"
+            "</table></body></html>"
+        )
+        boj_parsed_html = l1_official_pack.parse_boj_stat_series(boj_html)
+        self.assertEqual(boj_parsed_html["format"], "html")
+        self.assertEqual(
+            boj_parsed_html["latest_by_series"]["Uncollateralized Overnight Call Rate"],
+            ("2026-12-04", 0.73),
+        )
+        self.assertEqual(boj_parsed_html["latest_by_series"]["10-Year JGB Yield"], ("2026-12-04", 1.24))
+
 
 class CboeExtensionAndSpdr11CorrTests(unittest.TestCase):
     def test_cboe_urls_include_new_l1_series_and_exclude_cor1m(self) -> None:
@@ -727,6 +865,102 @@ class ZeroNewSourceInstitutionalSignalsTests(unittest.TestCase):
         self.assertEqual(res["regime"], "strong_rmb_defense")
         self.assertAlmostEqual(res["daily_band_lower"], round(7.19 * 0.98, 4), places=4)
         self.assertAlmostEqual(res["daily_band_upper"], round(7.19 * 1.02, 4), places=4)
+
+    def test_12_direct_fetchers_and_unified_zero_new_source_signals_entrypoint(self) -> None:
+        # 1. fetch_hkex_southbound_daily direct fetcher test
+        sb_js = (
+            b'tabData = [{"id": 1, "market": "SSE Southbound", "date": "2026-12-04", "content": ['
+            b'{"style": 1, "table": {"tr": [{"td": [["Total Trade Value", "10,000"]]}, '
+            b'{"td": [["Buy Trade Value", "6,500"]]}, {"td": [["Sell Trade Value", "3,500"]]}]}}]}];'
+        )
+        sb_url = l1_official_pack.HKEX_SOUTHBOUND_URL.format(yyyymmdd="20261204")
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(sb_js, _fake_receipt(sb_url, sb_js)),
+        ) as m_sb:
+            sb_parsed, sb_rec = l1_official_pack.fetch_hkex_southbound_daily("2026-12-04")
+        self.assertEqual(m_sb.call_args.args[0], sb_url)
+        self.assertAlmostEqual(sb_parsed["combined_net_flow_hkd_m"], 3000.0)
+        self.assertEqual(sb_rec.byte_length, len(sb_js))
+
+        # 2. Direct parse & fetch for CFTC TFF, Japan MOF CSV, and TWSE OpenAPI
+        cftc_raw = json.dumps([{
+            "report_date_as_yyyy_mm_dd": "2026-12-01T00:00:00.000",
+            "cftc_contract_market_code": "13874A",
+            "market_and_exchange_names": "E-MINI S&P 500",
+            "open_interest_all": "1000000",
+            "lev_money_positions_long": "200000",
+            "lev_money_positions_short": "250000",
+            "asset_mgr_positions_long": "600000",
+            "asset_mgr_positions_short": "300000",
+        }]).encode()
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(cftc_raw, _fake_receipt(l1_official_pack.CFTC_TFF_API_URL, cftc_raw)),
+        ):
+            cftc_res, _ = l1_official_pack.fetch_cftc_tff_positioning(limit=10)
+        self.assertEqual(cftc_res["contracts"]["13874A"]["lev_money_net"], -50000)
+
+        mof_raw = b"Week,Foreign Equity Net,Foreign Bond Net\n2026/11/29-2026/12/05,3500,-400\n"
+        mof_direct = l1_official_pack.parse_japan_mof_weekly_csv(mof_raw)
+        self.assertEqual(mof_direct["latest"]["week_end"], "2026-12-05")
+        self.assertAlmostEqual(mof_direct["latest"]["foreign_equity_net_100m_jpy"], 3500.0)
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(mof_raw, _fake_receipt(l1_official_pack.JAPAN_MOF_WEEKLY_URL, mof_raw)),
+        ):
+            mof_fetched, _ = l1_official_pack.fetch_japan_mof_weekly_flow()
+        self.assertEqual(mof_fetched["weeks"], 1)
+
+        twse_raw = json.dumps([{
+            "資料年月": "11511",
+            "公司代號": "2330",
+            "公司名稱": "台積電",
+            "營業收入-當月營收": "320000000",
+            "營業收入-上月比較增減(%)": "5.2",
+            "營業收入-去年同月增減(%)": "34.0",
+            "累計營業收入-前期比較增減(%)": "31.8",
+        }]).encode()
+        twse_direct = l1_official_pack.parse_twse_monthly_revenue_json(twse_raw)
+        self.assertEqual(twse_direct["report_year_month"], "2026-11")
+        self.assertAlmostEqual(twse_direct["ai_bellwether_avg_yoy_pct"], 34.0)
+        with mock.patch.object(
+            http_transport,
+            "fetch_with_receipt",
+            return_value=(twse_raw, _fake_receipt(l1_official_pack.TWSE_MONTHLY_REVENUE_URL, twse_raw)),
+        ):
+            twse_fetched, _ = l1_official_pack.fetch_twse_monthly_revenue()
+        self.assertEqual(twse_fetched["company_count"], 1)
+
+        # 3. Unified 6 zero-new-source institutional signals orchestrator
+        bundle = l1_official_pack.compute_zero_new_source_signals(
+            returns=[0.005 if i % 2 == 0 else -0.005 for i in range(25)],
+            closes=[100.0 + i * 0.2 for i in range(205)],
+            eq_mtd_ret=0.05,
+            bond_mtd_ret=-0.01,
+            vix_pct=19.0,
+            rv20_ann_pct=14.0,
+            a_share_pb_values=[0.8, 1.2, 2.5, 3.0],
+            pboc_fixing=7.2000,
+            pboc_prev_close_1630=7.2500,
+            pboc_basket_move=0.0100,
+        )
+        self.assertEqual(bundle["extra_http_requests"], 0)
+        self.assertEqual(bundle["computed_count"], 6)
+        self.assertEqual(
+            set(bundle["signals"].keys()),
+            {
+                "vol_control_flow",
+                "cta_trigger_map",
+                "month_end_rebalance_60_40",
+                "vrp",
+                "all_a_broken_net_ratio",
+                "pboc_ccf",
+            },
+        )
 
 
 class EiaFallbackCleanupAndCrackTests(unittest.TestCase):

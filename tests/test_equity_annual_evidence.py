@@ -159,6 +159,82 @@ class TestSECAnnualEvidence(unittest.TestCase):
         self.assertNotIn("us-stock:TSM", checked)
         self.assertNotIn("us-stock:ANT", checked)
 
+    def test_cas_tamper_raises_loud_and_split_submission_concept_hints(self):
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            sub_url, concept_url = annual.urls(320193)
+            sub_v1 = json.dumps(
+                {"cik": "320193", "name": "Example", "tickers": ["ABC"], "exchanges": ["Nasdaq"],
+                 "filings": {"recent": {
+                     "accessionNumber": ["0000320193-26-000088"],
+                     "filingDate": ["2026-02-10"],
+                     "reportDate": ["2025-12-31"],
+                     "acceptanceDateTime": ["2026-02-10T20:05:00Z"],
+                     "form": ["10-K"],
+                     "primaryDocument": ["abc-20251231.htm"],
+                     "items": [""],
+                     "isXBRL": [1],
+                 }}}
+            ).encode()
+            sub_v2 = sub_v1.replace(b"Example", b"Example Updated")
+            concept_raw = json.dumps(
+                {"cik": 320193, "tag": annual.TAG, "taxonomy": "us-gaap",
+                 "units": {"USD/shares": [{
+                     "form": "10-K", "start": "2025-01-01", "end": "2025-12-31",
+                     "filed": "2026-02-10", "accn": "0000320193-26-000010", "val": 2.5, "fp": "FY",
+                 }]}}
+            ).encode()
+
+            # 1. Legitimate immutability overwrite conflict disambiguates cleanly
+            k1 = annual.archive_sec_payload_to_cas(root, 320193, sub_v1, url=sub_url, kind="submissions")
+            k2 = annual.archive_sec_payload_to_cas(root, 320193, sub_v2, url=sub_url, kind="submissions")
+            self.assertNotEqual(k1, k2)
+            self.assertEqual(annual.accession_cas(root).get_bytes(k1), sub_v1)
+            self.assertEqual(annual.accession_cas(root).get_bytes(k2), sub_v2)
+
+            # 2. Tampered CAS object must raise ValueError loud (NOT swallowed into disambiguated key)
+            cas = annual.accession_cas(root)
+            cas.path_for(k1).write_bytes(b"tampered-cas-file")
+            with self.assertRaisesRegex(ValueError, "Corrupted AccessionCAS"):
+                annual.archive_sec_payload_to_cas(root, 320193, sub_v2, url=sub_url, kind="submissions")
+
+            # 3. Dict cas_accessions hints submissions and concept independently
+            root2 = Path(temp) / "split_hints"
+            annual.archive_sec_payload_to_cas(
+                root2, 320193, sub_v1, url=sub_url, kind="submissions", accession_number="0000320193-26-000088"
+            )
+            annual.archive_sec_payload_to_cas(
+                root2, 320193, concept_raw, url=concept_url, kind="concept", accession_number="0000320193-26-000010"
+            )
+            fetched_urls: list[str] = []
+
+            def fake_fetch(url: str) -> bytes:
+                fetched_urls.append(url)
+                if url == annual.TICKERS:
+                    return json.dumps({"0": {"ticker": "ABC", "cik_str": 320193}}).encode()
+                if "nasdaqlisted" in url:
+                    return b"Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares\nABC|Example Common Stock|Q|N|N|100|N|N\nFile Creation Time: 1204202618:00|||||||\n"
+                if "otherlisted" in url:
+                    return b"ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\nFile Creation Time: 1204202618:00|||||||\n"
+                raise AssertionError(f"Unexpected live SEC fetch despite split CAS hints: {url}")
+
+            with patch.object(annual, "company_view", return_value={"us-stock:ABC": {}}):
+                snap = annual.capture(
+                    root2,
+                    "2026-02-12",
+                    fetch=fake_fetch,
+                    cas_accessions={
+                        320193: {
+                            "submissions": "0000320193-26-000088",
+                            "concept": "0000320193-26-000010",
+                        }
+                    },
+                )
+            self.assertEqual(len(snap["rows"]), 1)
+            self.assertFalse(any("data.sec.gov" in u for u in fetched_urls))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import bisect
 from datetime import date, timedelta
-import inspect
 import math
 from pathlib import Path
 import sys
@@ -210,10 +209,11 @@ def _fast_walkforward_conformal_cone(
     train_count = 0
 
     realized_residuals: list[float] = []
-    pending_maturity: list[tuple[int, float, bool | None]] = []
-    aci_scale = 1.0
+    pending_maturity: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+    dtaci = risk_cones.DtACIState(horizon=horizon)
     crps_model_list: list[float] = []
     crps_bench_list: list[float] = []
+    pit_u_values: list[float] = []
     cov80_hits = 0
     cov90_hits = 0
     eval_count = 0
@@ -222,15 +222,15 @@ def _fast_walkforward_conformal_cone(
 
     for t in range(start_idx, n):
         if pending_maturity:
-            still_pending: list[tuple[int, float, bool | None]] = []
-            for settle_idx, z_val, hit80 in pending_maturity:
+            still_pending: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+            for settle_idx, z_val, r80_base, issued_scales in pending_maturity:
                 if settle_idx <= t:
                     realized_residuals.append(z_val)
-                    if hit80 is not None:
-                        miss = 0.0 if hit80 else 1.0
-                        aci_scale = max(0.65, min(1.85, aci_scale * math.exp(0.06 * (miss - 0.20))))
+                    eff_blocks_now = min(len(realized_residuals), calib_window) / max(1.0, float(horizon))
+                    if eff_blocks_now >= 15.0 and r80_base is not None and issued_scales is not None:
+                        dtaci.update(abs(z_val), r80_base, issued_scales)
                 else:
-                    still_pending.append((settle_idx, z_val, hit80))
+                    still_pending.append((settle_idx, z_val, r80_base, issued_scales))
             pending_maturity = still_pending
 
         train_end = t - horizon
@@ -267,37 +267,49 @@ def _fast_walkforward_conformal_cone(
 
         if t < n - horizon:
             realized_r = float(h_rets[t])  # type: ignore[arg-type]
-            hit80_flag: bool | None = None
+            r80_base_q: float | None = None
+            scales_q: tuple[float, ...] | None = None
             if len(realized_residuals) >= 15:
-                window_z = sorted(realized_residuals[-calib_window:])
-                q_z, _ = risk_cones._blended_conformal_quantiles(window_z, horizon=horizon, aci_scale=aci_scale)
+                window_z = realized_residuals[-calib_window:]
+                base_qz, _ = risk_cones.symmetric_conformal_quantiles(window_z, horizon=horizon, aci_scale=1.0)
+                r80_base_q = base_qz[0.90]
+                scales_q = dtaci.snapshot_log_scales()
+                active_scale = dtaci.aci_scale
+                q_z = {q: base_qz[q] * active_scale for q in risk_cones.QUANTILE_LEVELS}
                 q_map = {q: q_z[q] * sigma_hat for q in risk_cones.QUANTILE_LEVELS}
                 crps_m = scoring.crps_from_quantiles(realized_r, q_map)
+                pit_u_values.append(round(scoring.pit_cdf_from_quantiles(realized_r, q_map), 6))
                 past_20 = rets[max(0, t - 19) : t + 1]
                 mu_20 = sum(past_20) / len(past_20)
                 sd_20 = math.sqrt(max(1e-8, sum((r - mu_20) ** 2 for r in past_20) / max(1, len(past_20) - 1)))
                 crps_b = scoring.gaussian_quantile_score(realized_r, 0.0, sd_20 * math.sqrt(horizon))
                 crps_model_list.append(crps_m)
                 crps_bench_list.append(crps_b)
-                hit80_flag = q_map[0.10] <= realized_r <= q_map[0.90]
-                if hit80_flag:
+                if q_map[0.10] <= realized_r <= q_map[0.90]:
                     cov80_hits += 1
                 if q_map[0.05] <= realized_r <= q_map[0.95]:
                     cov90_hits += 1
                 eval_count += 1
             if sigma_hat > 1e-8:
-                pending_maturity.append((t + horizon, realized_r / sigma_hat, hit80_flag))
+                raw_z = realized_r / sigma_hat
+                z_w = max(-8.0, min(8.0, raw_z)) if math.isfinite(raw_z) else 0.0
+                pending_maturity.append((t + horizon, z_w, r80_base_q, scales_q))
 
     if latest_sigma_hat <= 0:
         return None
 
-    calib_z = sorted(realized_residuals[-calib_window:])
-    live_qz, cvar05_z = risk_cones._blended_conformal_quantiles(calib_z, horizon=horizon, aci_scale=aci_scale)
+    calib_z = realized_residuals[-calib_window:]
+    live_qz, cvar05_z = risk_cones.symmetric_conformal_quantiles(calib_z, horizon=horizon, aci_scale=dtaci.aci_scale)
+    def _safe_exp_pct(log_ret: float) -> float:
+        if not math.isfinite(log_ret):
+            return 0.0
+        return round((math.exp(max(-5.0, min(5.0, log_ret))) - 1.0) * 100.0, 3)
+
     live_quantiles_pct = {
-        f"p{int(q * 100):02d}": round((math.exp(live_qz[q] * latest_sigma_hat) - 1.0) * 100.0, 3)
+        f"p{int(q * 100):02d}": _safe_exp_pct(live_qz[q] * latest_sigma_hat)
         for q in risk_cones.QUANTILE_LEVELS
     }
-    cvar05_pct = round((math.exp(cvar05_z * latest_sigma_hat) - 1.0) * 100.0, 3)
+    cvar05_pct = _safe_exp_pct(cvar05_z * latest_sigma_hat)
     if len(crps_model_list) >= 5:
         dm = scoring.diebold_mariano(crps_model_list, crps_bench_list, horizon=horizon)
     else:
@@ -337,6 +349,7 @@ def _fast_walkforward_conformal_cone(
             "mean_crps_bench": round(sum(crps_bench_list) / eval_count, 6) if eval_count else None,
             "coverage_80_pct": round(100.0 * cov80_hits / eval_count, 2) if eval_count else None,
             "coverage_90_pct": round(100.0 * cov90_hits / eval_count, 2) if eval_count else None,
+            "pit_u_values": pit_u_values,
             "diebold_mariano": dm,
         },
     }
@@ -351,85 +364,34 @@ def _apply_factor_to_cone(
     tail_skew: float,
     scale_mult: float = 1.0,
     source_note: str = "native",
+    direction_mode: str = "vol_only",
 ) -> dict[str, Any] | None:
-    """Apply calibrated shrinkage (`DRIFT_SHRINK=0.35`, `VOL_SHRINK=0.60`) to conformal risk cone."""
-    if not isinstance(base_cone, dict):
+    """Delegate to canonical `risk_cones.apply_factor_to_cone` with fail-closed `vol_only` lock."""
+    res = risk_cones.apply_factor_to_cone(
+        base_cone,
+        horizon=horizon,
+        drift_pct=drift_pct,
+        vol_mult=vol_mult,
+        tail_skew=tail_skew,
+        direction_mode=direction_mode,
+        drift_shrink=DRIFT_SHRINK,
+        vol_shrink=VOL_SHRINK,
+        scale_mult=scale_mult,
+        source_note=source_note,
+    )
+    if res is None:
         return None
-    cr = base_cone.get("cone_return_pct")
-    if not isinstance(cr, dict):
-        return None
-
-    med = _float_or(cr.get("p50"), 0.0) * scale_mult
-    lo80 = _float_or(cr.get("p10"), 0.0) * scale_mult
-    hi80 = _float_or(cr.get("p90"), 0.0) * scale_mult
-    lo90 = _float_or(cr.get("p05"), 0.0) * scale_mult
-    hi90 = _float_or(cr.get("p95"), 0.0) * scale_mult
-    cvar05 = _float_or(base_cone.get("cvar_05_pct"), lo90) * scale_mult
-
-    ev = base_cone.get("evaluation") or {}
+    ev = (base_cone or {}).get("evaluation") or {}
     dm = ev.get("diebold_mariano") or {}
-
-    # W2-06: Enforce mu = 0 (zero 5-day directional drift) on all 5-day commodity risk cones
-    eff_drift = 0.0 if horizon <= 5 else drift_pct * DRIFT_SHRINK
-    eff_vol_mult = 1.0 + (vol_mult - 1.0) * VOL_SHRINK
-    eff_skew = tail_skew * VOL_SHRINK
-
-    lo_scale = max(0.75, min(1.85, eff_vol_mult * (1.0 - 0.55 * eff_skew)))
-    hi_scale = max(0.75, min(1.75, eff_vol_mult * (1.0 + 0.40 * eff_skew)))
-
-    w_lo80 = max(0.2, med - lo80)
-    w_hi80 = max(0.2, hi80 - med)
-    w_lo90 = max(w_lo80, med - lo90)
-    w_hi90 = max(w_hi80, hi90 - med)
-    w_cvar = max(w_lo90, med - cvar05)
-
-    adj_med = med + eff_drift
-    adj_lo80 = adj_med - w_lo80 * lo_scale
-    adj_hi80 = adj_med + w_hi80 * hi_scale
-    adj_lo90 = adj_med - w_lo90 * lo_scale
-    adj_hi90 = adj_med + w_hi90 * hi_scale
-    adj_cvar05 = adj_med - w_cvar * lo_scale
-
-    one_sided_sig = (w_lo80 * lo_scale / 1.2816) if adj_med >= 0 else (w_hi80 * hi_scale / 1.2816)
-    one_sided_sig = max(0.35, one_sided_sig)
-    p_up = max(0.05, min(0.95, 0.5 * (1.0 + math.erf(adj_med / (one_sided_sig * math.sqrt(2.0))))))
-
-    return {
-        "horizon": horizon,
-        "source": source_note,
-        "bars_used": base_cone.get("bars_used"),
-        "price_only": {
-            "median_pct": round(med, 2),
-            "lo80_pct": round(lo80, 2),
-            "hi80_pct": round(hi80, 2),
-            "lo90_pct": round(lo90, 2),
-            "hi90_pct": round(hi90, 2),
-            "cvar_05_pct": round(cvar05, 2),
-            "effective_blocks": ev.get("effective_blocks"),
-            "cov80_pct": ev.get("coverage_80_pct"),
-            "cov90_pct": ev.get("coverage_90_pct"),
-            "crps_skill_pct": dm.get("skill_pct"),
-            "dm_t_stat": None if dm.get("significance_suppressed") else dm.get("dm_t_stat"),
-            "dm_p_value": None if dm.get("significance_suppressed") else dm.get("p_value"),
-            "dm_df": dm.get("df"),
-            "dm_status": dm.get("status"),
-            "dm_significance_suppressed": dm.get("significance_suppressed"),
-            "dm_suppressed_reason": dm.get("suppression_reason"),
-        },
-        "factor_adjusted": {
-            "median_pct": round(adj_med, 2),
-            "lo80_pct": round(adj_lo80, 2),
-            "hi80_pct": round(adj_hi80, 2),
-            "lo90_pct": round(adj_lo90, 2),
-            "hi90_pct": round(adj_hi90, 2),
-            "cvar_05_pct": round(adj_cvar05, 2),
-            "p_up_pct": round(p_up * 100.0, 1),
-            "eff_drift_pct": round(eff_drift, 2),
-            "zero_5d_drift_enforced": horizon <= 5,
-            "eff_vol_multiplier": round(eff_vol_mult, 3),
-            "tail_skew": round(eff_skew, 3),
-        },
-    }
+    po = res["price_only"]
+    po["dm_t_stat"] = None if dm.get("significance_suppressed") else dm.get("dm_t_stat")
+    po["dm_p_value"] = None if dm.get("significance_suppressed") else dm.get("p_value")
+    po["dm_df"] = dm.get("df")
+    po["dm_status"] = dm.get("status")
+    po["dm_significance_suppressed"] = dm.get("significance_suppressed")
+    po["dm_suppressed_reason"] = dm.get("suppression_reason")
+    res["factor_adjusted"]["zero_5d_drift_enforced"] = horizon <= 5
+    return res
 
 
 # ---------------------------------------------------------------------------
@@ -1567,7 +1529,12 @@ def run_commodity_pit_backtest(
         cot_id, shfe_prod, aux_key = BACKTEST_FEATURE_MAP.get(bid, (None, None, None))
         is_gold_bm = bid in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD")
 
-        rv, rets = risk_cones.rogers_satchell_daily_var(bars)
+        _, prices = risk_cones._validated_ohlc(bars)
+        var_bundle = risk_cones.uniform_variance_operator(prices, burn_in=60)
+        rv_1d = var_bundle["daily_1d_var"]
+        ewma_94 = var_bundle["ewma_94"]
+        var_5d = var_bundle["var_5d"]
+        rets = var_bundle["log_rets"]
         n_bars = len(bars)
         closes = [float(b[4]) for b in bars]
         dates = [str(b[0])[:10] for b in bars]
@@ -1652,13 +1619,13 @@ def run_commodity_pit_backtest(
         next_train_u = 65
         train_n = 0
 
-        pending_m: list[tuple[int, float, float, float]] = []
+        pending_m: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
         settled_z_m: list[float] = []
-        aci_m = 1.0
-        eta = 0.05
+        dtaci_m = risk_cones.DtACIState(horizon=horizon)
 
         crps_model: list[float] = []
         crps_rw: list[float] = []
+        pit_u_vals: list[float] = []
         brier_probs: list[float] = []
         brier_outcomes: list[int] = []
         cov80_hits = 0
@@ -1682,14 +1649,15 @@ def run_commodity_pit_backtest(
                 x_t.append(z_j)
             std_feats[t] = x_t
 
-            still_m: list[tuple[int, float, float, float]] = []
-            for s_idx, z_val, lo_v, hi_v in pending_m:
+            still_m: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+            for s_idx, z_val, r80_base, issued_scales in pending_m:
                 if s_idx <= t:
                     settled_z_m.append(z_val)
-                    miss = 1.0 if (z_val < lo_v or z_val > hi_v) else 0.0
-                    aci_m = max(0.65, min(1.85, aci_m * math.exp(eta * (miss - 0.20))))
+                    eff_blk_now = min(len(settled_z_m), 180) / max(1.0, float(horizon))
+                    if eff_blk_now >= 15.0 and r80_base is not None and issued_scales is not None:
+                        dtaci_m.update(abs(z_val), r80_base, issued_scales)
                 else:
-                    still_m.append((s_idx, z_val, lo_v, hi_v))
+                    still_m.append((s_idx, z_val, r80_base, issued_scales))
             pending_m = still_m
 
             train_end = t - horizon
@@ -1714,11 +1682,17 @@ def run_commodity_pit_backtest(
                     mat[j][j] += 1e-6 if j == 0 else ridge_alpha
                 weights = multifactor_ridge.cholesky_solve(mat, xty)
 
-            v5 = sum(rv[t - 5 : t]) / 5.0
-            v20 = sum(rv[t - 20 : t]) / 20.0
-            sig_h = max(0.005, math.sqrt(max(1e-8, (0.45 * v5 + 0.55 * v20) * horizon)))
+            # Causal single-smoothed EWMA(0.94) + HARQ-attenuated 5d shock (eliminates var_5d double-smoothing!)
+            v_ewma = ewma_94[t - 1]
+            v_short = var_5d[t - 1]
+            harq_att = risk_cones.harq_quarticity_attenuation(rv_1d[max(0, t - 22) : t])
+            log_ratio = math.log(max(1e-10, v_short)) - math.log(max(1e-10, v_ewma))
+            short_w = 0.25 if horizon <= 5 else 0.12
+            v_daily_hat = v_ewma * math.exp(max(-0.55, min(0.55, harq_att * short_w * log_ratio)))
+            sig_h = max(0.004, math.sqrt(max(1e-8, v_daily_hat * horizon)))
 
-            # W2-06: Enforce mu = 0 (zero 5-day directional drift) on 5-day commodity risk cones
+            # Keep directional Ridge prediction strictly for Brier / economic diagnostics;
+            # unpromoted risk cones remain zero-median vol-only (no noisy unpromoted drift degrading CRPS!).
             if horizon <= 5:
                 eff_mu = 0.0
             else:
@@ -1726,13 +1700,24 @@ def run_commodity_pit_backtest(
                 drift_cap = 1.2 * sig_h
                 eff_mu = max(-drift_cap, min(drift_cap, raw_pred)) * DRIFT_SHRINK
 
-            q_z, _ = risk_cones._blended_conformal_quantiles(sorted(settled_z_m[-120:]), horizon=horizon, aci_scale=aci_m)
-            q_map = {q: eff_mu + q_z[q] * sig_h for q in risk_cones.QUANTILE_LEVELS}
+            window_z = settled_z_m[-180:]
+            eff_blk_w = len(window_z) / max(1.0, float(horizon))
+            base_qz, _ = risk_cones.symmetric_conformal_quantiles(window_z, horizon=horizon, aci_scale=1.0)
+            use_aci = eff_blk_w >= 15.0
+            active_scale = dtaci_m.aci_scale if use_aci else 1.0
+            q_z = {q: base_qz[q] * active_scale for q in risk_cones.QUANTILE_LEVELS}
+            q_map = {q: q_z[q] * sig_h for q in risk_cones.QUANTILE_LEVELS}
 
             y_real = math.log(closes[t + horizon] / closes[t])
+            r80_for_q: float | None = None
+            scales_for_q: tuple[float, ...] | None = None
 
             if t >= 120 and len(settled_z_m) >= 15:
+                if use_aci:
+                    r80_for_q = base_qz[0.90]
+                    scales_for_q = dtaci_m.snapshot_log_scales()
                 crps_model.append(scoring.crps_from_quantiles(y_real, q_map))
+                pit_u_vals.append(round(scoring.pit_cdf_from_quantiles(y_real, q_map), 6))
                 past_20_r = rets[max(0, t - 20) : t]
                 mu20 = sum(past_20_r) / len(past_20_r)
                 sd20 = math.sqrt(max(1e-8, sum((r - mu20) ** 2 for r in past_20_r) / max(1, len(past_20_r) - 1)))
@@ -1766,8 +1751,8 @@ def run_commodity_pit_backtest(
                     # The final bar is an input. Enter at the next observed close.
                     econ_returns.append(closes[t + horizon + 1] / closes[t + 1] - 1.0)
 
-            z_res = (y_real - eff_mu) / sig_h
-            pending_m.append((t + horizon, z_res, q_z[0.10], q_z[0.90]))
+            z_res = risk_cones._winsorize_z(y_real / sig_h)
+            pending_m.append((t + horizon, z_res, r80_for_q, scales_for_q))
 
         n_obs = len(crps_model)
         if n_obs < 25:
@@ -1798,6 +1783,7 @@ def run_commodity_pit_backtest(
                 "crps_skill_vs_rw_pct": round(dm_hln["skill_pct"], 2),
                 "coverage_80_pct": round(100.0 * cov80_hits / n_obs, 2),
                 "coverage_90_pct": round(100.0 * cov90_hits / n_obs, 2),
+                "pit_u_values": pit_u_vals,
                 "dm_t_stat_hln": None if dm_hln["significance_suppressed"] else dm_hln["dm_t_stat"],
                 "dm_p_value_hln": None if dm_hln["significance_suppressed"] else dm_hln["p_value"],
                 "dm_df": dm_hln["df"],
@@ -1856,36 +1842,6 @@ def run_commodity_pit_backtest(
 # 7. Public Entry Point
 # ---------------------------------------------------------------------------
 
-def _build_regime_axes_no_disk(
-    repo_root: Path,
-    *,
-    market_state: dict[str, Any],
-    gold_snapshot: dict[str, Any],
-    core_klines: dict[str, Any],
-    etfs_offshore_klines: dict[str, Any],
-    promotion_result: dict[str, Any],
-) -> dict[str, Any]:
-    """Compute 5 global regime axes strictly from already-loaded in-memory docs (zero extra disk reads)."""
-    sig = inspect.signature(regime_axes.build_regime_axes_from_repo)
-    kwargs: dict[str, Any] = {
-        "market_state": market_state,
-        "gold_snapshot": gold_snapshot,
-        "core_klines": core_klines,
-        "etfs_offshore_klines": etfs_offshore_klines,
-        "promotion_result": promotion_result,
-    }
-    if "allow_disk_reads" in sig.parameters:
-        kwargs["allow_disk_reads"] = False
-        return regime_axes.build_regime_axes_from_repo(repo_root, **kwargs)
-    kwargs["market_state"] = {k: v for k, v in market_state.items() if k != "edition_id"}
-    kwargs["gold_snapshot"] = {k: v for k, v in gold_snapshot.items() if k != "edition_id"}
-    axes_full = regime_axes.build_regime_axes_from_repo(repo_root, **kwargs)
-    real_ed = market_state.get("edition_id") or gold_snapshot.get("edition_id")
-    if real_ed:
-        axes_full["edition_id"] = str(real_ed)
-    return axes_full
-
-
 def evaluate_commodities_panoramic(
     repo_root: Path | str,
     include_backtest: bool = True,
@@ -1918,29 +1874,25 @@ def evaluate_commodities_panoramic(
 
     bt20_targets = ((backtest_out or {}).get("horizon_20d") or {}).get("targets") or []
     bt20_ref = next((t for t in bt20_targets if t.get("id") == "cmd_XAU"), bt20_targets[0] if bt20_targets else None)
-    promo_candidate: dict[str, Any] = {
-        **(bt20_ref or {}),
-        "target_id": bt20_ref.get("id") if bt20_ref else None,
-        "horizon": 20,
-        "n_eval": int(bt20_ref["n_obs"]) if bt20_ref else 0,
-        "coverage_pct": bt20_ref.get("coverage_80_pct") if bt20_ref else None,
-        "crps_skill_pct": bt20_ref.get("crps_skill_vs_rw_pct") if bt20_ref else None,
-        "dm_p_value": bt20_ref.get("dm_p_value_hln") if bt20_ref else None,
-        "skill_positive": bool(bt20_ref and (bt20_ref.get("crps_skill_vs_rw_pct") or 0.0) > 0.0),
-        "m_family": max(1, len(bt20_targets)),
-        "market_type": "a_etf",
-        "is_economic_signal": False,
-    }
-    promotion_gate_status = promotion_gate.evaluate_promotion_gate(promo_candidate)
-    axes_full = _build_regime_axes_no_disk(
-        repo,
+    governance = regime_axes.build_track_governance_block(
+        bt20_ref,
+        market_type="a_etf",
+        horizon=20,
+        m_family=max(1, len(bt20_targets)),
+        is_economic_signal=False,
+        track_id="commodities",
+        edition_id=state["edition_id"],
+        target_id=(bt20_ref.get("id") if bt20_ref else None),
+        model_version="commodities_pit_conformal_v2",
+        repo_root=repo,
         market_state=state.get("_market_state") or {},
         gold_snapshot=state.get("_gold_snap") or {},
         core_klines=state.get("_core_klines") or {},
         etfs_offshore_klines=state.get("_etf_offshore_kl") or {},
-        promotion_result=promotion_gate_status,
+        allow_disk_reads=False,
     )
-    regime_axes_summary = regime_axes.summarize_regime_axes(axes_full)
+    promotion_gate_status = governance["promotion_gate_status"]
+    regime_axes_summary = governance["regime_axes_summary"]
 
     unique_issuers = len({s["issuer_id"] for s in commodity_stocks})
     gold_etf_count = sum(1 for e in etfs_list if e["asset_class"] == "gold")

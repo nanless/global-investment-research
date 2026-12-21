@@ -92,6 +92,20 @@ class USPanoramicReplayTest(TestCase):
             self.assertEqual(freeze.encoded(result), subprocess_result.stdout)
             base = evaluate_us_panoramic(REPOSITORY, include_live_fetch=False)
             self.assertEqual({key: result[key] for key in base}, base)
+            us_stk_map = {row["ticker"]: row for row in base["stocks"]}
+            for tk in ("TSLA", "RKLB"):
+                self.assertNotEqual(us_stk_map[tk]["valuation_regime"], "rule_of_40_saas")
+                self.assertEqual(us_stk_map[tk]["ssot_paradigm"], "core_consumer_pharma")
+            self.assertTrue(us_stk_map["RKLB"]["hyper_duration_guard"])
+            for row in base["indices"]:
+                for ck in ("cone_5d", "cone_20d"):
+                    if row.get(ck):
+                        self.assertEqual(row[ck]["factor_adjusted"]["direction_mode"], "vol_only")
+                        self.assertEqual(row[ck]["factor_adjusted"]["eff_drift_pct"], 0.0)
+            for row in base["stocks"]:
+                self.assertIn("ssot_paradigm", row)
+                self.assertIn("ssot_confidence", row)
+                self.assertIn("ssot_paradigm_maturity", row)
             self.assertEqual(result["replay_evidence"]["model_cutoff_cst"], cutoff)
             folder = replay.EDITION_DISCLOSURES / frozen["edition_id"]
             disclosure_digest = json.loads((REPOSITORY / folder / "latest.json").read_bytes())["sha256"]

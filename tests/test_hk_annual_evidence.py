@@ -78,6 +78,74 @@ class HKAnnualTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "摘要"):
                 hk.read_bundle(root)
 
+    def test_extract_hk_financial_metrics_skips_note_column_and_detects_currency_scale_cents(self):
+        note_table = (
+            "Consolidated Income Statement (Expressed in HK$'000)\n"
+            "Revenue                          4      123,456      110,234\n"
+            "Profit attributable to owners   12       45,678       40,123\n"
+            "Net cash generated from operating activities  28  52,300  48,900\n"
+            "Return on equity: 18.4%\n"
+            "Dividends per share             15       161.8 HK cents\n"
+            "Net asset value per share: HK$ 24.50\n"
+        )
+        m = hk.extract_hk_financial_metrics(note_table)
+        self.assertEqual(m["currency"], "HKD")
+        self.assertEqual(m["unit_scale"], 1e3)
+        self.assertAlmostEqual(m["revenue"], 123456.0)
+        self.assertAlmostEqual(m["net_income"], 45678.0)
+        self.assertAlmostEqual(m["ocf"], 52300.0)
+        self.assertAlmostEqual(m["roe_pct"], 18.4)
+        self.assertAlmostEqual(m["dps"], 161.8)
+        self.assertEqual(m["per_share_units"]["dps"], "HKc")
+        self.assertAlmostEqual(m["per_share_scales"]["dps"], 0.01)
+        self.assertEqual(m["per_share_units"]["bvps"], "HKD")
+
+        rmb_million = (
+            "單位：人民幣百萬元\n"
+            "營業收入  5  650,200\n"
+            "每股股息: 45 人民幣分\n"
+        )
+        m_rmb = hk.extract_hk_financial_metrics(rmb_million)
+        self.assertEqual(m_rmb["currency"], "CNY")
+        self.assertEqual(m_rmb["unit_scale"], 1e6)
+        self.assertAlmostEqual(m_rmb["revenue"], 650200.0)
+        self.assertEqual(m_rmb["per_share_units"]["dps"], "RMB_fen")
+        self.assertAlmostEqual(m_rmb["per_share_scales"]["dps"], 0.01)
+
+    def test_require_reviewed_extractions_verifies_financial_metrics_without_breaking_frozen_rows(self):
+        # Frozen REVIEWED_DOCUMENTS without financial_metrics stays 100% valid
+        digest, bundle = hk.read_bundle_with_digest(hk.ROOT)
+        hk.require_reviewed_extractions(hk.ROOT, bundle, digest)
+
+        # Unreviewed financial_metrics injection on a frozen row must fail closed
+        injected = copy.deepcopy(bundle)
+        first_active = next(r for r in injected["rows"] if not r.get("exclusion"))
+        first_active["financial_metrics"] = {"revenue": 999.0}
+        with self.assertRaisesRegex(ValueError, "财务指标"):
+            hk.require_reviewed_extractions(hk.ROOT, injected, digest)
+
+        # Reviewed row WITH matching financial_metrics passes cleanly, while mutation fails
+        with TemporaryDirectory() as tmp:
+            from hashlib import sha256
+            from unittest.mock import patch
+
+            root = Path(tmp)
+            folder = root / hk.DIRECTORY
+            folder.mkdir(parents=True)
+            reviewed_bundle = copy.deepcopy(bundle)
+            active = next(r for r in reviewed_bundle["rows"] if not r.get("exclusion"))
+            active["financial_metrics"] = {"revenue": 123456.0, "currency": "HKD", "unit_scale": 1000.0}
+            raw_rev = json.dumps(reviewed_bundle, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            rev_sha = sha256(raw_rev).hexdigest()
+            (folder / f"{rev_sha}.json").write_bytes(raw_rev)
+            reviewed_bundle["last_document_review_sha256"] = rev_sha
+            with patch.object(hk, "REVIEWED_DOCUMENTS", frozenset({rev_sha})):
+                hk.require_reviewed_extractions(root, reviewed_bundle, rev_sha)
+                mutated = copy.deepcopy(reviewed_bundle)
+                next(r for r in mutated["rows"] if r["key"] == active["key"])["financial_metrics"]["revenue"] = 1.0
+                with self.assertRaisesRegex(ValueError, "财务指标"):
+                    hk.require_reviewed_extractions(root, mutated, rev_sha)
+
 
 if __name__ == "__main__":
     unittest.main()

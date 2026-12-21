@@ -1807,6 +1807,60 @@ class EquityWorkflowTests(unittest.TestCase):
         )
         self.assertFalse(any("裸期限缩写" in w for w in warns_clean), warns_clean)
 
+    def test_rsi_playbook_interval_footer_and_missing_counter_guards(self):
+        self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
+        pb = self.root / "equity/state/RSI_PLAYBOOK.md"
+        mf = self.root / "equity/state/rsi_metrics.json"
+        latest_id = "2026-11-29_1800"
+        base_metrics = {
+            "meta_review_interval_runs": 10,
+            "score_dimensions": list("abcdef"),
+            "runs": [
+                {
+                    "run_id": latest_id,
+                    "scores": {k: 5 for k in "abcdef"},
+                    "total_score": 30,
+                    "max_score": 30,
+                }
+            ],
+        }
+        mf.write_text(json.dumps(base_metrics, ensure_ascii=False), encoding="utf-8")
+        n_runs = 1
+        cycle = 1
+        next_meta = 10
+
+        valid_pb = (
+            "# 全球三市 RSI 动态经验手册\n\n"
+            f"## 二、研究与发布核对（截至第 {n_runs} 次复核 `{latest_id}` · 新周期 {cycle} / 10）\n\n"
+            f"> *Meta-RSI 跨周期总复盘计数：截至 `{latest_id}` 累计 **{n_runs}** 次独立复核（新周期 {cycle} / 10，下次总复盘触发点为第 {next_meta} 刊）。*\n"
+        )
+        pb.write_text(valid_pb, encoding="utf-8")
+        res_ok = self.lint("--precheck", "--strict")
+        self.assertEqual(res_ok.returncode, 0, res_ok.stdout + res_ok.stderr)
+
+        # 1. Footer next_meta drift rejected
+        pb.write_text(valid_pb.replace(f"第 {next_meta} 刊", f"第 {next_meta + 10} 刊"), encoding="utf-8")
+        res_ft = self.lint("--precheck", "--strict")
+        self.assertEqual(res_ft.returncode, 1, res_ft.stdout)
+        self.assertIn("第四节计数", res_ft.stdout)
+
+        # 2. Real playbook missing counter line fails closed
+        pb.write_text("# 全球三市 RSI 动态经验手册\n\n## 二、研究与发布核对\n- 仅有正文无计数行。\n", encoding="utf-8")
+        res_mc = self.lint("--precheck", "--strict")
+        self.assertEqual(res_mc.returncode, 1, res_mc.stdout)
+        self.assertIn("缺少标题复核计数行", res_mc.stdout)
+
+        # 3. Invalid meta_review_interval_runs (0, -3, "bad") reports error instead of crashing
+        pb.write_text(valid_pb, encoding="utf-8")
+        for bad_int in (0, -3, "bad"):
+            bad_doc = deepcopy(base_metrics)
+            bad_doc["meta_review_interval_runs"] = bad_int
+            mf.write_text(json.dumps(bad_doc, ensure_ascii=False), encoding="utf-8")
+            res_bi = self.lint("--precheck", "--strict")
+            self.assertEqual(res_bi.returncode, 1, (bad_int, res_bi.stdout))
+            self.assertIn("meta_review_interval_runs", res_bi.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

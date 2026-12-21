@@ -32,3 +32,19 @@ class MainlandAnnualTests(unittest.TestCase):
         ]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 cn.evaluate({**saved, "rows": [{**example, field: bad}]})
+
+    def test_extract_financial_metrics_detects_monetary_unit_and_scale(self):
+        cases = [
+            ("单位：元\n营业收入 174,144,060,000.00\n", "元", 1.0),
+            ("单位：千元\n营业收入 174,144,060.00\n", "千元", 1e3),
+            ("单位：人民币万元\n营业收入 17,414,406.00\n", "万元", 1e4),
+            ("单位：百万元\n营业收入 174,144.06\n", "百万元", 1e6),
+            ("营业收入(万元) 12,345.67\n", "万元", 1e4),
+        ]
+        for text, expected_unit, expected_scale in cases:
+            with self.subTest(unit=expected_unit):
+                m = cn.extract_financial_metrics(text)
+                self.assertEqual(m["currency"], "CNY")
+                self.assertEqual(m["monetary_unit"], expected_unit)
+                self.assertEqual(m["unit_scale"], expected_scale)
+                self.assertGreater(m["revenue"], 0.0)

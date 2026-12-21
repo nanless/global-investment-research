@@ -62,6 +62,7 @@ if __package__ and "." in __package__:
         fetch_hk_live_bundle,
         load_hk_fundamentals_offline,
     )
+    from ..valuation import engine as val_engine
 else:  # pragma: no cover - script-dir top-level import
     from gir_core.events import cutoff_time
     from providers.non_us_fundamentals import load_challenger_history_cache
@@ -69,6 +70,7 @@ else:  # pragma: no cover - script-dir top-level import
         fetch_hk_live_bundle,
         load_hk_fundamentals_offline,
     )
+    from valuation import engine as val_engine
 
 # Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest.
 # Zero-5d-Fake-Alpha invariant: 5-day cones strictly clamp directional factor drift to 0.0.
@@ -217,76 +219,32 @@ def _apply_factor_to_cone(
     tail_skew: float,
     upside_cap_scale: float = 1.0,
     downside_scale_override: float = 1.0,
+    direction_mode: str = "vol_only",
 ) -> dict[str, Any] | None:
-    """Apply factor adjustments with identical shrinkage (`LIVE_DRIFT_SHRINK_5D=0.0`/`LIVE_DRIFT_SHRINK_20D`/`LIVE_VOL_SHRINK`) and sorted quantiles."""
-    if not isinstance(base_cone, dict):
-        return None
-    cr = base_cone.get("cone_return_pct")
-    if not isinstance(cr, dict):
-        return None
-    med = float(cr.get("p50") or 0.0)
-    lo80 = float(cr.get("p10") or 0.0)
-    hi80 = float(cr.get("p90") or 0.0)
-    lo90 = float(cr.get("p05") or 0.0)
-    hi90 = float(cr.get("p95") or 0.0)
-    cvar05 = float(base_cone.get("cvar_05_pct") or lo90)
+    """Delegate causal factor adjustment to canonical `risk_cones.apply_factor_to_cone`.
 
-    ev = base_cone.get("evaluation") or {}
-    dm = ev.get("diebold_mariano") or {}
-
-    eff_drift = 0.0 if horizon <= 5 else drift_pct * LIVE_DRIFT_SHRINK_20D
-    eff_vol_mult = 1.0 + (vol_mult - 1.0) * LIVE_VOL_SHRINK
-    eff_skew = tail_skew * LIVE_VOL_SHRINK
-
-    lo_scale = max(0.70, min(1.85, eff_vol_mult * (1.0 - 0.55 * eff_skew) * downside_scale_override))
-    hi_scale = max(0.35, min(1.75, eff_vol_mult * (1.0 + 0.40 * eff_skew) * upside_cap_scale))
-
-    # L1: Use 1e-3 floor (not 0.15) so ultra-low-vol cash MMF (`03152`) cones are never artificially tripled!
-    w_lo80 = max(1e-3, med - lo80)
-    w_hi80 = max(1e-3, hi80 - med)
-    w_lo90 = max(w_lo80, med - lo90)
-    w_hi90 = max(w_hi80, hi90 - med)
-    w_cvar = max(w_lo90, med - cvar05)
-
-    adj_med = med + eff_drift
-    adj_lo80 = adj_med - w_lo80 * lo_scale
-    adj_hi80 = adj_med + w_hi80 * hi_scale
-    adj_lo90 = min(adj_lo80, adj_med - w_lo90 * lo_scale)
-    adj_hi90 = max(adj_hi80, adj_med + w_hi90 * hi_scale)
-    adj_cvar05 = min(adj_lo90, adj_med - w_cvar * lo_scale)
-
-    one_sided_sig = (w_lo80 * lo_scale / 1.2816) if adj_med >= 0 else (w_hi80 * hi_scale / 1.2816)
-    one_sided_sig = max(0.02, one_sided_sig)
-    p_up = max(0.05, min(0.95, 0.5 * (1.0 + math.erf(adj_med / (one_sided_sig * math.sqrt(2.0))))))
-
-    return {
-        "horizon": horizon,
-        "price_only": {
-            "median_pct": round(med, 2),
-            "lo80_pct": round(lo80, 2),
-            "hi80_pct": round(hi80, 2),
-            "lo90_pct": round(lo90, 2),
-            "hi90_pct": round(hi90, 2),
-            "cvar_05_pct": round(cvar05, 2),
-            "crps_skill_pct": dm.get("skill_pct"),
-            "cov80_pct": ev.get("coverage_80_pct"),
-            "cov90_pct": ev.get("coverage_90_pct"),
-            "dm_t_stat": dm.get("dm_t_stat"),
-        },
-        "factor_adjusted": {
-            "median_pct": round(adj_med, 2),
-            "lo80_pct": round(adj_lo80, 2),
-            "hi80_pct": round(adj_hi80, 2),
-            "lo90_pct": round(adj_lo90, 2),
-            "hi90_pct": round(adj_hi90, 2),
-            "cvar_05_pct": round(adj_cvar05, 2),
-            "p_up_pct": round(p_up * 100.0, 1),
-            "eff_drift_pct": round(eff_drift, 2),
-            "eff_vol_multiplier": round(eff_vol_mult, 3),
-            "tail_skew": round(eff_skew, 3),
-            "upside_cap_scale": round(upside_cap_scale, 3),
-        },
-    }
+    Preserves HK 1e-3 half-width floor (MMF `03152`) and `upside_cap_scale` metadata.
+    Fail-closed default `direction_mode="vol_only"` locks eff_drift=0.0 at all horizons.
+    """
+    out = risk_cones.apply_factor_to_cone(
+        base_cone,
+        horizon=horizon,
+        drift_pct=drift_pct,
+        vol_mult=vol_mult,
+        tail_skew=tail_skew,
+        direction_mode=direction_mode,
+        drift_shrink=LIVE_DRIFT_SHRINK_20D,
+        vol_shrink=LIVE_VOL_SHRINK,
+        upside_cap_scale=upside_cap_scale,
+        downside_scale_override=downside_scale_override,
+        lo_scale_bounds=(0.70, 1.85),
+        hi_scale_bounds=(0.35, 1.75),
+        min_half_width=1e-3,
+        min_one_sided_sigma=0.02,
+    )
+    if isinstance(out, dict) and isinstance(out.get("factor_adjusted"), dict):
+        out["factor_adjusted"]["upside_cap_scale"] = round(upside_cap_scale, 3)
+    return out
 
 
 def _load_stitched_hk_histories(
@@ -550,11 +508,11 @@ def _evaluate_12_hk_sectors(
         sec_bars = [[dt, c, c, c, c] for dt, c in pts]
         cone5 = _apply_factor_to_cone(
             risk_calculator(sec_bars, horizon=5),
-            horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
+            horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only",
         )
         cone20 = _apply_factor_to_cone(
             risk_calculator(sec_bars, horizon=20),
-            horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
+            horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only",
         )
 
         rows.append(
@@ -672,11 +630,11 @@ def _evaluate_5_hk_indices(
 
             cone5 = _apply_factor_to_cone(
                 _safe_walkforward_cone(bars, horizon=5),
-                horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
+                horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only",
             )
             cone20 = _apply_factor_to_cone(
                 _safe_walkforward_cone(bars, horizon=20),
-                horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
+                horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only",
             )
             results.append(
                 {
@@ -785,11 +743,11 @@ def _evaluate_5_hk_indices(
 
         cone5 = _apply_factor_to_cone(
             risk_calculator(bars, horizon=5),
-            horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
+            horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only",
         )
         cone20 = _apply_factor_to_cone(
             risk_calculator(bars, horizon=20),
-            horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
+            horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only",
         )
 
         results.append(
@@ -1037,6 +995,7 @@ def _evaluate_35_hk_etfs(
             tail_skew=tail_skew,
             upside_cap_scale=upside_cap_scale,
             downside_scale_override=downside_scale_override,
+            direction_mode="vol_only",
         )
 
         rows.append(
@@ -1121,10 +1080,59 @@ def _evaluate_75_hk_stocks(
     r_usd_eff = float(qm.get("r_usd_eff_pct") or 5.12)
     cgb10y = float(qm.get("cgb10y_pct") or 1.584)
     hibor_1m = _safe_float(qm.get("hibor_1m_pct"))
+    obs_hk10y = _safe_float(qm.get("hk10y_pct"))
+    obs_us10y = _safe_float(qm.get("us10y_pct"))
+    obs_usd_hkd = _safe_float(qm.get("usd_hkd"))
+    obs_agg_bal = _safe_float(qm.get("hkma_agg_bal_hkd_100m"))
+    obs_delta_lers = _safe_float(qm.get("delta_lers_pct"))
+    obs_r_usd_eff = _safe_float(qm.get("r_usd_eff_pct"))
+    ssot_hk_lers_proxy: float | None = None
+    if obs_hk10y is None and obs_us10y is not None and (
+        obs_usd_hkd is not None or obs_agg_bal is not None or obs_delta_lers is not None
+    ):
+        if obs_r_usd_eff is not None:
+            ssot_hk_lers_proxy = obs_r_usd_eff
+        elif obs_delta_lers is not None:
+            ssot_hk_lers_proxy = round(obs_us10y + max(0.0, obs_delta_lers), 4)
+        else:
+            dl = (
+                max(0.0, (obs_usd_hkd if obs_usd_hkd is not None else 7.81) - 7.81) * 8.0
+                + max(0.0, (600.0 - (obs_agg_bal if obs_agg_bal is not None else 600.0)) / 600.0) * 0.40
+            )
+            ssot_hk_lers_proxy = round(obs_us10y + dl, 4)
     extra_blocked = (causal_state.get("delisted_guard") or {}).get("blocked_tickers") or []
 
     kl_series = stocks_hk_klines.get("series") or {}
     stock_records = hk_fundamentals.get("stocks") or {}
+
+    # Build unified SSOT paradigm & peer pool from in-memory HK fundamentals (100% replay-safe)
+    ssot_recs_by_ticker: dict[str, dict[str, Any]] = {}
+    ssot_peers_by_paradigm: dict[str, list[dict[str, Any]]] = {}
+    for tk, r_f in sorted(stock_records.items()):
+        if is_delisted_blocked(tk, extra_blocked):
+            continue
+        p_ssot = val_engine.classify_valuation_paradigm("hk-stock", tk, r_f.get("sector_zh"), r_f.get("name"))
+        ov_p = HK_STOCK_OVERRIDES.get(tk) or {}
+        sb_ok = bool(ov_p.get("southbound_eligible", True))
+        td_p = str(ov_p.get("tax_domicile") or r_f.get("tax_domicile") or "H_20%")
+        t_sb_p, t_off_p, _ = resolve_hk_dividend_tax(td_p, southbound_eligible=sb_ok, div_tax_cut=div_tax_cut)
+        pe_p = _safe_float(r_f.get("pe_effective"))
+        if pe_p is None:
+            pe_p = _safe_float(r_f.get("pe_statutory"))
+        s_rec: dict[str, Any] = {
+            "market": "hk-stock",
+            "code": tk,
+            "name": r_f.get("name"),
+            "sector": r_f.get("sector_zh"),
+            "valuation_paradigm": p_ssot,
+            "pe_ttm": None if (r_f.get("eps_source") == "loss_making" or (ov_p.get("special") or {}).get("dpu_valuation")) else pe_p,
+            "pb": _safe_float(r_f.get("pb_est")),
+            "dividend_yield_pct": _safe_float(r_f.get("dy_gross_pct")),
+            "eps_ttm": -1.0 if r_f.get("eps_source") == "loss_making" else None,
+            "tax_profile": {"tau_sb": t_sb_p, "tau_offshore": t_off_p},
+        }
+        ssot_recs_by_ticker[tk] = s_rec
+        ssot_peers_by_paradigm.setdefault(p_ssot, []).append(s_rec)
 
     rows: list[dict[str, Any]] = []
     for ticker, rec in sorted(stock_records.items()):
@@ -1333,10 +1341,19 @@ def _evaluate_75_hk_stocks(
         bars = (kl_series.get(f"stk_{ticker}") or {}).get("bars") or []
         cone5 = _apply_factor_to_cone(
             risk_calculator(bars, horizon=5, min_train=45),
-            horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
+            horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only",
         )
 
         filings = disc_by_stock.get(ticker) or []
+        ssot_rec = ssot_recs_by_ticker[ticker]
+        ssot_paradigm = str(ssot_rec["valuation_paradigm"])
+        ssot_eval = val_engine.evaluate_stock_valuation(
+            ssot_rec,
+            ssot_peers_by_paradigm.get(ssot_paradigm, [ssot_rec]),
+            gold_locked=is_gold_hard,
+            sovereign_10y_pct=obs_hk10y,
+            hk_lers_proxy_10y_pct=ssot_hk_lers_proxy,
+        )
         rows.append(
             {
                 "ticker": ticker,
@@ -1345,6 +1362,9 @@ def _evaluate_75_hk_stocks(
                 "sector_zh": sector_zh,
                 "method": method,
                 "valuation_model": valuation_model,
+                "ssot_paradigm": ssot_paradigm,
+                "ssot_confidence": ssot_eval["confidence"],
+                "ssot_paradigm_maturity": ssot_eval["paradigm_maturity"],
                 "close": close_px,
                 "valuation_price_day": rec.get("valuation_price_day"),
                 "valuation_price_kind": rec.get("valuation_price_kind"),
@@ -1790,7 +1810,10 @@ def _evaluate_hk_panoramic(
         def stock_bars(row):
             return stock_series.get(f"stk_{row['ticker']}", {}).get("bars", [])
 
-        add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_factor_to_cone, horizons=(20,))
+        def _apply_live_cone(*args: Any, **kwargs: Any) -> dict[str, Any] | None:
+            return _apply_factor_to_cone(*args, direction_mode="vol_only", **kwargs)
+
+        add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_live_cone, horizons=(20,))
         weights = {row["code"]: _index_weight_snapshot(row["code"], causal_state["as_of_cst"], repo_root=repo)[0]
                    for row in indices_eval if row["code"] in HK_INDEX_SECTOR_WEIGHTS}
         financial_coverage = add_equity_assessments(

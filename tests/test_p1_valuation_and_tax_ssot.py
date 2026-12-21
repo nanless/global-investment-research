@@ -14,7 +14,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import build_fundamentals_ssot as builder  # noqa: E402
 from gir_core import gold_authorization, json_io, tax_rules  # noqa: E402
-from models_v2 import hk_factor_graph  # noqa: E402
+from models_v2 import hk_factor_graph, us_valuation  # noqa: E402
 from valuation import engine as val_engine  # noqa: E402
 
 
@@ -410,16 +410,30 @@ class TestValuationEngineParadigmsAndGuardrails(unittest.TestCase):
         res_pb = val_engine.evaluate_stock_valuation(reit_pb_only, peers, sovereign_10y_pct=4.5)
         self.assertGreater(res_cheap["valuation_z"], 0.9)
         self.assertLess(res_rich["valuation_z"], -0.9)
-        self.assertEqual(res_pb["valuation_z"], 0.0)
+        self.assertEqual(res_pb["paradigm_diagnostics"]["valuation_sample_size"], 1)
+        self.assertEqual(res_pb["paradigm_diagnostics"]["z_basis"], "eb_singleton_prior_shrunk")
+        self.assertGreater(res_pb["valuation_z"], 0.5)
 
         # 2. Safety: do NOT pool interest_coverage (~25) with dividend_yield (~3)!
         icov_hi = {"market": "us-stock", "code": "S1", "valuation_paradigm": "core_consumer_pharma", "pe_ttm": 20.0, "interest_coverage": 25.0}
         icov_lo = {"market": "us-stock", "code": "S2", "valuation_paradigm": "core_consumer_pharma", "pe_ttm": 20.0, "interest_coverage": 10.0}
         div_only = {"market": "us-stock", "code": "S3", "valuation_paradigm": "core_consumer_pharma", "pe_ttm": 20.0, "dividend_yield_pct": 3.0}
         s_peers = [icov_hi, icov_lo, div_only]
-        self.assertGreater(val_engine.evaluate_stock_valuation(icov_hi, s_peers)["safety_z"], 0.9)
-        self.assertLess(val_engine.evaluate_stock_valuation(icov_lo, s_peers)["safety_z"], -0.9)
-        self.assertEqual(val_engine.evaluate_stock_valuation(div_only, s_peers)["safety_z"], 0.0)
+        res_icov_hi = val_engine.evaluate_stock_valuation(icov_hi, s_peers)
+        res_icov_lo = val_engine.evaluate_stock_valuation(icov_lo, s_peers)
+        res_div = val_engine.evaluate_stock_valuation(div_only, s_peers)
+        self.assertEqual(res_icov_hi["paradigm_diagnostics"]["pillar_z_basis"]["safety"], "eb_hierarchical_pooled")
+        self.assertAlmostEqual(res_icov_hi["paradigm_diagnostics"]["pillar_shrinkage_weights"]["safety"], 0.4, places=4)
+        self.assertGreater(res_icov_hi["safety_z"], res_icov_lo["safety_z"])
+        self.assertEqual(res_div["paradigm_diagnostics"]["pillar_z_basis"]["safety"], "eb_singleton_prior_shrunk")
+        self.assertEqual(res_div["safety_z"], 0.0)
+
+        # 2b. Cyclical inverse_pb_cyclical prior matches 10/pb scale
+        cyc_pb_cheap = {"market": "a-share", "code": "C1", "valuation_paradigm": "cyclical_mid_cycle", "pb": 0.8}
+        res_cyc_pb = val_engine.evaluate_stock_valuation(cyc_pb_cheap, [cyc_pb_cheap])
+        self.assertEqual(res_cyc_pb["paradigm_diagnostics"]["valuation_signal_basis"], "inverse_pb_cyclical")
+        self.assertEqual(res_cyc_pb["paradigm_diagnostics"]["z_basis"], "eb_singleton_prior_shrunk")
+        self.assertGreater(res_cyc_pb["valuation_z"], 0.5)
 
         # 3. Cross-market sovereign_10y_by_market: each peer subtracts its OWN market's 10Y yield!
         cn_util = {"market": "a-share", "code": "600900", "valuation_paradigm": "utility_dividend_ddm", "dividend_yield_pct": 3.6}
@@ -503,6 +517,175 @@ class TestValuationEngineParadigmsAndGuardrails(unittest.TestCase):
         self.assertGreaterEqual(res["composite_z"], -3.0)
         self.assertLessEqual(res["composite_z"], 3.0)
 
+    def test_eb_singleton_and_small_sample_z_scores_no_flattening_or_binary_lock(self) -> None:
+        # 1. Singleton 600941 (+296.4bp dividend spread): EB Z > 0.5 (NOT flattened to 0.0!)
+        cm_600941 = {
+            "market": "a-share",
+            "code": "600941",
+            "name": "中国移动",
+            "valuation_paradigm": "utility_dividend_ddm",
+            "dividend_yield_pct": 4.465,
+        }
+        res_cm = val_engine.evaluate_stock_valuation(
+            cm_600941, [cm_600941], sovereign_10y_pct=1.501
+        )
+        self.assertGreater(res_cm["valuation_z"], 0.5)
+        self.assertNotEqual(res_cm["valuation_z"], 0.0)
+        self.assertAlmostEqual(res_cm["peer_shrinkage_weight"], 0.25, places=4)
+        self.assertEqual(res_cm["paradigm_diagnostics"]["z_basis"], "eb_singleton_prior_shrunk")
+        self.assertEqual(res_cm["paradigm_diagnostics"]["peer_shrinkage_weight"], 0.25)
+
+        # 2. Singleton JPM 20% ROTCE: EB quality_z > 0.5 (NOT flattened to 0.0!)
+        jpm = {
+            "market": "us-stock",
+            "code": "JPM",
+            "name": "摩根大通",
+            "valuation_paradigm": "banks_pb_rotce",
+            "pe_ttm": 12.0,
+            "rotce_pct": 20.0,
+            "cet1_pct": 13.9,
+        }
+        gs = {"market": "us-stock", "code": "GS", "valuation_paradigm": "banks_pb_rotce", "pe_ttm": 14.0}
+        schw = {"market": "us-stock", "code": "SCHW", "valuation_paradigm": "banks_pb_rotce", "pe_ttm": 18.0}
+        res_jpm = val_engine.evaluate_stock_valuation(jpm, [jpm, gs, schw])
+        self.assertGreater(res_jpm["quality_z"], 0.5)
+        self.assertNotEqual(res_jpm["quality_z"], 0.0)
+        self.assertEqual(res_jpm["paradigm_diagnostics"]["pillar_z_basis"]["quality"], "eb_singleton_prior_shrunk")
+        self.assertGreater(res_jpm["safety_z"], 0.0)
+
+        # 3. n=2 EQIX / PLD REITs: non-binary EB Z (NOT forced to ±1.0!)
+        eqix = {"market": "us-stock", "code": "EQIX", "valuation_paradigm": "reits_p_affo", "p_affo": 24.0}
+        pld = {"market": "us-stock", "code": "PLD", "valuation_paradigm": "reits_p_affo", "p_affo": 20.4}
+        res_eqix = val_engine.evaluate_stock_valuation(eqix, [eqix, pld], sovereign_10y_pct=4.84)
+        res_pld = val_engine.evaluate_stock_valuation(pld, [eqix, pld], sovereign_10y_pct=4.84)
+        self.assertNotAlmostEqual(abs(res_eqix["valuation_z"]), 1.0, places=3)
+        self.assertNotAlmostEqual(abs(res_pld["valuation_z"]), 1.0, places=3)
+        self.assertGreater(res_pld["valuation_z"], res_eqix["valuation_z"])
+        self.assertAlmostEqual(res_eqix["peer_shrinkage_weight"], 0.4, places=4)
+        self.assertEqual(res_eqix["paradigm_diagnostics"]["z_basis"], "eb_hierarchical_pooled")
+
+    def test_confidence_tiering_pillar_gating_and_secondary_proxy_hurdle(self) -> None:
+        # Single-pillar (w=0.4 PE-only): low_single_pillar NEVER emits attractive/expensive_within_peer_group!
+        cheap_1p = {"market": "us-stock", "code": "CH1", "valuation_paradigm": "core_consumer_pharma", "pe_ttm": 8.0}
+        mid_1p = {"market": "us-stock", "code": "MD1", "valuation_paradigm": "core_consumer_pharma", "pe_ttm": 18.0}
+        rich_1p = {"market": "us-stock", "code": "RC1", "valuation_paradigm": "core_consumer_pharma", "pe_ttm": 45.0}
+        peers_1p = [cheap_1p, mid_1p, rich_1p]
+
+        r_cheap = val_engine.evaluate_stock_valuation(cheap_1p, peers_1p)
+        r_mid = val_engine.evaluate_stock_valuation(mid_1p, peers_1p)
+        r_rich = val_engine.evaluate_stock_valuation(rich_1p, peers_1p)
+        self.assertEqual(r_cheap["confidence"], "low_single_pillar")
+        self.assertEqual(r_cheap["pillar_count"], 1)
+        self.assertEqual(r_cheap["paradigm_maturity"], "primary_paradigm")
+        self.assertEqual(r_cheap["action_signal"], "valuation_only_cheap_screen")
+        self.assertEqual(r_mid["action_signal"], "valuation_only_neutral")
+        self.assertEqual(r_rich["action_signal"], "valuation_only_rich_screen")
+        for r in (r_cheap, r_mid, r_rich):
+            self.assertNotIn(r["action_signal"], ("attractive_within_peer_group", "expensive_or_weak_within_peer_group"))
+
+        # Secondary proxy (bank without P/TBV -> earnings_yield_tbv_pending) raises hurdle to 0.90 vs 0.75!
+        # Construct 2-pillar bank with composite_z in (0.75, 0.90) -> must stay fair_value_neutral,
+        # while a bank clearing >= 0.90 triggers attractive_within_peer_group!
+        bk_target = {
+            "market": "us-stock",
+            "code": "BK1",
+            "valuation_paradigm": "banks_pb_rotce",
+            "pe_ttm": 8.0,
+            "rotce_pct": 15.5,
+        }
+        bk_p2 = {"market": "us-stock", "code": "BK2", "valuation_paradigm": "banks_pb_rotce", "pe_ttm": 11.0, "rotce_pct": 12.0}
+        bk_p3 = {"market": "us-stock", "code": "BK3", "valuation_paradigm": "banks_pb_rotce", "pe_ttm": 13.0, "rotce_pct": 10.5}
+        r_bk = val_engine.evaluate_stock_valuation(bk_target, [bk_target, bk_p2, bk_p3])
+        self.assertEqual(r_bk["confidence"], "medium")
+        self.assertEqual(r_bk["paradigm_maturity"], "secondary_proxy")
+        self.assertGreater(r_bk["composite_z"], 0.75)
+        self.assertLess(r_bk["composite_z"], 0.90)
+        self.assertEqual(r_bk["action_signal"], "fair_value_neutral")
+
+        bk_strong = {**bk_target, "pe_ttm": 7.0, "rotce_pct": 17.5}
+        r_bk_strong = val_engine.evaluate_stock_valuation(bk_strong, [bk_strong, bk_p2, bk_p3])
+        self.assertGreaterEqual(r_bk_strong["composite_z"], 0.90)
+        self.assertEqual(r_bk_strong["action_signal"], "attractive_within_peer_group")
+
+    def test_hk_lers_proxy_fallback_continuous_cyclical_cap_saas_r40_eff_and_staple_cap(self) -> None:
+        # 1. HK utility & REIT recovery with explicit hk_lers_proxy_10y_pct fallback
+        hk_util = {"market": "hk-stock", "code": "00941.HK", "valuation_paradigm": "utility_dividend_ddm", "dividend_yield_pct": 7.5, "tax_profile": {"tau_sb": 0.72}}
+        hk_reit = {"market": "hk-stock", "code": "00823.HK", "valuation_paradigm": "reits_p_affo", "dividend_yield_pct": 6.8}
+        r_util_none = val_engine.evaluate_stock_valuation(hk_util, [hk_util], sovereign_10y_by_market={"hk-stock": None})
+        self.assertIsNone(r_util_none["composite_z"])
+        self.assertEqual(r_util_none["paradigm_diagnostics"]["sovereign_10y_basis"], "missing")
+
+        r_util_proxy = val_engine.evaluate_stock_valuation(
+            hk_util, [hk_util], sovereign_10y_by_market={"hk-stock": None}, hk_lers_proxy_10y_pct=5.02
+        )
+        self.assertIsNotNone(r_util_proxy["composite_z"])
+        self.assertEqual(r_util_proxy["paradigm_diagnostics"]["sovereign_10y_basis"], "hk_lers_proxy")
+        self.assertAlmostEqual(r_util_proxy["paradigm_diagnostics"]["sovereign_10y_ref_pct"], 5.02, places=2)
+
+        r_reit_proxy = val_engine.evaluate_stock_valuation(
+            hk_reit, [hk_reit], sovereign_10y_by_market={"hk-stock": None}, hk_lers_proxy_10y_pct=5.02
+        )
+        self.assertIsNotNone(r_reit_proxy["composite_z"])
+        self.assertEqual(r_reit_proxy["paradigm_diagnostics"]["sovereign_10y_basis"], "hk_lers_proxy")
+
+        # 2. Continuous cyclical smooth cap Z_val_cap(C_i) = 1.25 - 1.25 * C_i
+        cyc_mid = {"market": "a-share", "code": "601088", "valuation_paradigm": "cyclical_mid_cycle", "pe_ttm": 12.0, "roe_pct": 14.0}
+        cyc_hot = {"market": "a-share", "code": "601088", "valuation_paradigm": "cyclical_mid_cycle", "pe_ttm": 7.5, "roe_pct": 22.0}
+        r_mid = val_engine.evaluate_stock_valuation(cyc_mid, [cyc_mid])
+        r_hot = val_engine.evaluate_stock_valuation(cyc_hot, [cyc_hot])
+        self.assertGreater(r_hot["guardrails"]["cyclical_peak_intensity"], r_mid["guardrails"]["cyclical_peak_intensity"])
+        self.assertLess(r_hot["guardrails"]["valuation_z_cap"], r_mid["guardrails"]["valuation_z_cap"])
+        self.assertAlmostEqual(
+            r_mid["guardrails"]["valuation_z_cap"],
+            round(1.25 - 1.25 * r_mid["guardrails"]["cyclical_peak_intensity"], 4),
+            places=4,
+        )
+
+        # 3. SaaS SBC dilution drag (R40_eff) reduces quality Z AND pools cleanly with 0%-SBC SaaS peers!
+        saas_clean = {"market": "us-stock", "code": "CRM", "valuation_paradigm": "saas_rule_of_40", "rule_of_40_pct": 50.0, "ev_to_rev": 6.0}
+        saas_diluted = {**saas_clean, "code": "PLTR", "sbc_to_rev_pct": 18.0}
+        r_clean = val_engine.evaluate_stock_valuation(saas_clean, [saas_clean])
+        r_dil = val_engine.evaluate_stock_valuation(saas_diluted, [saas_diluted])
+        self.assertEqual(r_dil["paradigm_diagnostics"]["rule_of_40_eff_pct"], 32.0)
+        self.assertLess(r_dil["quality_z"], r_clean["quality_z"])
+        r_pooled_clean = val_engine.evaluate_stock_valuation(saas_clean, [saas_clean, saas_diluted])
+        r_pooled_dil = val_engine.evaluate_stock_valuation(saas_diluted, [saas_clean, saas_diluted])
+        self.assertEqual(r_pooled_clean["paradigm_diagnostics"]["pillar_z_basis"]["quality"], "eb_hierarchical_pooled")
+        self.assertEqual(r_pooled_dil["paradigm_diagnostics"]["pillar_z_basis"]["quality"], "eb_hierarchical_pooled")
+        self.assertAlmostEqual(r_pooled_clean["paradigm_diagnostics"]["pillar_shrinkage_weights"]["quality"], 0.4, places=4)
+        self.assertAlmostEqual(r_pooled_dil["paradigm_diagnostics"]["pillar_shrinkage_weights"]["quality"], 0.4, places=4)
+        self.assertGreater(r_pooled_clean["quality_z"], r_pooled_dil["quality_z"])
+
+        # 4. Pseudo-defensive high-PE staple cap in core_consumer_pharma (COST & true staples > 26x; NEVER Consumer Discretionary!)
+        cost = {"market": "us-stock", "code": "COST", "sector": "必需消费", "pe_ttm": 46.0}
+        r_cost = val_engine.evaluate_stock_valuation(cost, [cost, {**cost, "code": "P1", "pe_ttm": 55.0}])
+        self.assertTrue(r_cost["guardrails"]["pseudo_defensive_staple_cap_triggered"])
+        self.assertIn("pseudo_defensive_high_pe_staple_cap", r_cost["guardrails"]["triggered"])
+        self.assertLessEqual(r_cost["valuation_z"], r_cost["guardrails"]["valuation_z_cap"])
+
+        true_staple = {"market": "hk-stock", "code": "00291.HK", "sector": "必需性消费", "pe_ttm": 32.0}
+        r_staple = val_engine.evaluate_stock_valuation(true_staple, [true_staple])
+        self.assertTrue(r_staple["guardrails"]["pseudo_defensive_staple_cap_triggered"])
+        self.assertIn("pseudo_defensive_high_pe_staple_cap", r_staple["guardrails"]["triggered"])
+
+        for disc in (
+            {"market": "us-stock", "code": "AMZN", "sector": "非必需消费", "pe_ttm": 42.0},
+            {"market": "us-stock", "code": "TSLA", "sector": "非必需消费", "pe_ttm": 85.0},
+            {"market": "hk-stock", "code": "02015.HK", "sector": "非必需性消费", "pe_ttm": 55.0},
+        ):
+            r_disc = val_engine.evaluate_stock_valuation(disc, [disc])
+            self.assertFalse(r_disc["guardrails"]["pseudo_defensive_staple_cap_triggered"], disc["code"])
+            self.assertNotIn("pseudo_defensive_high_pe_staple_cap", r_disc["guardrails"]["triggered"], disc["code"])
+
+    def test_us_valuation_removes_tsla_and_rklb_from_saas_rule_of_40(self) -> None:
+        self.assertNotIn("TSLA", us_valuation._METHOD_RULE40_SAAS)
+        self.assertNotIn("RKLB", us_valuation._METHOD_RULE40_SAAS)
+        for tk in ("TSLA", "RKLB"):
+            self.assertEqual(
+                val_engine.classify_valuation_paradigm("us-stock", tk),
+                "core_consumer_pharma",
+            )
+
 
 class TestGeneratedFundamentalsSSOT(unittest.TestCase):
     """Verify split-guarded, compact stock & ETF fundamentals SSOT dynamically against live state DBs."""
@@ -537,8 +720,173 @@ class TestGeneratedFundamentalsSSOT(unittest.TestCase):
         sample = [{"market": "us-stock", "code": str(i), "valuation_paradigm": "core_consumer_pharma",
                    "pe_basis": "annual", "pe_ttm": pe} for i, pe in enumerate((10, 12.5, 100/6, 25, 50))]
         contaminated = sample + [{**sample[0], "pe_basis": "rolling", "pe_ttm": 1.2}]
+        clean_scores = [val_engine.evaluate_stock_valuation(r, sample)["valuation_z"] for r in sample]
         scores = [val_engine.evaluate_stock_valuation(r, contaminated)["valuation_z"] for r in sample]
-        self.assertEqual(scores, [1.4142, 0.7071, 0.0, -0.7071, -1.4142])
+        self.assertEqual(scores, clean_scores)
+        # Hierarchical EB (mu_0=6.0, sigma_0=3.0, k_0=3.0) + Bessel n-1 preserves exact symmetry & excludes rolling PE
+        self.assertEqual(scores, [1.2929, 0.6465, 0.0, -0.6465, -1.2929])
+
+    def test_compact_valuation_summary_preserves_confidence_maturity_and_xbrl_wiring(self) -> None:
+        cm_600941 = {
+            "market": "a-share",
+            "code": "600941",
+            "valuation_paradigm": "utility_dividend_ddm",
+            "dividend_yield_pct": 4.465,
+        }
+        full_vs = val_engine.evaluate_stock_valuation(cm_600941, [cm_600941], sovereign_10y_pct=1.501)
+        compact_vs = builder._compact_valuation_summary(full_vs)
+        self.assertEqual(compact_vs["confidence"], "medium")
+        self.assertEqual(compact_vs["paradigm_maturity"], "primary_paradigm")
+        self.assertEqual(compact_vs["pillar_count"], 2)
+        self.assertAlmostEqual(compact_vs["peer_shrinkage_weight"], 0.25, places=4)
+        self.assertEqual(compact_vs["action_signal"], "attractive_within_peer_group")
+
+        pe_only = {
+            "market": "us-stock",
+            "code": "PE1",
+            "valuation_paradigm": "core_consumer_pharma",
+            "pe_ttm": 9.0,
+        }
+        compact_1p = builder._compact_valuation_summary(val_engine.evaluate_stock_valuation(pe_only, [pe_only]))
+        self.assertEqual(compact_1p["confidence"], "low_single_pillar")
+        self.assertEqual(compact_1p["paradigm_maturity"], "primary_paradigm")
+        self.assertEqual(compact_1p["pillar_count"], 1)
+        self.assertEqual(compact_1p["action_signal"], "valuation_only_cheap_screen")
+
+        # Verify HK LERS proxy helper: zero fabrication when HKD/HKMA/delta_lers_pct absent, reads rates_fx_chain!
+        ms_no_hk = {"rates_bonds_core": {"us_rates": {"us10y_pct": 4.84}}}
+        self.assertIsNone(builder._extract_hk_lers_proxy_10y(ms_no_hk))
+        ms_rfx_chain = {
+            "rates_bonds_core": {"us_rates": {"us10y_pct": 4.84}},
+            "cross_market_linkages": {
+                "rates_fx_chain": {"usd_hkd": 7.8345, "hkma_agg_bal_hkd_100m": 540.0}
+            },
+        }
+        expected_delta = (7.8345 - 7.81) * 8.0 + ((600.0 - 540.0) / 600.0) * 0.40
+        self.assertAlmostEqual(
+            builder._extract_hk_lers_proxy_10y(ms_rfx_chain),
+            round(4.84 + expected_delta, 4),
+            places=4,
+        )
+        self.assertIsNone(builder._extract_hk_lers_proxy_10y({"rates_bonds_core": {"hk_rates": {"hk10y_pct": 3.5}, "us_rates": {"us10y_pct": 4.84}}}))
+        self.assertIsNone(builder._extract_hk_lers_proxy_10y({"rates_bonds_core": {"cn_rates": {"cgb10y_pct": 1.5}}}))
+
+        extra: dict[str, object] = {}
+        fsrc: dict[str, str] = {}
+        fcf_out = builder._wire_us_fundamentals_xbrl_fields(
+            {
+                "p_tbv": 2.4,
+                "rotce_pct": 20.0,
+                "fcf_yield_pct": 4.5,
+                "sbc_adj_fcf_yield_pct": 3.8,
+                "ev_to_ebitda": 11.2,
+                "rule_of_40_pct": 48.0,
+                "affo_multiple": 22.5,
+            },
+            price=100.0,
+            extra_metrics=extra,
+            field_sources=fsrc,
+            fcf_yield_pct=None,
+            split_blocked=False,
+        )
+        self.assertEqual(fcf_out, 4.5)
+        self.assertEqual(fsrc["fcf_yield_pct"], "us_fundamentals_xbrl")
+        self.assertEqual(extra["p_tbv"], 2.4)
+        self.assertEqual(extra["rotce_pct"], 20.0)
+        self.assertEqual(extra["sbc_adj_fcf_yield_pct"], 3.8)
+        self.assertEqual(extra["ev_to_ebitda"], 11.2)
+        self.assertEqual(extra["rule_of_40_pct"], 48.0)
+        self.assertEqual(extra["p_affo"], 22.5)
+
+        # Alias key mapping (sbc_adjusted_fcf_yield_pct, ev_ebitda, p_ffo)
+        extra_alias: dict[str, object] = {}
+        fsrc_alias: dict[str, str] = {}
+        builder._wire_us_fundamentals_xbrl_fields(
+            {
+                "xbrl_companyfacts": {
+                    "sbc_adjusted_fcf_yield_pct": 4.1,
+                    "ev_ebitda": 14.3,
+                    "p_ffo": 19.6,
+                }
+            },
+            price=100.0,
+            extra_metrics=extra_alias,
+            field_sources=fsrc_alias,
+            fcf_yield_pct=None,
+            split_blocked=False,
+        )
+        self.assertEqual(extra_alias["sbc_adj_fcf_yield_pct"], 4.1)
+        self.assertEqual(extra_alias["ev_to_ebitda"], 14.3)
+        self.assertEqual(extra_alias["p_affo"], 19.6)
+
+        # Fallback EV derivation: NEVER fabricate when net_debt is None; include preferred_stock_equity & adr_equivalent_shares!
+        extra_no_nd: dict[str, object] = {}
+        builder._wire_us_fundamentals_xbrl_fields(
+            {
+                "xbrl_companyfacts": {
+                    "reporting_currency": "USD",
+                    "is_non_usd_reporter": False,
+                    "adr_equivalent_shares": 10.0,
+                    "ebitda": 200.0,
+                    "net_debt": None,
+                }
+            },
+            price=100.0,
+            extra_metrics=extra_no_nd,
+            field_sources={},
+            fcf_yield_pct=None,
+            split_blocked=False,
+        )
+        self.assertNotIn("ev_to_ebitda", extra_no_nd)
+
+        extra_ev_ok: dict[str, object] = {}
+        builder._wire_us_fundamentals_xbrl_fields(
+            {
+                "xbrl_companyfacts": {
+                    "reporting_currency": "USD",
+                    "is_non_usd_reporter": False,
+                    "adr_equivalent_shares": 10.0,
+                    "shares_outstanding": 999.0,
+                    "ebitda": 200.0,
+                    "net_debt": 300.0,
+                    "preferred_stock_equity": 100.0,
+                }
+            },
+            price=100.0,
+            extra_metrics=extra_ev_ok,
+            field_sources={},
+            fcf_yield_pct=None,
+            split_blocked=False,
+        )
+        # mkt_cap = 100 * 10 = 1000; ev = 1000 + 300 + 100 = 1400; ev/ebitda = 7.0
+        self.assertEqual(extra_ev_ok["ev_to_ebitda"], 7.0)
+
+        # split_blocked=True MUST gate ALL price-dependent multiples while preserving split-invariant ratios!
+        extra_split: dict[str, object] = {}
+        fsrc_split: dict[str, str] = {}
+        fcf_split = builder._wire_us_fundamentals_xbrl_fields(
+            {
+                "p_tbv": 2.4,
+                "rotce_pct": 20.0,
+                "fcf_yield_pct": 4.5,
+                "sbc_adjusted_fcf_yield_pct": 3.8,
+                "ev_ebitda": 11.2,
+                "rule_of_40_pct": 48.0,
+                "affo_multiple": 22.5,
+                "p_ffo": 19.6,
+            },
+            price=100.0,
+            extra_metrics=extra_split,
+            field_sources=fsrc_split,
+            fcf_yield_pct=None,
+            split_blocked=True,
+        )
+        self.assertIsNone(fcf_split)
+        self.assertNotIn("fcf_yield_pct", fsrc_split)
+        for blocked_key in ("p_tbv", "sbc_adj_fcf_yield_pct", "ev_to_ebitda", "p_affo"):
+            self.assertNotIn(blocked_key, extra_split)
+        self.assertEqual(extra_split["rotce_pct"], 20.0)
+        self.assertEqual(extra_split["rule_of_40_pct"], 48.0)
 
     def test_stock_fundamentals_dynamic_coverage_splits_paradigms_and_compact_schema(self) -> None:
         data = self.stock_data
@@ -615,11 +963,27 @@ class TestGeneratedFundamentalsSSOT(unittest.TestCase):
                 if (stock["pe_ttm"] or 0) > 100:
                     self.assertIn("loss_making_or_extreme_multiple_guard", summary["active_guardrails"])
 
-        # Specific paradigm & guardrail spot invariants
+        # Specific paradigm, EB Z-score, confidence-tiering & guardrail spot invariants
         self.assertEqual(by_id["a-share:601919"]["valuation_paradigm"], "cyclical_mid_cycle")
         self.assertIn("cyclical_peak_roe_trap_guard", by_id["a-share:601919"]["valuation_summary"].get("active_guardrails", []))
+        self.assertLessEqual(by_id["a-share:601919"]["valuation_summary"]["valuation_z"], 0.25)
+        self.assertGreater(by_id["a-share:600941"]["valuation_summary"]["valuation_z"], 0.5)
+        self.assertGreater(by_id["us-stock:JPM"]["valuation_summary"]["quality_z"], 0.5)
+        self.assertEqual(by_id["us-stock:EQIX"]["valuation_summary"]["confidence"], "low_single_pillar")
+        self.assertIn(by_id["us-stock:EQIX"]["valuation_summary"]["action_signal"], ("valuation_only_rich_screen", "valuation_only_neutral", "valuation_only_cheap_screen"))
+        self.assertEqual(by_id["us-stock:PLD"]["valuation_summary"]["confidence"], "low_single_pillar")
+        self.assertNotAlmostEqual(abs(by_id["us-stock:EQIX"]["valuation_summary"]["valuation_z"]), 1.0, places=3)
+        self.assertNotAlmostEqual(abs(by_id["us-stock:PLD"]["valuation_summary"]["valuation_z"]), 1.0, places=3)
+        self.assertIsNotNone(by_id["hk-stock:00941.HK"]["valuation_summary"]["composite_z"])
+        self.assertEqual(by_id["hk-stock:00941.HK"]["valuation_summary"].get("sovereign_10y_basis"), "hk_lers_proxy")
         self.assertNotEqual(by_id["us-stock:TSLA"]["valuation_paradigm"], "saas_rule_of_40")
         self.assertNotEqual(by_id["us-stock:RKLB"]["valuation_paradigm"], "saas_rule_of_40")
+        for s in data["stocks"]:
+            vs = s["valuation_summary"]
+            self.assertIn("confidence", vs)
+            self.assertIn("paradigm_maturity", vs)
+            self.assertIn("pillar_count", vs)
+            self.assertIn("peer_shrinkage_weight", vs)
         for fixed_cid in ("a-share:300274", "us-stock:GE", "hk-stock:06181.HK"):
             self.assertEqual(by_id[fixed_cid]["valuation_paradigm"], "core_consumer_pharma")
         for bk in ("us-stock:SCHW", "us-stock:JPM", "a-share:601398"):
@@ -706,10 +1070,10 @@ class TestGeneratedFundamentalsSSOT(unittest.TestCase):
         stock_bytes = json_io.canonical_bytes(self.stock_data, indent=None, newline=True)
         etf_bytes = json_io.canonical_bytes(self.etf_data, indent=None, newline=True)
 
-        # Combined compact canonical JSON strictly < 400 KB (and <= 350 KiB target)
+        # Combined compact canonical JSON strictly < 400 KB (includes confidence/maturity/shrinkage fields)
         combined_kb = (len(stock_bytes) + len(etf_bytes)) / 1024.0
         self.assertLess(combined_kb, 400.0, f"Combined fundamentals JSON too large: {combined_kb:.2f} KB")
-        self.assertLessEqual(combined_kb, 350.0, f"Combined fundamentals JSON exceeds 350 KB target: {combined_kb:.2f} KB")
+        self.assertLessEqual(combined_kb, 385.0, f"Combined fundamentals JSON exceeds 385 KB target: {combined_kb:.2f} KB")
 
         for label, raw in (("stock", stock_bytes), ("etf", etf_bytes)):
             text = raw.decode("utf-8")

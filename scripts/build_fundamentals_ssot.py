@@ -38,6 +38,7 @@ import fund_observations  # noqa: E402
 import non_equity_funds  # noqa: E402
 from gir_core import annual_cash_flow, gold_authorization, json_io, tax_rules  # noqa: E402
 from models_v2.etf_inventory_helper import latest_fund_close_day, load_enriched_etf_inventory  # noqa: E402
+from providers import us_fundamentals  # noqa: E402
 from valuation import engine as val_engine  # noqa: E402
 
 
@@ -83,6 +84,7 @@ _SOURCE_CODE_BY_NAME: dict[str, str] = {
     "dossier_2025_dps_over_close": "dos_dps",
     "us_announced_dps_over_close": "ann_dps",
     "us_annualized_dps_over_close": "run_dps",
+    "us_fundamentals_xbrl": "us_xbrl",
 }
 
 _BASIS_CODE_BY_NAME: dict[str, str] = {
@@ -93,6 +95,7 @@ _BASIS_CODE_BY_NAME: dict[str, str] = {
     "affo_yield_minus_10y_no_noi_double_count": "affo",
     "distribution_yield_minus_10y": "dy_rt",
     "inverse_pb_reit_fallback": "inv_pb_rt",
+    "ey_minus_10y_reit_fallback": "ey_rt",
     "sbc_adj_fcf_yield": "sbc_fcf",
     "rule_of_40_per_ev_rev": "r40_rev",
     "earnings_yield_saas_fallback": "ey_saas",
@@ -111,6 +114,7 @@ _BASIS_CODE_BY_NAME: dict[str, str] = {
     "rotce_pct": "rotce",
     "roe_pct": "roe",
     "rule_of_40_pct": "r40",
+    "rule_of_40_eff_pct": "r40_eff",
     "roic_pct": "roic",
     "operating_margin_pct": "op_mgn",
     "verified_growth_blend": "grw",
@@ -508,6 +512,170 @@ def _extract_sovereign_10y_refs(market_state: dict[str, Any]) -> dict[str, float
     }
 
 
+def _extract_hk_lers_proxy_10y(market_state: dict[str, Any]) -> float | None:
+    """Compute HK 10Y LERS proxy (`us10y_pct + delta_lers_pct`) ONLY when `hk10y_pct` is absent
+    and observed LERS inputs (`delta_lers_pct`, `usd_hkd`, or `hkma_agg_bal_hkd_100m`) exist."""
+    rb = market_state.get("rates_bonds_core") or {}
+    hk_rates = rb.get("hk_rates") or {}
+    if _safe_float(hk_rates.get("hk10y_pct")) is not None:
+        return None
+    us = rb.get("us_rates") or {}
+    us10y = _safe_float(us.get("us10y_pct", us.get("ust10y_pct")))
+    if us10y is None:
+        return None
+    explicit_delta = _safe_float(hk_rates.get("delta_lers_pct"))
+    if explicit_delta is not None:
+        return round(us10y + max(0.0, explicit_delta), 4)
+    cml = market_state.get("cross_market_linkages") or {}
+    rfx = cml.get("rates_fx_chain") or cml.get("rates_fx") or {}
+    usd_hkd = _safe_float(hk_rates.get("usd_hkd"))
+    if usd_hkd is None:
+        usd_hkd = _safe_float(rfx.get("usd_hkd"))
+    if usd_hkd is None:
+        for row in cml.get("macro_index_matrix") or []:
+            if isinstance(row, dict) and row.get("id") == "fx_USDHKD":
+                usd_hkd = _safe_float(row.get("value"))
+                break
+    agg_bal = _safe_float(hk_rates.get("hkma_agg_bal_hkd_100m"))
+    if agg_bal is None:
+        agg_bal = _safe_float(rfx.get("hkma_agg_bal_hkd_100m"))
+    if usd_hkd is None and agg_bal is None:
+        return None
+    delta_lers = (
+        max(0.0, (usd_hkd if usd_hkd is not None else 7.81) - 7.81) * 8.0
+        + max(0.0, (600.0 - (agg_bal if agg_bal is not None else 600.0)) / 600.0) * 0.40
+    )
+    return round(us10y + delta_lers, 4)
+
+
+def _wire_us_fundamentals_xbrl_fields(
+    us_rec: dict[str, Any] | None,
+    *,
+    price: float | None,
+    extra_metrics: dict[str, Any],
+    field_sources: dict[str, str],
+    fcf_yield_pct: float | None,
+    split_blocked: bool,
+) -> float | None:
+    """Wire verified US XBRL/structured fields from `us_fundamentals` when present (zero fabrication)."""
+    if not isinstance(us_rec, dict) or not us_rec:
+        return fcf_yield_pct
+    xbrl_cf = us_rec.get("xbrl_companyfacts") if isinstance(us_rec.get("xbrl_companyfacts"), dict) else {}
+
+    def _pick(*keys: str) -> float | None:
+        for key in keys:
+            val = _safe_float(us_rec.get(key))
+            if val is not None:
+                return val
+            val = _safe_float(xbrl_cf.get(key))
+            if val is not None:
+                return val
+        return None
+
+    # Split-invariant accounting / growth ratios
+    for key in ("rotce_pct", "rule_of_40_pct"):
+        val = _pick(key)
+        if val is not None and key not in extra_metrics:
+            extra_metrics[key] = round(val, 4)
+
+    # All price-dependent multiples MUST be gated behind `not split_blocked`!
+    if not split_blocked:
+        for target_key, aliases in (
+            ("p_tbv", ("p_tbv",)),
+            ("sbc_adj_fcf_yield_pct", ("sbc_adj_fcf_yield_pct", "sbc_adjusted_fcf_yield_pct")),
+            ("ev_to_ebitda", ("ev_to_ebitda", "ev_ebitda")),
+        ):
+            if target_key not in extra_metrics:
+                val = _pick(*aliases)
+                if val is not None:
+                    extra_metrics[target_key] = round(val, 4)
+
+        if "p_affo" not in extra_metrics:
+            affo_val = _pick("affo_multiple", "core_ffo_multiple", "p_ffo")
+            if affo_val is not None:
+                extra_metrics["p_affo"] = round(affo_val, 3)
+
+        if fcf_yield_pct is None:
+            direct_fcf_y = _pick("fcf_yield_pct")
+            if direct_fcf_y is not None:
+                fcf_yield_pct = round(direct_fcf_y, 3)
+                field_sources["fcf_yield_pct"] = "us_fundamentals_xbrl"
+
+        # Derive USD-only XBRL yields/multiples from companyfacts when explicitly present and split-clean
+        is_usd_cf = (xbrl_cf.get("reporting_currency") == "USD") and not bool(xbrl_cf.get("is_non_usd_reporter"))
+        shares = _safe_float(xbrl_cf.get("adr_equivalent_shares"))
+        if shares is None:
+            shares = _safe_float(xbrl_cf.get("shares_outstanding"))
+        if is_usd_cf and price is not None and price > 0.0 and shares is not None and shares > 0.0:
+            mkt_cap = price * shares
+            if fcf_yield_pct is None:
+                fcf_val = _safe_float(xbrl_cf.get("fcf"))
+                if fcf_val is not None:
+                    fcf_yield_pct = round((fcf_val / mkt_cap) * 100.0, 3)
+                    field_sources["fcf_yield_pct"] = "us_fundamentals_xbrl"
+            if "sbc_adj_fcf_yield_pct" not in extra_metrics:
+                sbc_fcf = _safe_float(xbrl_cf.get("sbc_adjusted_fcf"))
+                if sbc_fcf is not None:
+                    extra_metrics["sbc_adj_fcf_yield_pct"] = round((sbc_fcf / mkt_cap) * 100.0, 3)
+            if "ev_to_ebitda" not in extra_metrics:
+                ebitda = _safe_float(xbrl_cf.get("ebitda"))
+                net_debt = _safe_float(xbrl_cf.get("net_debt"))
+                if ebitda is not None and ebitda > 0.0 and net_debt is not None:
+                    pref_eq = _safe_float(xbrl_cf.get("preferred_stock_equity")) or 0.0
+                    ev = mkt_cap + net_debt + pref_eq
+                    if ev > 0.0:
+                        extra_metrics["ev_to_ebitda"] = round(ev / ebitda, 3)
+
+    return fcf_yield_pct
+
+
+def _compact_valuation_summary(vs: dict[str, Any]) -> dict[str, Any]:
+    """Build compact valuation_summary preserving confidence, maturity, pillar count, and EB shrinkage."""
+    gr = vs["guardrails"]
+    pd = vs["paradigm_diagnostics"]
+    c_vs: dict[str, Any] = {
+        "action_signal": vs["action_signal"],
+        "confidence": vs["confidence"],
+        "paradigm_maturity": vs["paradigm_maturity"],
+        "pillar_count": vs["pillar_count"],
+        "peer_shrinkage_weight": vs["peer_shrinkage_weight"],
+        "available_weight": vs["available_weight"],
+        "peer_group_size": vs["peer_group_size"],
+        "valuation_sample_size": pd["valuation_sample_size"],
+        "composite_z": vs["composite_z"],
+    }
+    for zk in ("valuation_z", "quality_z", "safety_z"):
+        if vs.get(zk) is not None:
+            c_vs[zk] = vs[zk]
+    if gr.get("triggered"):
+        c_vs["active_guardrails"] = gr["triggered"]
+    if gr.get("severity") and gr["severity"] != "none":
+        c_vs["guardrail_severity"] = gr["severity"]
+    if gr.get("disclosures"):
+        c_vs["guardrail_disclosures"] = gr["disclosures"]
+    if gr.get("valuation_z_cap") is not None:
+        c_vs["valuation_z_cap"] = gr["valuation_z_cap"]
+    if gr.get("safety_penalty_z") and float(gr["safety_penalty_z"]) < 0.0:
+        c_vs["safety_penalty_z"] = gr["safety_penalty_z"]
+    if pd.get("sovereign_10y_basis") == "hk_lers_proxy":
+        c_vs["sovereign_10y_basis"] = "hk_lers_proxy"
+    basis: dict[str, str] = {}
+    for bk, sk in (
+        ("v", "valuation_signal_basis"),
+        ("q", "quality_signal_basis"),
+        ("s", "safety_signal_basis"),
+    ):
+        bv = pd.get(sk)
+        if bv and not str(bv).startswith("missing_"):
+            basis[bk] = _BASIS_CODE_BY_NAME.get(str(bv), str(bv))
+    if basis:
+        c_vs["signal_basis"] = basis
+    for dk in ("after_tax_div_spread_vs_10y_bp", "implied_spread_vs_10y_bp", "uses_p_tbv_not_total_pb"):
+        if dk in pd:
+            c_vs[dk] = pd[dk]
+    return c_vs
+
+
 def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
     """Build deterministic verified SSOT payload for all 231/231 stocks."""
     state_dir = repo_root / "equity/state"
@@ -520,11 +688,23 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
         cutoff=market_state.get("as_of_cst"),
     )
     sovereign_10y = _extract_sovereign_10y_refs(market_state)
+    hk_lers_proxy_10y = _extract_hk_lers_proxy_10y(market_state)
 
     deep_dossiers_doc = json_io.read_json(state_dir / "deep_dossiers.json")
     dossiers: dict[str, dict[str, Any]] = deep_dossiers_doc.get("dossiers") or {}
     edition_id = str(deep_dossiers_doc.get("edition_id") or market_state.get("edition_id") or "")
     global_as_of = str(deep_dossiers_doc.get("as_of_date") or str(market_state.get("as_of_cst") or "")[:10])
+
+    # Load US offline fundamentals/XBRL bundle fail-softly (zero network)
+    us_fund_by_code: dict[str, dict[str, Any]] = {}
+    try:
+        us_fund_bundle = us_fundamentals.load_us_fundamentals_offline(
+            repo_root, known_at=market_state.get("as_of_cst")
+        )
+        if isinstance(us_fund_bundle, dict):
+            us_fund_by_code = us_fund_bundle.get("records") or {}
+    except Exception:
+        us_fund_by_code = {}
 
     # Load stock_challenger (231 stocks)
     sc = json_io.read_json(state_dir / "stock_challenger.json")
@@ -1005,6 +1185,17 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 extra_metrics["fcf_period_end"] = flow["period_end"]
                 extra_metrics["fcf_document_sha256"] = flow["source_sha256"]
 
+        # C2. Wire verified US XBRL/structured fields from us_fundamentals when present
+        if market == "us-stock":
+            fcf_yield_pct = _wire_us_fundamentals_xbrl_fields(
+                us_fund_by_code.get(code),
+                price=price,
+                extra_metrics=extra_metrics,
+                field_sources=field_sources,
+                fcf_yield_pct=fcf_yield_pct,
+                split_blocked=bool(split_adjustment_pending or has_post_filing_split),
+            )
+
         # D. Stock tax profile from canonical tax_rules SSOT
         tax_profile = tax_rules.resolve_stock_tax_profile(market, code)
 
@@ -1095,45 +1286,6 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 ar["source_url"] = "cninfo:" + u[len(_URL_PREFIXES["cninfo"]):]
         return ar or None
 
-    def _compact_valuation_summary(vs: dict[str, Any]) -> dict[str, Any]:
-        gr = vs["guardrails"]
-        pd = vs["paradigm_diagnostics"]
-        c_vs: dict[str, Any] = {
-            "action_signal": vs["action_signal"],
-            "available_weight": vs["available_weight"],
-            "peer_group_size": vs["peer_group_size"],
-            "valuation_sample_size": pd["valuation_sample_size"],
-            "composite_z": vs["composite_z"],
-        }
-        for zk in ("valuation_z", "quality_z", "safety_z"):
-            if vs.get(zk) is not None:
-                c_vs[zk] = vs[zk]
-        if gr.get("triggered"):
-            c_vs["active_guardrails"] = gr["triggered"]
-        if gr.get("severity") and gr["severity"] != "none":
-            c_vs["guardrail_severity"] = gr["severity"]
-        if gr.get("disclosures"):
-            c_vs["guardrail_disclosures"] = gr["disclosures"]
-        if gr.get("valuation_z_cap") is not None:
-            c_vs["valuation_z_cap"] = gr["valuation_z_cap"]
-        if gr.get("safety_penalty_z") and float(gr["safety_penalty_z"]) < 0.0:
-            c_vs["safety_penalty_z"] = gr["safety_penalty_z"]
-        basis: dict[str, str] = {}
-        for bk, sk in (
-            ("v", "valuation_signal_basis"),
-            ("q", "quality_signal_basis"),
-            ("s", "safety_signal_basis"),
-        ):
-            bv = pd.get(sk)
-            if bv and not str(bv).startswith("missing_"):
-                basis[bk] = _BASIS_CODE_BY_NAME.get(str(bv), str(bv))
-        if basis:
-            c_vs["signal_basis"] = basis
-        for dk in ("after_tax_div_spread_vs_10y_bp", "implied_spread_vs_10y_bp", "uses_p_tbv_not_total_pb"):
-            if dk in pd:
-                c_vs[dk] = pd[dk]
-        return c_vs
-
     final_stocks: list[dict[str, Any]] = []
     for rec in raw_records:
         flat = {**rec, **(rec.get("extra_verified_metrics") or {})}
@@ -1145,6 +1297,7 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
             gold_locked=rec["gold_locked"],
             sovereign_10y_pct=sovereign_10y.get(rec["market"]),
             sovereign_10y_by_market=sovereign_10y,
+            hk_lers_proxy_10y_pct=hk_lers_proxy_10y,
         )
         tax_pid = _register_stock_tax_profile(rec["tax_profile"])
         compact_fs = {
@@ -1222,7 +1375,15 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
         "as_of_date": global_as_of,
         "gold_red_light_active": gold_red_light_active,
         "sovereign_10y_refs_pct": sovereign_10y,
-        "sovereign_10y_basis": {m: "observed" if x is not None else "missing" for m, x in sovereign_10y.items()},
+        "hk_lers_proxy_10y_pct": hk_lers_proxy_10y,
+        "sovereign_10y_basis": {
+            m: (
+                "observed"
+                if x is not None
+                else ("hk_lers_proxy" if (m == "hk-stock" and hk_lers_proxy_10y is not None) else "missing")
+            )
+            for m, x in sovereign_10y.items()
+        },
         "pe_basis_by_source": PE_BASIS,
         "total_stocks": total,
         "gold_locked_count": gold_locked_count,
@@ -1232,10 +1393,12 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
             "model_type": "fixed_weight_economic_z_score",
             "weights": dict(val_engine.COMPOSITE_WEIGHTS),
             "winsor_bounds": list(val_engine.Z_WINSOR_BOUNDS),
+            "eb_prior_k0": val_engine.EB_PRIOR_K0,
             "confidence_thresholds": {
                 "high": 0.99,
                 "medium": 0.60,
                 "low": 0.40,
+                "low_single_pillar": 0.40,
             },
             "paradigm_labels": {
                 p: meta["label_zh"] for p, meta in val_engine.PARADIGM_METADATA.items()

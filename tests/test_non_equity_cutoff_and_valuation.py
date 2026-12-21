@@ -194,16 +194,31 @@ class NonEquityCutoffTests(unittest.TestCase):
             with self.subTest(unaffected=target):
                 self.assertEqual(up[target], down[target])
 
-        # With horizon_sessions=25 (>= 20), 5d cone stays zero-drift (0.0) while 20d cone reflects factor direction cleanly
+        # With horizon_sessions=25 (>= 20), default unpromoted vol_only mode keeps
+        # factor_adjusted median_pct / eff_drift_pct locked at 0.0 across 5d/20d/60d while
+        # valuation.adjusted_mispricing_pct reflects the verified event direction, and
+        # explicit promoted_directional unlocks 20d drift while keeping 5d clamped to 0.0.
         up_20d = result(oil, "up", "北海原油产量配额下调", quota, "producer_quota_change", "已下调", horizon_sessions=25)
         down_20d = result(oil, "down", "北海原油产量配额上调", quota, "producer_quota_change", "已上调", horizon_sessions=25)
+        self.assertGreater(up_20d[oil]["valuation"]["adjusted_mispricing_pct"], down_20d[oil]["valuation"]["adjusted_mispricing_pct"])
         self.assertEqual(up_20d[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"], 0.0)
         self.assertEqual(down_20d[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"], 0.0)
-        self.assertGreater(
-            up_20d[oil]["cones"]["20d"]["factor_adjusted"]["median_pct"],
-            down_20d[oil]["cones"]["20d"]["factor_adjusted"]["median_pct"],
-        )
+        self.assertEqual(up_20d[oil]["cones"]["20d"]["factor_adjusted"]["direction_mode"], "vol_only")
+        self.assertEqual(up_20d[oil]["cones"]["20d"]["factor_adjusted"]["eff_drift_pct"], 0.0)
+        self.assertEqual(down_20d[oil]["cones"]["20d"]["factor_adjusted"]["eff_drift_pct"], 0.0)
+        self.assertEqual(up_20d[oil]["cones"]["20d"]["factor_adjusted"]["median_pct"], 0.0)
+        self.assertEqual(down_20d[oil]["cones"]["20d"]["factor_adjusted"]["median_pct"], 0.0)
         self.assertEqual(up_20d[oil]["cones"]["60d"], down_20d[oil]["cones"]["60d"])
+        synthetic_cone = {"cone_return_pct": {"p05": -8.0, "p10": -5.0, "p25": -2.5, "p50": 0.0, "p75": 2.5, "p90": 5.0, "p95": 8.0}}
+        promoted_up = commodity_valuation._apply_factor_to_cone(
+            synthetic_cone, horizon=20, drift_pct=4.0, vol_mult=1.0, tail_skew=0.0,
+            direction_mode="promoted_directional",
+        )
+        promoted_down = commodity_valuation._apply_factor_to_cone(
+            synthetic_cone, horizon=20, drift_pct=-4.0, vol_mult=1.0, tail_skew=0.0,
+            direction_mode="promoted_directional",
+        )
+        self.assertGreater(promoted_up["factor_adjusted"]["median_pct"], promoted_down["factor_adjusted"]["median_pct"])
 
         published = "针对检验地区的铜出口制裁"
         neutral = result(None, None, "铜出口限制公告", published, "sanction_takes_effect", "已生效")

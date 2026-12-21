@@ -22,7 +22,7 @@ controls, BoJ carry, energy, Gold Red-Light Mutex, and live SEC filings / QDII I
            (4) Alternative Asset Manager FRE+DE minus private-credit stress (`BX`),
            (5) US REIT P/AFFO & Implied Cap-Rate Spread (`EQIX`, `PLD` — NEVER GAAP PE!),
            (6) Rule-of-40 / EV-ARR + Hyper-Duration Guard (`PLTR`, `CRWD`, `NOW`, `CRM`, `FTNT`,
-               `ANT`, `RKLB`, `TSLA`),
+               `ANT` — strictly aligned with `valuation/engine.py`; NEVER `TSLA`/`RKLB`!),
            (7) Cyclical Peak-Inversion (`MU`), Distressed Credit CDS (`CRWV`, `ORCL` overlay),
                Crypto mNAV (`MSTR`, `COIN`, `银发〔2026〕42号` 0% compliance), & Gold Red-Light Lock
                (`NEM`, `FCX` — `gold_locked=True`, `new_buy_allowed=False`, ZERO phantom FV hit!).
@@ -49,12 +49,14 @@ if __package__ and "." in __package__:
     from ..gir_core.json_io import sha256_json
     from ..providers import us_fundamentals
     from ..providers.non_us_fundamentals import load_challenger_history_cache
+    from ..valuation import engine as val_engine
 else:  # pragma: no cover - script-dir top-level import
     from gir_core import tax_rules
     from gir_core.events import cutoff_time
     from gir_core.json_io import sha256_json
     from providers import us_fundamentals
     from providers.non_us_fundamentals import load_challenger_history_cache
+    from valuation import engine as val_engine
 from . import non_equity_v2, regime_axes, risk_cones, scoring
 from .equity_financial_evidence import (
     add_equity_assessments, add_equity_price_freshness, add_price_windows,
@@ -181,8 +183,6 @@ _METHOD_RULE40_SAAS: dict[str, dict[str, float]] = {
     "CRM": {"rule40": 42.0, "est_ev_sales": 4.5, "fair_pe": 19.0},
     "FTNT": {"rule40": 46.0, "est_ev_sales": 12.5, "fair_pe": 26.0},
     "ANT": {"rule40": 62.0, "est_ev_sales": 13.5, "fair_pe": 32.0},
-    "RKLB": {"rule40": 25.0, "est_ev_sales": 38.0, "fair_pe": 30.0},
-    "TSLA": {"rule40": 18.0, "est_ev_sales": 14.5, "fair_pe": 32.0},
 }
 _METHOD_CYCLICAL_CREDIT: frozenset[str] = frozenset(
     {"MU", "FCX", "NEM", "XOM", "CVX", "SLB", "LNG", "CCJ", "CRWV", "MSTR", "COIN"}
@@ -308,75 +308,22 @@ def _apply_factor_to_cone(
     drift_pct: float,
     vol_mult: float,
     tail_skew: float,
+    direction_mode: str = "vol_only",
 ) -> dict[str, Any] | None:
-    """Apply identical calibrated shrinkage (`5d: 0.08`, `20d: 0.35`, `vol: 0.60`) to risk cone."""
-    if not isinstance(base_cone, dict):
-        return None
-    cr = base_cone.get("cone_return_pct")
-    if not isinstance(cr, dict):
-        return None
-    med = _num(cr, "p50", 0.0)
-    lo80 = _num(cr, "p10", 0.0)
-    hi80 = _num(cr, "p90", 0.0)
-    lo90 = _num(cr, "p05", 0.0)
-    hi90 = _num(cr, "p95", 0.0)
-    cvar05 = _num(base_cone, "cvar_05_pct", lo90)
+    """Delegate causal factor adjustment to canonical `risk_cones.apply_factor_to_cone`.
 
-    ev = base_cone.get("evaluation") or {}
-    dm = ev.get("diebold_mariano") or {}
-
-    eff_drift = 0.0 if horizon <= 5 else drift_pct * LIVE_DRIFT_SHRINK_20D
-    eff_vol_mult = 1.0 + (vol_mult - 1.0) * LIVE_VOL_SHRINK
-    eff_skew = tail_skew * LIVE_VOL_SHRINK
-
-    lo_scale = max(0.75, eff_vol_mult * (1.0 - 0.55 * eff_skew))
-    hi_scale = max(0.75, eff_vol_mult * (1.0 + 0.40 * eff_skew))
-
-    w_lo80 = max(0.2, med - lo80)
-    w_hi80 = max(0.2, hi80 - med)
-    w_lo90 = max(w_lo80, med - lo90)
-    w_hi90 = max(w_hi80, hi90 - med)
-    w_cvar = max(w_lo90, med - cvar05)
-
-    adj_med = med + eff_drift
-    adj_lo80 = adj_med - w_lo80 * lo_scale
-    adj_hi80 = adj_med + w_hi80 * hi_scale
-    adj_lo90 = adj_med - w_lo90 * lo_scale
-    adj_hi90 = adj_med + w_hi90 * hi_scale
-    adj_cvar05 = adj_med - w_cvar * lo_scale
-
-    one_sided_sig = (w_lo80 * lo_scale / 1.2816) if adj_med >= 0 else (w_hi80 * hi_scale / 1.2816)
-    one_sided_sig = max(0.35, one_sided_sig)
-    p_up = 0.5 * (1.0 + math.erf(adj_med / (one_sided_sig * math.sqrt(2.0))))
-    p_up = max(0.05, min(0.95, p_up))
-
-    return {
-        "horizon": horizon,
-        "price_only": {
-            "median_pct": round(med, 2),
-            "lo80_pct": round(lo80, 2),
-            "hi80_pct": round(hi80, 2),
-            "lo90_pct": round(lo90, 2),
-            "hi90_pct": round(hi90, 2),
-            "cvar_05_pct": round(cvar05, 2),
-            "crps_skill_pct": dm.get("skill_pct"),
-            "cov80_pct": ev.get("coverage_80_pct"),
-            "cov90_pct": ev.get("coverage_90_pct"),
-            "dm_t_stat": dm.get("dm_t_stat"),
-        },
-        "factor_adjusted": {
-            "median_pct": round(adj_med, 2),
-            "lo80_pct": round(adj_lo80, 2),
-            "hi80_pct": round(adj_hi80, 2),
-            "lo90_pct": round(adj_lo90, 2),
-            "hi90_pct": round(adj_hi90, 2),
-            "cvar_05_pct": round(adj_cvar05, 2),
-            "p_up_pct": round(p_up * 100.0, 1),
-            "eff_drift_pct": round(eff_drift, 2),
-            "eff_vol_multiplier": round(eff_vol_mult, 3),
-            "tail_skew": round(eff_skew, 3),
-        },
-    }
+    Fail-closed default `direction_mode="vol_only"` locks eff_drift=0.0 at all horizons.
+    """
+    return risk_cones.apply_factor_to_cone(
+        base_cone,
+        horizon=horizon,
+        drift_pct=drift_pct,
+        vol_mult=vol_mult,
+        tail_skew=tail_skew,
+        direction_mode=direction_mode,
+        drift_shrink=LIVE_DRIFT_SHRINK_20D,
+        vol_shrink=LIVE_VOL_SHRINK,
+    )
 
 
 def _median(vals: list[float]) -> float | None:
@@ -510,10 +457,10 @@ def _evaluate_11_gics_sectors(
         cone5_raw = risk_calculator(bars, horizon=5)
         cone20_raw = risk_calculator(bars, horizon=20)
         cone5 = _apply_factor_to_cone(
-            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
         )
         cone20 = _apply_factor_to_cone(
-            cone20_raw, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            cone20_raw, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
         )
 
         rows.append(
@@ -619,10 +566,10 @@ def _evaluate_8_us_indices(
             cone5_raw = _safe_walkforward_cone(bars, horizon=5)
             cone20_raw = _safe_walkforward_cone(bars, horizon=20)
             cone5 = _apply_factor_to_cone(
-                cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+                cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
             )
             cone20 = _apply_factor_to_cone(
-                cone20_raw, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+                cone20_raw, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
             )
 
             vix_status = (
@@ -727,10 +674,10 @@ def _evaluate_8_us_indices(
         cone5_raw = risk_calculator(bars, horizon=5, implied_vol_ann_pct=iv_blend)
         cone20_raw = risk_calculator(bars, horizon=20, implied_vol_ann_pct=iv_blend)
         cone5 = _apply_factor_to_cone(
-            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
         )
         cone20 = _apply_factor_to_cone(
-            cone20_raw, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            cone20_raw, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
         )
 
         results.append(
@@ -996,7 +943,7 @@ def _evaluate_us_etfs(
         )
         cone5_raw = _safe_walkforward_cone(bars, horizon=5)
         cone5 = _apply_factor_to_cone(
-            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
         )
 
         rows.append(
@@ -1149,11 +1096,70 @@ def _evaluate_80_us_stocks(
     kl_series = stocks_us_klines.get("series") or {}
     tech_cap = _safe_float(qm.get("us_tech_new_cap_pct"))
 
+    # Build unified SSOT paradigm & peer pool from in-memory fundamentals (100% replay-safe)
+    ssot_recs_by_ticker: dict[str, dict[str, Any]] = {}
+    ssot_peers_by_paradigm: dict[str, list[dict[str, Any]]] = {}
+    for tk, r_f in sorted(fundamentals.items()):
+        p_ssot = val_engine.classify_valuation_paradigm("us-stock", tk, r_f.get("sector_zh"), r_f.get("name"))
+        xbrl_cf = r_f.get("xbrl_companyfacts") if isinstance(r_f.get("xbrl_companyfacts"), dict) else {}
+
+        def _rf_pick(*keys: str) -> float | None:
+            for k in keys:
+                val = _safe_float(r_f.get(k))
+                if val is not None:
+                    return val
+                val = _safe_float(xbrl_cf.get(k))
+                if val is not None:
+                    return val
+            return None
+
+        raw_pe_basis = str(r_f.get("pe_basis") or "").strip()
+        is_reit_affo = p_ssot == "reits_p_affo" or raw_pe_basis == "reit_affo_only"
+        filed_pe = _safe_float(r_f.get("filed_annual_pe"))
+        pref_pe_ssot = _safe_float(r_f.get("preferred_pe"))
+        if is_reit_affo:
+            ssot_pe = None
+            ssot_pe_basis = "reit_affo_only"
+        elif filed_pe is not None:
+            ssot_pe = filed_pe
+            ssot_pe_basis = "sec_filed_annual_pe"
+        elif pref_pe_ssot is not None:
+            ssot_pe = pref_pe_ssot
+            ssot_pe_basis = raw_pe_basis or "preferred_pe"
+        else:
+            ssot_pe = None
+            ssot_pe_basis = raw_pe_basis or "missing"
+
+        s_rec: dict[str, Any] = {
+            "market": "us-stock",
+            "code": tk,
+            "name": r_f.get("name"),
+            "sector": r_f.get("sector_zh"),
+            "valuation_paradigm": p_ssot,
+            "pe_ttm": ssot_pe,
+            "pb": _rf_pick("pb_ratio", "p_b"),
+            "p_affo": _rf_pick("affo_multiple", "core_ffo_multiple", "p_ffo"),
+            "dividend_yield_pct": _rf_pick("div_yield_pct", "dividend_yield_pct"),
+            "operating_margin_pct": _rf_pick("opm_pct"),
+            "eps_ttm": r_f.get("filed_annual_eps") if r_f.get("filed_annual_eps") is not None else r_f.get("annual_eps"),
+            "pe_basis": ssot_pe_basis,
+            "p_tbv": _rf_pick("p_tbv"),
+            "rotce_pct": _rf_pick("rotce_pct"),
+            "fcf_yield_pct": _rf_pick("fcf_yield_pct"),
+            "sbc_adj_fcf_yield_pct": _rf_pick("sbc_adj_fcf_yield_pct", "sbc_adjusted_fcf_yield_pct"),
+            "ev_to_ebitda": _rf_pick("ev_to_ebitda", "ev_ebitda"),
+            "rule_of_40_pct": _rf_pick("rule_of_40_pct"),
+        }
+        ssot_recs_by_ticker[tk] = s_rec
+        ssot_peers_by_paradigm.setdefault(p_ssot, []).append(s_rec)
+
     rows: list[dict[str, Any]] = []
     for ticker, rec in sorted(fundamentals.items()):
         accounting_valuation = None
         cycle_valuation_scenario = None
         sector_zh = str(rec.get("sector_zh") or "")
+        ssot_rec = ssot_recs_by_ticker[ticker]
+        ssot_paradigm = str(ssot_rec["valuation_paradigm"])
         sec_obj = sectors_by_name.get(sector_zh) or {}
         sec_base = _num(sec_obj, "base_mispricing_pct", 0.0)
         close_px = rec.get("close")
@@ -1274,7 +1280,7 @@ def _evaluate_80_us_stocks(
             caveats.append(f"严格采用 {metric_name}={cur_mult:.1f}x 对标公允 {fair_mult:.1f}x{gaap_note}")
 
         # === WATERFALL METHOD 6: RULE-OF-40 / EV-ARR SAAS & HYPER-DURATION GUARD ===
-        elif ticker in _METHOD_RULE40_SAAS:
+        elif ssot_paradigm == "saas_rule_of_40" and ticker in _METHOD_RULE40_SAAS:
             val_regime = "rule_of_40_saas"
             spec = _METHOD_RULE40_SAAS[ticker]
             val_method_zh = "Rule-of-40/EV-NTM-Sales(DFII10惩罚)与超长久期风控双锚"
@@ -1475,6 +1481,8 @@ def _evaluate_80_us_stocks(
                     caveats.append(f"高估值长久期警戒（PE {pe_use:.1f}x > 60x）")
                 base_mispricing = round(max(-26.0, min(26.0, comp_m)), 2)
             else:
+                if is_loss_gaap and pe_use is None:
+                    hyper_duration_guard = True
                 base_mispricing = round(max(-20.0, min(20.0, 0.65 * sec_base)), 2)
 
             # ORCL structural negative-FCF leverage discount (-6.5%); live CDS carried strictly ONCE via factor graph!
@@ -1527,7 +1535,7 @@ def _evaluate_80_us_stocks(
         bars = (kl_series.get(f"stk_{ticker}") or {}).get("bars") or []
         cone5_raw = risk_calculator(bars, horizon=5)
         cone5 = _apply_factor_to_cone(
-            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"], direction_mode="vol_only"
         )
 
         live_sec_filings = [
@@ -1541,6 +1549,13 @@ def _evaluate_80_us_stocks(
             if d.get("form")
         ]
 
+        ssot_eval = val_engine.evaluate_stock_valuation(
+            ssot_rec,
+            ssot_peers_by_paradigm.get(ssot_paradigm, [ssot_rec]),
+            gold_locked=gold_locked,
+            sovereign_10y_pct=us10y,
+        )
+
         rows.append(
             {
                 "ticker": ticker,
@@ -1552,6 +1567,9 @@ def _evaluate_80_us_stocks(
                 "close": close_px,
                 "chg_1d_pct": rec.get("chg_1d_pct"),
                 "valuation_regime": val_regime,
+                "ssot_paradigm": ssot_paradigm,
+                "ssot_confidence": ssot_eval["confidence"],
+                "ssot_paradigm_maturity": ssot_eval["paradigm_maturity"],
                 "val_method_zh": val_method_zh,
                 "valuation_metric_used": valuation_metric_used,
                 **({"accounting_valuation": accounting_valuation} if accounting_valuation else {}),
@@ -1955,7 +1973,10 @@ def evaluate_us_panoramic(
         def stock_bars(row):
             return stock_series.get(f"stk_{row['ticker']}", {}).get("bars", [])
 
-        add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_factor_to_cone, horizons=(20,))
+        def _apply_live_cone(*args: Any, **kwargs: Any) -> dict[str, Any] | None:
+            return _apply_factor_to_cone(*args, direction_mode="vol_only", **kwargs)
+
+        add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_live_cone, horizons=(20,))
         financial_coverage = add_equity_assessments(
             financial_releases, "us-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
             json.loads((state_dir / "policy_calendar.json").read_bytes()),

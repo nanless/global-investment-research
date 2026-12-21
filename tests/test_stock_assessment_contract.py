@@ -86,19 +86,35 @@ class StockAssessmentContract(unittest.TestCase):
             f = build_site._build_stock_fundamentals_payload({
                 "valuation_paradigm": "banks_pb_rotce", "pb": 1, "pe_ttm": 19.04,
                 "field_sources": {"pe_ttm": source, "dividend_yield_pct": "dossier"},
-                "dividend_yield_pct": 3.35, "valuation_summary": {"available_weight": 0.4, "valuation_z": 1.1,
-                    "active_guardrails": ["bank_nim_compression_watch"], "composite_z": 1.1, "signal_basis": {"v": "ey_bk"}},
+                "dividend_yield_pct": 3.35, "valuation_summary": {
+                    "action_signal": "valuation_only_cheap_screen",
+                    "confidence": "low_single_pillar",
+                    "paradigm_maturity": "secondary_proxy",
+                    "pillar_count": 1,
+                    "peer_shrinkage_weight": 0.4,
+                    "sovereign_10y_basis": "hk_lers_proxy",
+                    "available_weight": 0.4, "valuation_z": 1.1,
+                    "active_guardrails": ["bank_nim_compression_watch", "pseudo_defensive_high_pe_staple_cap"],
+                    "composite_z": 1.1, "signal_basis": {"v": "ey_bk", "q": "r40_eff"},
+                },
             })
             self.assertIn(expected, f["pe_label"])
             self.assertIsNone(f["dividend_yield_pct"])
+            for fk in ("confidence", "paradigm_maturity", "pillar_count", "peer_shrinkage_weight", "sovereign_10y_basis"):
+                self.assertIn(fk, f["valuation_summary"])
         if not shutil.which("node"):
             self.skipTest("Node is required for the drawer rendering check")
         js = (Path(__file__).resolve().parents[1] / "scripts/web_assets/app.js").read_text()
         code = js[js.index("    const VALUATION_PARADIGM_META"):js.index("    function parseLooseDateKey")]
         harness = "const isFiniteNum=Number.isFinite,escHtml=String,isStockGoldLocked=()=>false;\n" + code
         harness += "\nconsole.log(renderParadigmDrawerHtml({fundamentals:" + json.dumps(f) + "}, false))"
+        harness += "\nconsole.log(VALUATION_SIGNAL_LABELS.valuation_only_cheap_screen + '|' + VALUATION_SIGNAL_LABELS.valuation_only_rich_screen + '|' + VALUATION_SIGNAL_LABELS.valuation_only_neutral)"
         output = subprocess.run(["node", "-e", harness], capture_output=True, text=True, check=True).stdout
-        for expected in ("行情滚动市盈率 19.04", "银行净息差承压", "可用权重 40%", "单项", "标准分", "有形净资产待核"):
+        for expected in (
+            "行情滚动市盈率 19.04", "银行净息差承压", "伪防御高估值必选消费上限",
+            "扣股权激励40法则", "可用权重 40%", "单项", "标准分", "有形净资产待核",
+            "单项估值偏低", "单项估值偏高", "单项估值中性",
+        ):
             self.assertIn(expected, output)
         self.assertNotIn("年报PE", output)
 

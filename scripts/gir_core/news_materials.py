@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from base64 import b64decode, b64encode
 from bisect import bisect_left, bisect_right
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+import gzip
 from hashlib import sha256
 from html.parser import HTMLParser
+from io import BytesIO
 import json
 from math import isfinite
 from pathlib import Path
@@ -15,6 +17,7 @@ import unicodedata
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
+from .cas import compress_json_gz
 from .json_io import canonical_bytes
 from .pdf_text import open_pdf_bytes
 
@@ -26,8 +29,19 @@ else:
 
 FIRST_EDITION = "2026-12-04_0730"
 MATERIALS = Path("equity/state/event_materials")
+EVENT_SOURCES = Path("equity/state/event_sources")
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
+MAX_V2_SOURCE_BYTES = 4 * 1024 * 1024
 MAX_SHOCK_AGE = timedelta(days=7)
+MAX_EARNINGS_GUIDANCE_AGE = timedelta(days=16)
+MAX_MACRO_SURPRISE_AGE = timedelta(days=9)
+ALLOWED_EFFECT_KINDS = frozenset({
+    "shock",
+    "policy",
+    "earnings_guidance",
+    "macro_surprise",
+    "index_rebalance",
+})
 _SHA = re.compile(r"[0-9a-f]{64}")
 _ROLES = ("primary", "actual", "expectation")
 _STATUS_WORDS = {
@@ -113,6 +127,12 @@ def material_path(value):
     return MATERIALS / f"{value}.json"
 
 
+def source_cas_path(value):
+    if not _sha(value):
+        raise ValueError("新闻原件回执摘要无效")
+    return EVENT_SOURCES / value[:2] / f"{value}.json.gz"
+
+
 def _normalize(text):
     return " ".join(unicodedata.normalize("NFKC", text).split())
 
@@ -176,9 +196,12 @@ def _source_text(raw, media):
     return _normalize(text)
 
 
-def encode_material(raw, receipt, *, media):
+def encode_material(raw, receipt, *, media, schema_version=1):
     """Encode a successful FetchReceipt and its bytes without inventing an acquisition clock."""
-    if not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_SOURCE_BYTES:
+    if type(schema_version) is not int or schema_version not in (1, 2):
+        raise ValueError("新闻原件归档版本无效")
+    limit = MAX_V2_SOURCE_BYTES if schema_version == 2 else MAX_SOURCE_BYTES
+    if not isinstance(raw, bytes) or not 0 < len(raw) <= limit:
         raise ValueError("新闻原件缺失或超出存档限制")
     if (media not in ("html", "text", "pdf") or not isinstance(receipt, dict)
             or set(receipt) != {"url", "received_at", "source_sha256", "byte_length"}
@@ -186,18 +209,28 @@ def encode_material(raw, receipt, *, media):
             or receipt["byte_length"] != len(raw) or receipt["source_sha256"] != _digest(raw)):
         raise ValueError("新闻原件收件和字节不符")
     _instant(receipt["received_at"])
-    packet = canonical_bytes({"schema_version": 1, "receipt": receipt,
+    packet = canonical_bytes({"schema_version": schema_version, "receipt": receipt,
                               "media": media, "body_b64": b64encode(raw).decode("ascii")})
-    return material_path(_digest(packet)), packet
+    digest = _digest(packet)
+    if schema_version == 2:
+        return source_cas_path(digest), compress_json_gz(packet)
+    return material_path(digest), packet
 
 
 def prepare_material(document):
-    if not isinstance(document, dict) or set(document) != {"body_b64", "receipt", "media"}:
+    if not isinstance(document, dict) or not {"body_b64", "receipt", "media"}.issubset(document):
         raise ValueError("新闻原件须含原始字节、收件和格式")
+    extra = set(document) - {"body_b64", "receipt", "media", "schema_version"}
+    if extra:
+        raise ValueError("新闻原件须含原始字节、收件和格式")
+    version = document.get("schema_version", 1)
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("新闻原件归档版本无效")
+    limit = MAX_V2_SOURCE_BYTES if version == 2 else MAX_SOURCE_BYTES
     body = document["body_b64"]
-    if not isinstance(body, str) or len(body) > 2 * MAX_SOURCE_BYTES:
+    if not isinstance(body, str) or len(body) > 2 * limit:
         raise ValueError("新闻原件超出存档限制")
-    return encode_material(b64decode(body, validate=True), document["receipt"], media=document["media"])
+    return encode_material(b64decode(body, validate=True), document["receipt"], media=document["media"], schema_version=version)
 
 
 def binding_sha256(event, material):
@@ -253,7 +286,7 @@ def material_error(item):
     material = item.get("material")
     if (not isinstance(material, dict) or set(material) != {
         "schema_version", "verified_at", "documents", "binding_sha256",
-    } or type(material["schema_version"]) is not int or material["schema_version"] != 1):
+    } or type(material["schema_version"]) is not int or material["schema_version"] not in (1, 2)):
         return "缺少新闻原件收件与编审版本绑定"
     documents = material["documents"]
     if not isinstance(documents, list) or not 1 <= len(documents) <= len(_ROLES):
@@ -279,19 +312,44 @@ def material_error(item):
 
 
 def effect_error(effect):
-    if not isinstance(effect, dict) or set(effect) != {"kind", "effective_at", "expires_at"}:
+    if not isinstance(effect, dict) or "kind" not in effect or "effective_at" not in effect:
         return "方向事件须说明冲击或政策的生效与终止"
-    if effect["kind"] not in ("shock", "policy"):
+    kind = effect["kind"]
+    if kind not in ALLOWED_EFFECT_KINDS:
         return "方向事件效期类型无效"
+    if kind == "index_rebalance":
+        allowed_keys = {"kind", "effective_at", "expires_at", "effective_session"}
+        if not set(effect).issubset(allowed_keys):
+            return "方向事件须说明冲击或政策的生效与终止"
+    elif set(effect) != {"kind", "effective_at", "expires_at"}:
+        return "方向事件须说明冲击或政策的生效与终止"
     try:
         start = _instant(effect["effective_at"])
-        end = _instant(effect["expires_at"]) if effect["expires_at"] is not None else None
+        raw_end = effect.get("expires_at")
+        end = _instant(raw_end) if raw_end is not None else None
     except (TypeError, ValueError, OverflowError):
         return "方向事件效期缺少实际时点"
     if end is not None and end <= start:
         return "方向事件终止必须晚于生效"
-    if effect["kind"] == "shock" and (end is None or end - start > MAX_SHOCK_AGE):
+    if kind == "shock" and (end is None or end - start > MAX_SHOCK_AGE):
         return "突发冲击须有不超过七日的明确效期"
+    if kind == "earnings_guidance" and (end is None or end - start > MAX_EARNINGS_GUIDANCE_AGE):
+        return "业绩指引须有不超过十个交易日的明确效期"
+    if kind == "macro_surprise" and (end is None or end - start > MAX_MACRO_SURPRISE_AGE):
+        return "宏观意外须有不超过五个交易日的明确效期"
+    if kind == "index_rebalance":
+        raw_session = effect.get("effective_session")
+        if raw_session is not None:
+            if not isinstance(raw_session, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_session):
+                return "指数调样生效交易日格式无效"
+            try:
+                eff_day = date.fromisoformat(raw_session)
+            except ValueError:
+                return "指数调样生效交易日格式无效"
+            if eff_day < start.astimezone(ZoneInfo("Asia/Shanghai")).date():
+                return "指数调样生效交易日不得早于生效时点"
+        elif end is None:
+            return "指数调样须明确生效交易日或终止时点"
     return None
 
 
@@ -300,8 +358,12 @@ def effect_state(effect, cutoff):
         return "unverified"
     if cutoff < _instant(effect["effective_at"]):
         return "not_yet_effective"
-    if effect["expires_at"] is not None and cutoff >= _instant(effect["expires_at"]):
+    if effect.get("expires_at") is not None and cutoff >= _instant(effect["expires_at"]):
         return "expired"
+    if effect["kind"] == "index_rebalance" and effect.get("expires_at") is None and effect.get("effective_session"):
+        eff_day = date.fromisoformat(effect["effective_session"])
+        if cutoff.astimezone(ZoneInfo("Asia/Shanghai")).date() > eff_day:
+            return "expired"
     return "active"
 
 
@@ -310,34 +372,75 @@ def read_material(root, path):
     file = root / path
     if file.is_symlink() or file.resolve() != file or not file.is_file():
         raise ValueError("新闻原件收件须为仓内常规文件")
-    if file.stat().st_size > 2 * MAX_SOURCE_BYTES:
+    if file.stat().st_size > 2 * MAX_V2_SOURCE_BYTES:
         raise ValueError("新闻原件收件超出存档限制")
     return file.read_bytes()
 
 
 def event_material_paths(calendar):
     """Archive readers use the same paths as live initial publication and direction."""
-    return sorted({
-        material_path(proof["receipt_sha256"])
-        for row in calendar.get("event_records") or ()
-        if isinstance(row, dict) and not material_error(row)
-        for proof in row["material"]["documents"]
-    } | {
-        material_path(row["receipt_sha256"])
-        for row in calendar.get("policy_briefs") or ()
-        if isinstance(row, dict) and _sha(row.get("receipt_sha256"))
-    })
+    paths = set()
+    for row in calendar.get("event_records") or ():
+        if isinstance(row, dict) and not material_error(row):
+            version = row["material"]["schema_version"]
+            for proof in row["material"]["documents"]:
+                digest = proof["receipt_sha256"]
+                paths.add(source_cas_path(digest) if version == 2 else material_path(digest))
+    for row in calendar.get("policy_briefs") or ():
+        if isinstance(row, dict) and _sha(row.get("receipt_sha256")):
+            paths.add(material_path(row["receipt_sha256"]))
+    return sorted(paths)
 
 
-def _read_packet(read, digest):
-    packet = read(material_path(digest))
-    if not isinstance(packet, bytes) or len(packet) > 2 * MAX_SOURCE_BYTES or _digest(packet) != digest:
+def _decompress_if_gzip(raw_bytes):
+    if not isinstance(raw_bytes, bytes):
+        raise ValueError("新闻原件档案类型无效")
+    if raw_bytes.startswith(b"\x1f\x8b"):
+        try:
+            with gzip.GzipFile(fileobj=BytesIO(raw_bytes), mode="rb") as gz:
+                uncompressed = gz.read(2 * MAX_V2_SOURCE_BYTES + 1)
+        except (OSError, EOFError, ValueError) as exc:
+            raise ValueError("新闻原件压缩档案损坏") from exc
+        if len(uncompressed) > 2 * MAX_V2_SOURCE_BYTES:
+            raise ValueError("新闻原件解压后超出存档限制")
+        return uncompressed
+    return raw_bytes
+
+
+def _candidate_material_paths(digest, *, schema_version=1):
+    if schema_version == 2:
+        return (source_cas_path(digest),)
+    return (material_path(digest),)
+
+
+def _read_packet(read, digest, *, schema_version=1):
+    disk_bytes = None
+    last_error = None
+    for candidate in _candidate_material_paths(digest, schema_version=schema_version):
+        try:
+            disk_bytes = read(candidate)
+            break
+        except (FileNotFoundError, KeyError, OSError, ValueError) as exc:
+            last_error = exc
+            continue
+    if disk_bytes is None:
+        if last_error is not None:
+            raise ValueError(f"无法读取新闻原件档案: {last_error}") from last_error
+        raise ValueError("无法读取新闻原件档案")
+    packet = _decompress_if_gzip(disk_bytes)
+    if not isinstance(packet, bytes) or len(packet) > 2 * MAX_V2_SOURCE_BYTES or _digest(packet) != digest:
         raise ValueError("新闻原件档案摘要不符")
     document = json.loads(packet)
+    doc_version = document.get("schema_version", 1)
+    if type(doc_version) is not int or doc_version not in (1, 2) or doc_version != schema_version:
+        raise ValueError("新闻原件档案版本无效")
     receipt = document["receipt"]
     raw = b64decode(document["body_b64"], validate=True)
     media = document["media"]
-    if encode_material(raw, receipt, media=media)[1] != packet:
+    expected_uncompressed = _decompress_if_gzip(
+        encode_material(raw, receipt, media=media, schema_version=doc_version)[1]
+    )
+    if expected_uncompressed != packet:
         raise ValueError("新闻原件、收件凭证与规范化档案不符")
     return raw, receipt, media
 
@@ -362,7 +465,7 @@ def primary_source_digest(item, read):
         return None
     proof = next(row for row in item["material"]["documents"] if row["role"] == "primary")
     try:
-        _, receipt, _ = _read_packet(read, proof["receipt_sha256"])
+        _, receipt, _ = _read_packet(read, proof["receipt_sha256"], schema_version=item["material"]["schema_version"])
         return receipt["source_sha256"]
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, OverflowError):
         return None
@@ -374,7 +477,9 @@ def checked_primary_statements(item, read):
         return ()
     proof = next(row for row in item["material"]["documents"] if row["role"] == "primary")
     try:
-        raw, receipt, media = _read_packet(read, proof["receipt_sha256"])
+        raw, receipt, media = _read_packet(
+            read, proof["receipt_sha256"], schema_version=item["material"]["schema_version"],
+        )
         if receipt["url"] != item["source_url"] or _instant(receipt["received_at"]) != _instant(item["received_at"]):
             return ()
         return tuple(_quote_statements(_source_text(raw, media), _normalize(proof["quote"])))
@@ -525,6 +630,7 @@ def checked_material_roles(item, read):
     if material_error(item) or read is None:
         return frozenset()
     material = item["material"]
+    schema_version = material["schema_version"]
     received = _instant(item["received_at"])
     published = _instant(item["published_at"])
     if item.get("source_publication_precision") == "day":
@@ -536,7 +642,7 @@ def checked_material_roles(item, read):
         if not isinstance(source, dict) or not isinstance(source.get("source_url"), str):
             continue
         try:
-            raw, receipt, media = _read_packet(read, digest)
+            raw, receipt, media = _read_packet(read, digest, schema_version=schema_version)
             acquired = _instant(receipt["received_at"])
             if (receipt["url"] != source["source_url"]
                     or (role == "primary" and acquired != received)
@@ -549,7 +655,12 @@ def checked_material_roles(item, read):
                 continue
             if role == "primary":
                 headline, summary = (_normalize(item[key]) for key in ("headline", "summary"))
-                if headline not in source_text or summary not in source_text:
+                # v1 requires verbatim headline + summary in source_text;
+                # cross-lingual records (schema_version == 2 or verification_mode == "cross_lingual_v2")
+                # match the original-language quote verbatim without requiring Chinese headline/summary
+                # inside foreign-language bytes.
+                is_cross_lingual = schema_version == 2 or item.get("verification_mode") == "cross_lingual_v2"
+                if not is_cross_lingual and (headline not in source_text or summary not in source_text):
                     continue
                 if notice := item.get("official_notice_id"):
                     if not isinstance(notice, str) or _normalize(notice) not in source_text:

@@ -8525,6 +8525,7 @@ def _render_policy_calendar_section(
         "rates_bonds_core": "中美债率",
         "gold": "黄金",
         "non_us_global_satellite": "非美全球",
+        "global": "全球市场",
     }
 
     def _fmt_affected(raw_mkts: Any) -> str:
@@ -11314,7 +11315,9 @@ def _build_stock_fundamentals_payload(
         "dividend_yield_pct": round(div_y, 2) if div_y is not None else None,
         "valuation_summary": {
             **{k: val_sum[k] for k in (
-                "action_signal", "composite_z", "valuation_z", "peer_group_size", "valuation_sample_size",
+                "action_signal", "confidence", "paradigm_maturity", "pillar_count",
+                "peer_shrinkage_weight", "sovereign_10y_basis",
+                "composite_z", "valuation_z", "peer_group_size", "valuation_sample_size",
                 "quality_z", "safety_z", "available_weight", "signal_basis",
             ) if k in val_sum},
             "active_guardrails": guardrail_names(val_sum),

@@ -2812,15 +2812,21 @@
       insufficient_data: "估值资料待补",
       data_pending_neutral: "估值资料待补",
       loss_making_caution: "年度亏损",
+      valuation_only_cheap_screen: "单项估值偏低（资料有限）",
+      valuation_only_rich_screen: "单项估值偏高（资料有限）",
+      valuation_only_neutral: "单项估值中性（资料有限）",
     };
     const VALUATION_GUARDRAIL_LABELS = {
       cyclical_peak_roe_trap_guard: "防范周期高点低PE陷阱",
       negative_fcf_guard: "自由现金流或经营现金流为负",
       interest_coverage_lt_2x_guard: "利息保障倍数不足两倍",
       bank_nim_compression_watch: "银行净息差承压",
+      bank_npl_ratio_elevated: "银行不良率偏高",
+      bank_provision_coverage_low: "银行拨备覆盖率偏低",
       roic_below_wacc_guard: "资本回报低于资金成本参考值",
       high_goodwill_or_pledge_guard: "商誉或股权质押较高",
       loss_making_or_extreme_multiple_guard: "亏损或极高倍数护栏",
+      pseudo_defensive_high_pe_staple_cap: "伪防御高估值必选消费上限",
       gold_red_light_mutex: "黄金红灯互斥锁生效",
     };
 
@@ -2932,13 +2938,13 @@
       const factors = {
         ptbv: "有形净资产与回报率", ey_bk: "盈利收益率（有形净资产待核）", inv_pev: "内含价值倍数",
         ey_ins: "盈利收益率（内含价值待核）", affo: "可分派现金流收益率与国债利差",
-        dy_rt: "分派率与国债利差", inv_pb_rt: "市净率", sbc_fcf: "扣股权激励自由现金流",
+        dy_rt: "分派率与国债利差", inv_pb_rt: "市净率", ey_rt: "盈利收益率与国债利差", sbc_fcf: "扣股权激励自由现金流",
         r40_rev: "增长与利润率", ey_saas: "盈利收益率（软件经营指标待核）", norm_ey: "跨周期盈利收益率",
         semi_ey: "盈利收益率（跨周期数据待核）", mid_ev: "周期中值倍数", pb_ey: "市净率和经调整的盈利收益率",
         ey_cyc: "经调整的盈利收益率", inv_pb: "市净率", at_dy: "税后股息率与国债利差",
         ey_ut: "盈利收益率与国债利差", ey_fcf: "盈利与自由现金流收益率", ey: "盈利收益率",
         fcf: "自由现金流收益率", loss_cap: "亏损惩罚", rotce: "有形股本回报率", roe: "净资产收益率",
-        r40: "收入增长与利润率", roic: "投入资本回报率", op_mgn: "营业利润率", grw: "增长率",
+        r40: "收入增长与利润率", r40_eff: "扣股权激励40法则", roic: "投入资本回报率", op_mgn: "营业利润率", grw: "增长率",
         rev_yoy: "收入同比", bk_cap: "资本及拨备", fcf_y: "自由现金流收益率", ocf_op: "经营现金流与营业利润比",
         icov: "利息保障倍数", div: "股息率替代指标", acct_pen: "会计风险扣分"
       };

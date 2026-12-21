@@ -11,6 +11,7 @@ from calendar import monthcalendar
 import csv
 from datetime import date, datetime, timedelta
 from html import unescape
+from html.parser import HTMLParser
 from io import StringIO
 import json
 import math
@@ -59,6 +60,7 @@ TREASURY_MSPD_TABLE1_URL = (
     "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/debt/mspd/mspd_table_1"
 )
 CFTC_TFF_API_URL = "https://publicreporting.cftc.gov/resource/gpe5-46if.json"
+CFTC_DISAGGREGATED_COT_API_URL = "https://publicreporting.cftc.gov/resource/72hh-3qpy.json"
 JAPAN_MOF_WEEKLY_URL = (
     "https://www.mof.go.jp/english/policy/international_policy/reference/"
     "itn_transactions_in_securities/week.csv"
@@ -1200,6 +1202,101 @@ def parse_cftc_tff_json(payload: list[dict[str, Any]] | dict[str, Any] | bytes |
     }
 
 
+def parse_cftc_disaggregated_cot_json(
+    payload: list[dict[str, Any]] | dict[str, Any] | bytes | str,
+) -> dict[str, Any]:
+    """Parse CFTC Disaggregated Futures-Only COT JSON (`72hh-3qpy.json`, mandatory `lag_days = 3`)."""
+    if isinstance(payload, (bytes, bytearray)):
+        parsed = json.loads(_decode_text(payload))
+    elif isinstance(payload, str):
+        parsed = json.loads(payload)
+    else:
+        parsed = payload
+
+    rows = parsed.get("data") if isinstance(parsed, dict) else parsed
+    if not isinstance(rows, list):
+        raise ValueError("CFTC Disaggregated COT payload must be a JSON list or dict containing 'data' list")
+
+    lag_days = 3
+    by_code_rows: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        day = _parse_iso_date(
+            r.get("report_date_as_yyyy_mm_dd") or r.get("as_of_date_in_form_yyyy_mm_dd")
+        )
+        code = str(r.get("cftc_contract_market_code") or "").strip().upper()
+        if not day or not code:
+            continue
+        oi = _to_int(r.get("open_interest_all")) or 0
+        mm_l = _to_int(r.get("m_money_positions_long_all"))
+        mm_s = _to_int(r.get("m_money_positions_short_all"))
+        mm_sp = _to_int(r.get("m_money_positions_spread_all"))
+        pm_l = _to_int(r.get("prod_merc_positions_long_all"))
+        pm_s = _to_int(r.get("prod_merc_positions_short_all"))
+        sw_l = _to_int(r.get("swap_positions_long_all"))
+        sw_s = _to_int(
+            r.get("swap__positions_short_all")
+            if r.get("swap__positions_short_all") is not None
+            else r.get("swap_positions_short_all")
+        )
+        if mm_l is None or mm_s is None:
+            continue
+        mm_net = mm_l - mm_s
+        pm_net = (pm_l - pm_s) if (pm_l is not None and pm_s is not None) else None
+        sw_net = (sw_l - sw_s) if (sw_l is not None and sw_s is not None) else None
+        avail_day = (date.fromisoformat(day) + timedelta(days=lag_days)).isoformat()
+        by_code_rows.setdefault(code, []).append(
+            {
+                "report_date": day,
+                "earliest_pit_available_date": avail_day,
+                "lag_days": lag_days,
+                "cftc_code": code,
+                "market_name": str(r.get("market_and_exchange_names") or "").strip(),
+                "open_interest": oi,
+                "m_money_long": mm_l,
+                "m_money_short": mm_s,
+                "m_money_spread": mm_sp,
+                "m_money_net": mm_net,
+                "m_money_net_oi_pct": round(100.0 * mm_net / oi, 2) if oi > 0 else 0.0,
+                "prod_merc_long": pm_l,
+                "prod_merc_short": pm_s,
+                "prod_merc_net": pm_net,
+                "prod_merc_net_oi_pct": (
+                    round(100.0 * pm_net / oi, 2) if (pm_net is not None and oi > 0) else None
+                ),
+                "swap_net": sw_net,
+            }
+        )
+
+    contracts: dict[str, dict[str, Any]] = {}
+    for code, recs in by_code_rows.items():
+        recs.sort(key=lambda x: x["report_date"])
+        latest = dict(recs[-1])
+        if len(recs) >= 2:
+            latest["m_money_net_wow"] = latest["m_money_net"] - recs[-2]["m_money_net"]
+            if latest["prod_merc_net"] is not None and recs[-2]["prod_merc_net"] is not None:
+                latest["prod_merc_net_wow"] = latest["prod_merc_net"] - recs[-2]["prod_merc_net"]
+            else:
+                latest["prod_merc_net_wow"] = None
+        else:
+            latest["m_money_net_wow"] = None
+            latest["prod_merc_net_wow"] = None
+        latest["history_weeks"] = len(recs)
+        contracts[code] = latest
+
+    latest_report_date = max((c["report_date"] for c in contracts.values()), default=None)
+    return {
+        "source": "cftc_disaggregated_cot",
+        "tier": L1_OFFICIAL_TIER,
+        "lag_days": lag_days,
+        "pit_lag_days": lag_days,
+        "latest_report_date": latest_report_date,
+        "contract_count": len(contracts),
+        "contracts": contracts,
+    }
+
+
 # ---------------------------------------------------------------------------
 # 9. Prediction Market Odds Parser (Polymarket + Kalshi — Strictly L2 Reference)
 # ---------------------------------------------------------------------------
@@ -1475,6 +1572,228 @@ def parse_ecb_sdmx_series(payload: dict[str, Any] | bytes | str) -> dict[str, An
     return {
         "source": "ecb_sdmx",
         "tier": L1_OFFICIAL_TIER,
+        "series_count": len(series_map),
+        "latest_by_series": latest_by_series,
+        "series": series_map,
+    }
+
+
+def parse_bis_sdmx_v2_series(payload: dict[str, Any] | bytes | str) -> dict[str, Any]:
+    """Parse BIS SDMX v2 Open Data payloads in SDMX-JSON 2.0 (`structures` plural) or SDMX-CSV."""
+    if isinstance(payload, (bytes, bytearray)):
+        text = _decode_text(payload).strip()
+        payload = json.loads(text) if text.startswith("{") else text
+    elif isinstance(payload, str) and payload.strip().startswith("{"):
+        payload = json.loads(payload)
+
+    series_map: dict[str, list[tuple[str, float]]] = {}
+    if isinstance(payload, dict):
+        root = _as_dict(payload.get("data")) if isinstance(payload.get("data"), dict) else payload
+        datasets = _as_list(root.get("dataSets"))
+        structures_raw = root.get("structures")
+        if isinstance(structures_raw, list):
+            structures = [s for s in structures_raw if isinstance(s, dict)]
+        elif isinstance(root.get("structure"), dict):
+            structures = [root["structure"]]
+        else:
+            structures = []
+
+        for ds in datasets:
+            if not isinstance(ds, dict):
+                continue
+            struct_idx = _to_int(ds.get("structure"))
+            if struct_idx is None or not (0 <= struct_idx < len(structures)):
+                struct_idx = 0
+            struct = structures[struct_idx] if structures else {}
+            dims = _as_dict(struct.get("dimensions"))
+            obs_dims = _as_list(dims.get("observation"))
+            time_values: list[str] = []
+            for od in obs_dims:
+                if not isinstance(od, dict):
+                    continue
+                if str(od.get("id") or "").upper() == "TIME_PERIOD" or not time_values:
+                    time_values = [
+                        str(v.get("id") or "")
+                        for v in _as_list(od.get("values"))
+                        if isinstance(v, dict)
+                    ]
+                    if str(od.get("id") or "").upper() == "TIME_PERIOD":
+                        break
+
+            raw_series = _as_dict(ds.get("series"))
+            if raw_series:
+                for s_key, s_body in raw_series.items():
+                    obs = _as_dict(_as_dict(s_body).get("observations"))
+                    pts: list[tuple[str, float]] = []
+                    for idx_s, arr in obs.items():
+                        idx = _to_int(idx_s)
+                        if idx is None or not (0 <= idx < len(time_values)):
+                            continue
+                        val = _to_float(arr[0]) if isinstance(arr, list) and arr else _to_float(arr)
+                        if val is not None:
+                            pts.append((time_values[idx], val))
+                    pts.sort(key=lambda x: x[0])
+                    if pts:
+                        series_map[str(s_key)] = pts
+            else:
+                flat_obs = _as_dict(ds.get("observations"))
+                for obs_key, arr in flat_obs.items():
+                    parts = str(obs_key).split(":")
+                    t_idx = _to_int(parts[-1]) if parts else None
+                    if t_idx is None or not (0 <= t_idx < len(time_values)):
+                        continue
+                    val = _to_float(arr[0]) if isinstance(arr, list) and arr else _to_float(arr)
+                    if val is None:
+                        continue
+                    s_key = ":".join(parts[:-1]) if len(parts) > 1 else "default"
+                    series_map.setdefault(s_key, []).append((time_values[t_idx], val))
+                for pts in series_map.values():
+                    pts.sort(key=lambda x: x[0])
+    elif isinstance(payload, str):
+        reader = csv.DictReader(StringIO(payload))
+        if reader.fieldnames:
+            fields = {f.strip().upper(): f for f in reader.fieldnames if f}
+            col_time = fields.get("TIME_PERIOD")
+            col_val = fields.get("OBS_VALUE")
+            col_key = fields.get("KEY") or fields.get("SERIES_KEY")
+            fallback_dim_cols = [
+                fields[k]
+                for k in ("DATAFLOW", "FREQ", "REF_AREA", "BORROWERS_CTY", "EER_TYPE", "EER_BASKET")
+                if k in fields
+            ]
+            if col_time and col_val:
+                for row in reader:
+                    period = str(row.get(col_time) or "").strip()
+                    val = _to_float(row.get(col_val))
+                    if not period or val is None:
+                        continue
+                    if col_key and str(row.get(col_key) or "").strip():
+                        key = str(row.get(col_key) or "").strip()
+                    elif fallback_dim_cols:
+                        dim_vals = [str(row.get(c) or "").strip() for c in fallback_dim_cols]
+                        key = ".".join(v for v in dim_vals if v) or "default"
+                    else:
+                        key = "default"
+                    series_map.setdefault(key, []).append((period, val))
+                for pts in series_map.values():
+                    pts.sort(key=lambda x: x[0])
+
+    latest_by_series = {k: v[-1] for k, v in series_map.items() if v}
+    return {
+        "source": "bis_sdmx_v2",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 1,
+        "series_count": len(series_map),
+        "latest_by_series": latest_by_series,
+        "series": series_map,
+    }
+
+
+class _BojTableParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[list[str]] = []
+        self._cur_row: list[str] | None = None
+        self._cur_cell: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t == "tr":
+            self._cur_row = []
+        elif t in ("td", "th") and self._cur_row is not None:
+            self._cur_cell = []
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in ("td", "th") and self._cur_cell is not None and self._cur_row is not None:
+            cell = " ".join(unescape("".join(self._cur_cell)).split())
+            self._cur_row.append(cell)
+            self._cur_cell = None
+        elif t == "tr" and self._cur_row is not None:
+            if any(c for c in self._cur_row):
+                self.rows.append(self._cur_row)
+            self._cur_row = None
+
+    def handle_data(self, data: str) -> None:
+        if self._cur_cell is not None:
+            self._cur_cell.append(data)
+
+
+def _parse_boj_period(raw: str) -> str | None:
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    iso_day = _parse_iso_date(s)
+    if iso_day:
+        return iso_day
+    m_ym = re.fullmatch(r"(\d{4})[/.-](\d{1,2})", s)
+    if m_ym:
+        yr, mo = int(m_ym.group(1)), int(m_ym.group(2))
+        if 1900 <= yr <= 2100 and 1 <= mo <= 12:
+            return f"{yr:04d}-{mo:02d}"
+    if len(s) == 6 and s.isdigit():
+        yr, mo = int(s[:4]), int(s[4:6])
+        if 1900 <= yr <= 2100 and 1 <= mo <= 12:
+            return f"{yr:04d}-{mo:02d}"
+    for fmt in ("%b. %Y", "%b %Y", "%B %Y"):
+        try:
+            dt = datetime.strptime(s, fmt)
+            return f"{dt.year:04d}-{dt.month:02d}"
+        except ValueError:
+            continue
+    return None
+
+
+def parse_boj_stat_series(payload: bytes | str) -> dict[str, Any]:
+    """Parse Bank of Japan statistical time-series CSV or HTML tables (policy rate, JGB yields)."""
+    text = _decode_text(payload)
+    stripped = text.lstrip()
+    is_html = bool(re.search(r"<(?:html|table|tr|td|th)\b", stripped[:4000], re.IGNORECASE))
+
+    if is_html:
+        parser = _BojTableParser()
+        parser.feed(text)
+        raw_rows = parser.rows
+        fmt = "html"
+    else:
+        raw_rows = [
+            [c.strip() for c in row]
+            for row in csv.reader(StringIO(text))
+            if any(c.strip() for c in row)
+        ]
+        fmt = "csv"
+
+    header: list[str] | None = None
+    series_map: dict[str, list[tuple[str, float]]] = {}
+    for row in raw_rows:
+        if len(row) < 2:
+            continue
+        period = _parse_boj_period(row[0])
+        if period is None:
+            # Candidate column header row (remember most recent non-date row with >=2 columns)
+            if any(cell for cell in row[1:]):
+                header = row
+            continue
+        for idx in range(1, len(row)):
+            val = _to_float(row[idx])
+            if val is None:
+                continue
+            col_name = (
+                header[idx].strip()
+                if (header is not None and idx < len(header) and header[idx].strip())
+                else f"series_{idx}"
+            )
+            series_map.setdefault(col_name, []).append((period, val))
+
+    for pts in series_map.values():
+        pts.sort(key=lambda x: x[0])
+
+    latest_by_series = {k: v[-1] for k, v in series_map.items() if v}
+    return {
+        "source": "boj_stat_series",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 1,
+        "format": fmt,
         "series_count": len(series_map),
         "latest_by_series": latest_by_series,
         "series": series_map,
@@ -1924,7 +2243,79 @@ def estimate_pboc_counter_cyclical_factor(
     }
 
 
+def fetch_cftc_tff_positioning(
+    *,
+    limit: int = 200,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse CFTC Traders in Financial Futures (TFF) JSON via `gir_core.http_transport`."""
+    url = f"{CFTC_TFF_API_URL}?{urlencode({'$order': 'report_date_as_yyyy_mm_dd DESC', '$limit': str(limit)})}"
+    raw, receipt = http_transport.fetch_with_receipt(url, timeout=timeout)
+    return parse_cftc_tff_json(raw), receipt
+
+
+def fetch_japan_mof_weekly_flow(
+    *,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse Japan MOF weekly foreign securities flow CSV via `gir_core.http_transport`."""
+    raw, receipt = http_transport.fetch_with_receipt(JAPAN_MOF_WEEKLY_URL, timeout=timeout)
+    return parse_japan_mof_weekly_csv(raw), receipt
+
+
+def fetch_twse_monthly_revenue(
+    *,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse TWSE OpenAPI `t187ap05_L` monthly revenue JSON via `gir_core.http_transport`."""
+    raw, receipt = http_transport.fetch_with_receipt(TWSE_MONTHLY_REVENUE_URL, timeout=timeout)
+    return parse_twse_monthly_revenue_json(raw), receipt
+
+
+def compute_zero_new_source_signals(
+    *,
+    returns: Sequence[float] | None = None,
+    closes: Sequence[float] | None = None,
+    eq_mtd_ret: float | None = None,
+    bond_mtd_ret: float | None = None,
+    vix_pct: float | None = None,
+    rv20_ann_pct: float | None = None,
+    a_share_pb_values: Sequence[Any] | None = None,
+    pboc_fixing: float | None = None,
+    pboc_prev_close_1630: float | None = None,
+    pboc_basket_move: float | None = None,
+) -> dict[str, Any]:
+    """Unified public entrypoint computing any/all of the 6 zero-new-source institutional signals."""
+    signals: dict[str, Any] = {}
+    if returns is not None:
+        signals["vol_control_flow"] = compute_vol_control_flow_signal(returns)
+    if closes is not None:
+        signals["cta_trigger_map"] = compute_cta_trigger_map(closes)
+    if eq_mtd_ret is not None and bond_mtd_ret is not None:
+        signals["month_end_rebalance_60_40"] = compute_month_end_rebalance_60_40(eq_mtd_ret, bond_mtd_ret)
+    if vix_pct is not None and rv20_ann_pct is not None:
+        signals["vrp"] = compute_vrp(vix_pct, rv20_ann_pct)
+    if a_share_pb_values is not None:
+        signals["all_a_broken_net_ratio"] = compute_all_a_broken_net_ratio(a_share_pb_values)
+    if (
+        pboc_fixing is not None
+        and pboc_prev_close_1630 is not None
+        and pboc_basket_move is not None
+    ):
+        signals["pboc_ccf"] = estimate_pboc_counter_cyclical_factor(
+            pboc_fixing, pboc_prev_close_1630, pboc_basket_move
+        )
+    return {
+        "source": "zero_new_source_institutional_signals",
+        "tier": L1_OFFICIAL_TIER,
+        "extra_http_requests": 0,
+        "computed_count": len(signals),
+        "signals": signals,
+    }
+
+
 __all__ = [
+    "CFTC_DISAGGREGATED_COT_API_URL",
     "CFTC_TFF_API_URL",
     "HKEX_DAYQUOT_URL",
     "HKEX_SOUTHBOUND_URL",
@@ -1947,12 +2338,19 @@ __all__ = [
     "compute_national_team_big12_flow",
     "compute_vol_control_flow_signal",
     "compute_vrp",
+    "compute_zero_new_source_signals",
     "estimate_pboc_counter_cyclical_factor",
+    "fetch_cftc_tff_positioning",
     "fetch_eia_v2_series",
     "fetch_hkex_southbound_daily",
     "fetch_hkma_liquidity_pack",
+    "fetch_japan_mof_weekly_flow",
     "fetch_nyfed_and_qra_pack",
+    "fetch_twse_monthly_revenue",
+    "parse_bis_sdmx_v2_series",
+    "parse_boj_stat_series",
     "parse_cffex_rtj_and_ccpm",
+    "parse_cftc_disaggregated_cot_json",
     "parse_cftc_tff_json",
     "parse_ecb_sdmx_series",
     "parse_hkex_daily_short_selling",

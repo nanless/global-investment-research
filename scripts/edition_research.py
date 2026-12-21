@@ -175,6 +175,15 @@ def steps_for(edition, phase=None):
     return [s for s in ordered if edition[:15] >= CHALLENGERS_FROM or s not in CHALLENGER_COMMANDS]
 
 
+def capture_non_equity_hk_nav(root=ROOT, *, codes=None, fetcher=None) -> dict:
+    """Optional companion helper to capture HK ETF official NAVs without altering PHASE_DAG_WAVES counts."""
+    if __package__:
+        from . import non_equity_hk_nav as hk_nav
+    else:
+        import non_equity_hk_nav as hk_nav
+    return hk_nav.capture_optional(codes=codes, root=Path(root), fetcher=fetcher)
+
+
 REQUIRED_LOCAL = set(CHALLENGER_COMMANDS) | {"cn-annual", "capture-inputs", "freeze", "check-assets", "check-public", "seal-public"}
 MARKETS = ("a-share", "hk-stock", "us-stock")
 

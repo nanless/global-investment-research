@@ -19,12 +19,14 @@ try:
         receive_strict,
     )
     from ..quote_sessions import closing_quote_available
+    from . import l1_official_pack
 except ImportError:  # Support the repository's direct script entry points.
     import ah_quote_evidence
     from gir_core.http_transport import (
         build_ssl_context,
         receive_strict,
     )
+    from providers import l1_official_pack
     from quote_sessions import closing_quote_available
 
 HKEXNEWS = "https://www1.hkexnews.hk"
@@ -125,18 +127,46 @@ def hkex_cash_day(raw, receipt, day, codes, *, cutoff, calendar=None):
         actions = _hkex_actions(raw)
     except ValueError:
         actions = None
+    try:
+        short_pack = l1_official_pack.parse_hkex_daily_short_selling(raw)
+    except Exception:  # noqa: BLE001 - fail-open if #short_selling section is malformed or absent
+        short_pack = None
+    short_by_ticker = (
+        short_pack.get("by_ticker") or {}
+        if isinstance(short_pack, dict) and short_pack.get("found")
+        else {}
+    )
     results = {}
     for code, row in candidates.items():
         first, second = [line.split() for line in row["raw_quote"]["raw_lines"]]
-        results[code] = {"close": row["close"], "currency": "HKD", "date": day, "security_code": code,
-                         "previous_close_printed": float(first[-4]),
-                         "shares_traded": int(first[-1].replace(",", "")),
-                         "turnover": int(second[-1].replace(",", "")),
-                         "entitlement": actions.get(code) if actions is not None else None,
-                         "entitlement_status": ("listed" if code in actions else "not_listed") if actions is not None else "unavailable",
-                         "source_url": receipt.url,
-                         "received_at": receipt.received_at, "source_sha256": receipt.source_sha256,
-                         "line_sha256": row["raw_quote"]["sha256"]}
+        entry = {
+            "close": row["close"], "currency": "HKD", "date": day, "security_code": code,
+            "previous_close_printed": float(first[-4]),
+            "shares_traded": int(first[-1].replace(",", "")),
+            "turnover": int(second[-1].replace(",", "")),
+            "entitlement": actions.get(code) if actions is not None else None,
+            "entitlement_status": ("listed" if code in actions else "not_listed") if actions is not None else "unavailable",
+            "source_url": receipt.url,
+            "received_at": receipt.received_at, "source_sha256": receipt.source_sha256,
+            "line_sha256": row["raw_quote"]["sha256"],
+        }
+        if code in short_by_ticker:
+            st = short_by_ticker[code]
+            turnover_total = entry["turnover"]
+            short_turnover = st["turnover"]
+            short_ratio_pct = (
+                round(100.0 * short_turnover / turnover_total, 2)
+                if turnover_total > 0 and st.get("currency") == "HKD"
+                else None
+            )
+            entry["short_selling"] = {
+                "shares": st["shares"],
+                "turnover": short_turnover,
+                "currency": st["currency"],
+                "short_turnover_ratio_pct": short_ratio_pct,
+                "extra_http_requests": 0,
+            }
+        results[code] = entry
     return results
 
 

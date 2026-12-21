@@ -807,16 +807,25 @@ def gate4_skill_and_multiple_testing(report: dict[str, Any]) -> dict[str, Any]:
 
     # 4b. Benjamini-Hochberg FDR q <= 0.10 across explicit M_family >= 1 tested models
     family_ps = report.get("family_p_values")
+    family_provided = family_ps is not None
     has_family_seq = (
         isinstance(family_ps, Sequence)
         and not isinstance(family_ps, (str, bytes))
         and len(family_ps) > 0
     )
     family_valid = False
-    if has_family_seq:
-        if any(not _is_finite_number(p) for p in family_ps):
+    family_invalid = False
+    if family_provided:
+        if not has_family_seq:
+            family_invalid = True
+            if _is_nan_or_inf(family_ps):
+                has_nan_inf = True
+        elif any(not _is_finite_number(p) for p in family_ps):
+            family_invalid = True
             has_nan_inf = True
-        elif all(0.0 <= float(p) <= 1.0 for p in family_ps):
+        elif not all(0.0 <= float(p) <= 1.0 for p in family_ps):
+            family_invalid = True
+        else:
             family_valid = True
 
     raw_m_family = report.get("m_family")
@@ -838,7 +847,11 @@ def gate4_skill_and_multiple_testing(report: dict[str, Any]) -> dict[str, Any]:
     bh_q: float | None = 1.0
     fdr_ok = False
 
-    if not m_family_valid:
+    if family_invalid:
+        bh_q = 1.0
+        fdr_ok = False
+        reasons.append("family_p_values 包含越界(<0 或 >1)、非数值或 NaN/Inf 项，拒绝通过")
+    elif not m_family_valid:
         reasons.append(f"m_family 非法或缺失（m_family={raw_m_family!r}，须显式 >= 1 或提供有效 family_p_values）")
     elif not (_is_finite_number(p_skill) and 0.0 <= float(p_skill) <= 1.0):
         reasons.append("缺少有效的检验 p 值，无法完成 Benjamini-Hochberg FDR 验收")
@@ -878,7 +891,7 @@ def gate4_skill_and_multiple_testing(report: dict[str, Any]) -> dict[str, Any]:
             bh_q = max(float(p_skill), conservative_q)
             fdr_ok = (not has_nan_inf) and (bh_q <= 0.10)
 
-    if not fdr_ok and m_family_valid:
+    if not fdr_ok and m_family_valid and not family_invalid:
         bh_str = f"{bh_q:.4f}" if _is_finite_number(bh_q) else repr(bh_q)
         reasons.append(f"Benjamini-Hochberg FDR未通过（q={bh_str} > 0.10, M_family={m_family_out}）")
 
@@ -1402,12 +1415,69 @@ def evaluate_promotion_gate(candidate_report: dict[str, Any]) -> dict[str, Any]:
             f"仅限实验室探索评估（失败项：{', '.join(failed)}），门户端维持纯波动率风险锥模式。"
         )
 
+    # Orthogonal additive vol-cone qualification (NEVER alters directional `promoted`, `tier`, or `direction_mode`!).
+    # Requires G1 + G2 + G3 + G4[DM/CW + BH-FDR, without directional DSR] + G6[perturbation retention >= 70%].
+    raw_skill_sample = g4.get("dm_hh_hln") or g4.get("clark_west")
+    vc_g4_sample_ok = (
+        isinstance(raw_skill_sample, dict)
+        and raw_skill_sample.get("n") == g2["n_eval"]
+        and g2["n_eval"] >= 5
+    )
+    vc_g4_skill_ok = (
+        (not g4["has_nan_inf"])
+        and vc_g4_sample_ok
+        and (g4["n_eff"] >= 2)
+        and bool(g4.get("skill_positive"))
+        and _is_finite_number(g4.get("skill_p_value"))
+        and (0.0 <= float(g4["skill_p_value"]) < 0.05)
+    )
+    vc_g4_fdr_ok = (
+        (not g4["has_nan_inf"])
+        and (int(g4.get("m_family") or 0) >= 1)
+        and _is_finite_number(g4.get("bh_q_value"))
+        and (0.0 <= float(g4["bh_q_value"]) <= 0.10)
+    )
+    vc_g4_passed = vc_g4_skill_ok and vc_g4_fdr_ok
+
+    vc_g6_ret = g6.get("worst_case_retention")
+    vc_g6_passed = (
+        (not g6["has_nan_inf"])
+        and (g6.get("zero_sign_flips") is True)
+        and _is_finite_number(vc_g6_ret)
+        and (float(vc_g6_ret) >= 0.70)
+    )
+
+    vol_cone_gates = {
+        "G1_pit_canary": {"passed": bool(g1["passed"]), "reasons": list(g1["reasons"])},
+        "G2_effective_sample_and_regimes": {"passed": bool(g2["passed"]), "reasons": list(g2["reasons"])},
+        "G3_calibration_and_scoring": {"passed": bool(g3["passed"]), "reasons": list(g3["reasons"])},
+        "G4_vol_cone_skill_and_fdr": {
+            "passed": vc_g4_passed,
+            "skill_ok": vc_g4_skill_ok,
+            "fdr_ok": vc_g4_fdr_ok,
+            "skill_p_value": g4.get("skill_p_value"),
+            "bh_q_value": g4.get("bh_q_value"),
+            "m_family": g4.get("m_family"),
+        },
+        "G6_perturbation_retention": {
+            "passed": vc_g6_passed,
+            "zero_sign_flips": bool(g6.get("zero_sign_flips")),
+            "worst_case_retention": vc_g6_ret,
+            "perturbation_scores": dict(g6.get("perturbation_scores") or {}),
+        },
+    }
+    vol_cone_failed = [name for name, res in vol_cone_gates.items() if not res["passed"]]
+    vol_cone_promoted = (len(vol_cone_failed) == 0) and (not any_nan_inf)
+
     return {
         "promoted": promoted,
         "tier": tier,
         "direction_mode": direction_mode,
         "gates": gates,
         "failed_gates": failed,
+        "vol_cone_promoted": vol_cone_promoted,
+        "vol_cone_gates": vol_cone_gates,
+        "vol_cone_failed_gates": vol_cone_failed,
         "summary_zh": summary_zh,
         "candidate_report": dict(rep),
     }
@@ -1428,20 +1498,35 @@ def verified_verdict(track: str, verdict: dict[str, Any], *, edition: str | None
         return False
     if edition is not None and report.get("edition_id") != edition:
         return False
-    if verdict.get("promoted") is True:
+    claims_promo = verdict.get("promoted") is True
+    claims_vol_cone = verdict.get("vol_cone_promoted") is True
+    if claims_promo or claims_vol_cone:
         if not all(isinstance(report.get(k), str) and report[k].strip()
                    for k in ("edition_id", "target_id", "model_version")):
             return False
-        if not isinstance(report.get("pit_timestamps"), list) or len(report["pit_timestamps"]) != _parse_int(report.get("n_eval")):
+        n_eval_parsed = _parse_int(report.get("n_eval"))
+        if (
+            n_eval_parsed is None
+            or n_eval_parsed <= 0
+            or not isinstance(report.get("pit_timestamps"), list)
+            or len(report["pit_timestamps"]) != n_eval_parsed
+        ):
             return False
+    if claims_promo:
         if report.get("is_economic_signal", True) and not all(
             isinstance(report.get(k), list) for k in ("benchmark_returns", "positions", "period_returns")
         ):
             return False
     expected = evaluate_promotion_gate(report)
-    return all(verdict.get(k) == expected[k] for k in (
+    core_ok = all(verdict.get(k) == expected[k] for k in (
         "promoted", "tier", "direction_mode", "gates", "failed_gates"
     ))
+    if not core_ok:
+        return False
+    for opt_key in ("vol_cone_promoted", "vol_cone_gates", "vol_cone_failed_gates"):
+        if opt_key in verdict and verdict.get(opt_key) != expected[opt_key]:
+            return False
+    return True
 
 
 def audit_track_reports(status: dict[str, Any], edition: str) -> dict[str, str]:

@@ -213,12 +213,34 @@ def _extract_track_governance(
     fallback_axes: dict[str, Any],
     *,
     market_type: str,
+    track_id: str,
+    edition_id: str,
 ) -> dict[str, Any]:
-    """Read per-track `promotion_gate_status` & `regime_axes_summary`, with fail-closed fallback."""
+    """Read per-track `promotion_gate_status` & `regime_axes_summary`, binding only genuinely missing metadata."""
     if isinstance(payload, dict):
         pgs = payload.get("promotion_gate_status")
         ras = payload.get("regime_axes_summary")
         if isinstance(pgs, dict) and isinstance(ras, dict):
+            cand = pgs.get("candidate_report")
+            if isinstance(cand, dict):
+                raw_tid = cand.get("track_id")
+                raw_eid = cand.get("edition_id")
+                raw_target = cand.get("target_id")
+                missing_track = not (isinstance(raw_tid, str) and raw_tid.strip())
+                missing_edition = bool(edition_id) and not (isinstance(raw_eid, str) and raw_eid.strip())
+                missing_target = not (isinstance(raw_target, str) and raw_target.strip())
+                inferred_target = cand.get("code") or cand.get("id")
+                # Only re-evaluate to bind genuinely missing/unbound metadata; keep explicit non-empty
+                # mismatched track_id/edition_id untouched so audit_track_reports fails closed cleanly.
+                if missing_track or missing_edition or (missing_target and inferred_target):
+                    bound_cand = dict(cand)
+                    if missing_track:
+                        bound_cand["track_id"] = track_id
+                    if missing_edition:
+                        bound_cand["edition_id"] = edition_id
+                    if missing_target and inferred_target:
+                        bound_cand["target_id"] = inferred_target
+                    pgs = promotion_gate.evaluate_promotion_gate(bound_cand)
             return {
                 "promotion_gate_status": pgs,
                 "regime_axes_summary": ras,
@@ -227,6 +249,8 @@ def _extract_track_governance(
         None,
         fallback_axes,
         market_type=market_type,
+        track_id=track_id,
+        edition_id=edition_id,
     )
 
 
@@ -399,20 +423,14 @@ def evaluate_global_all_assets(
 
     repo_axes_full = regime_axes.build_regime_axes_from_repo(repo_root)
     track_gov: dict[str, dict[str, Any]] = {
-        "a_share": _extract_track_governance(ashare_res, repo_axes_full, market_type="a_etf"),
-        "us_stock": _extract_track_governance(us_res, repo_axes_full, market_type="us_offshore"),
-        "hk_stock": _extract_track_governance(hk_res, repo_axes_full, market_type="hk_southbound"),
-        "non_us_satellites": _extract_track_governance(gs_res, repo_axes_full, market_type="qdii"),
-        "commodities": _extract_track_governance(cm_res, repo_axes_full, market_type="a_etf"),
-        "fixed_income": _extract_track_governance(fi_res, repo_axes_full, market_type="a_etf"),
+        "a_share": _extract_track_governance(ashare_res, repo_axes_full, market_type="a_etf", track_id="a_share", edition_id=edition_id),
+        "us_stock": _extract_track_governance(us_res, repo_axes_full, market_type="us_offshore", track_id="us_stock", edition_id=edition_id),
+        "hk_stock": _extract_track_governance(hk_res, repo_axes_full, market_type="hk_southbound", track_id="hk_stock", edition_id=edition_id),
+        "non_us_satellites": _extract_track_governance(gs_res, repo_axes_full, market_type="qdii", track_id="non_us_satellites", edition_id=edition_id),
+        "commodities": _extract_track_governance(cm_res, repo_axes_full, market_type="a_etf", track_id="commodities", edition_id=edition_id),
+        "fixed_income": _extract_track_governance(fi_res, repo_axes_full, market_type="a_etf", track_id="fixed_income", edition_id=edition_id),
     }
     per_track_promotion_gate = {k: v["promotion_gate_status"] for k, v in track_gov.items()}
-    # Bind the same six candidate reports to the edition before any aggregation.
-    for track, status in per_track_promotion_gate.items():
-        candidate = status["candidate_report"]
-        candidate.setdefault("track_id", track)
-        candidate.setdefault("edition_id", edition_id)
-        candidate.setdefault("target_id", candidate.get("code") or candidate.get("id"))
     if edition_id:
         promotion_gate.audit_track_reports(per_track_promotion_gate, edition_id)
     per_track_regime_axes = {k: v["regime_axes_summary"] for k, v in track_gov.items()}

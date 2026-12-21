@@ -823,10 +823,13 @@ def walkforward_gjr_har_x_cone(
     use_exog = exog_rv is not None and len(exog_rv) == n
     p_dim = 6 if use_exog else 5
 
-    # Precompute cumulative prefix sums for O(1) sliding-window HAR features
+    # Precompute cumulative prefix sums for O(1) sliding-window HAR features and RiskMetrics EWMA(0.94)
     pref_rv = [0.0] * (n + 1)
+    ewma_94 = [rv[0]] * n
     for i, v in enumerate(rv):
         pref_rv[i + 1] = pref_rv[i] + v
+        if i > 0:
+            ewma_94[i] = 0.94 * ewma_94[i - 1] + 0.06 * v
 
     pref_ex = [0.0] * (n + 1)
     if use_exog and exog_rv is not None:
@@ -859,10 +862,11 @@ def walkforward_gjr_har_x_cone(
     added_until = 21
 
     realized_residuals: list[float] = []
-    pending_maturity: list[tuple[int, float, bool | None]] = []
-    aci_scale = 1.0
+    pending_maturity: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+    dtaci = risk_cones.DtACIState(horizon=horizon)
     crps_model_list: list[float] = []
     crps_bench_list: list[float] = []
+    pit_u_values: list[float] = []
     cov80_hits = 0
     cov90_hits = 0
     eval_count = 0
@@ -871,17 +875,17 @@ def walkforward_gjr_har_x_cone(
     alpha_ridge = 0.5
 
     for t in range(start_idx, n):
-        # 1. Release strictly matured residuals (u + horizon <= t)
+        # 1. Release strictly matured residuals (u + horizon <= t) with horizon-scaled DtACI (`gamma_k / h`)
         if pending_maturity:
-            still_pending: list[tuple[int, float, bool | None]] = []
-            for settle_idx, z_val, hit80 in pending_maturity:
+            still_pending: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+            for settle_idx, z_val, r80_base, issued_scales in pending_maturity:
                 if settle_idx <= t:
                     realized_residuals.append(z_val)
-                    if hit80 is not None:
-                        miss = 0.0 if hit80 else 1.0
-                        aci_scale = max(0.65, min(1.85, aci_scale * math.exp(0.06 * (miss - 0.20))))
+                    eff_blocks_now = min(len(realized_residuals), calib_window) / max(1.0, float(horizon))
+                    if eff_blocks_now >= 15.0 and r80_base is not None and issued_scales is not None:
+                        dtaci.update(abs(z_val), r80_base, issued_scales)
                 else:
-                    still_pending.append((settle_idx, z_val, hit80))
+                    still_pending.append((settle_idx, z_val, r80_base, issued_scales))
             pending_maturity = still_pending
 
         # 2. Incrementally add strictly matured PIT training pairs u <= t - horizon
@@ -912,7 +916,12 @@ def walkforward_gjr_har_x_cone(
         feats = _feat(t)
         pred_vol = sum(w * x for w, x in zip(latest_weights, feats))
         trailing_h_vol = math.sqrt(max(1e-8, horizon * ((pref_rv[t + 1] - pref_rv[t - 21]) / 22.0)))
-        sigma_hat = max(0.25 * trailing_h_vol, min(3.0 * trailing_h_vol, pred_vol))
+        har_sigma = max(0.25 * trailing_h_vol, min(3.0 * trailing_h_vol, pred_vol))
+        # Causal small-effective-block shrinkage toward RiskMetrics EWMA(0.94) (matches risk_cones Tier-2 prior)
+        ewma_sigma = math.sqrt(max(1e-8, horizon * ewma_94[t]))
+        train_eff_blocks = max(0.0, float(added_until - 21)) / max(1.0, float(horizon))
+        w_har = train_eff_blocks / (train_eff_blocks + 20.0)
+        sigma_hat = w_har * har_sigma + (1.0 - w_har) * ewma_sigma
 
         # Final-bar implied vol blend & exogenous regime vol boost (e.g. USD/JPY carry unwind)
         if t == n - 1:
@@ -926,12 +935,18 @@ def walkforward_gjr_har_x_cone(
         # 3. Strictly out-of-sample evaluation
         if t < n - horizon:
             realized_r = h_rets[t]
-            hit80_flag: bool | None = None
+            r80_base_q: float | None = None
+            scales_q: tuple[float, ...] | None = None
             if len(realized_residuals) >= 15:
-                window_z = sorted(realized_residuals[-calib_window:])
-                q_z, _ = risk_cones._blended_conformal_quantiles(window_z, horizon=horizon, aci_scale=aci_scale)
+                window_z = realized_residuals[-calib_window:]
+                base_qz, _ = risk_cones.symmetric_conformal_quantiles(window_z, horizon=horizon, aci_scale=1.0)
+                r80_base_q = base_qz[0.90]
+                scales_q = dtaci.snapshot_log_scales()
+                active_scale = dtaci.aci_scale
+                q_z = {q: base_qz[q] * active_scale for q in risk_cones.QUANTILE_LEVELS}
                 q_map = {q: q_z[q] * sigma_hat for q in risk_cones.QUANTILE_LEVELS}
                 crps_m = scoring.crps_from_quantiles(realized_r, q_map)
+                pit_u_values.append(round(scoring.pit_cdf_from_quantiles(realized_r, q_map), 6))
                 past_20 = rets[max(0, t - 19) : t + 1]
                 mu_20 = sum(past_20) / len(past_20)
                 sd_20 = math.sqrt(
@@ -940,22 +955,28 @@ def walkforward_gjr_har_x_cone(
                 crps_b = scoring.gaussian_quantile_score(realized_r, 0.0, sd_20 * math.sqrt(horizon))
                 crps_model_list.append(crps_m)
                 crps_bench_list.append(crps_b)
-                hit80_flag = q_map[0.10] <= realized_r <= q_map[0.90]
-                if hit80_flag:
+                if q_map[0.10] <= realized_r <= q_map[0.90]:
                     cov80_hits += 1
                 if q_map[0.05] <= realized_r <= q_map[0.95]:
                     cov90_hits += 1
                 eval_count += 1
             if sigma_hat > 1e-8:
-                pending_maturity.append((t + horizon, realized_r / sigma_hat, hit80_flag))
+                raw_z = realized_r / sigma_hat
+                z_w = max(-8.0, min(8.0, raw_z)) if math.isfinite(raw_z) else 0.0
+                pending_maturity.append((t + horizon, z_w, r80_base_q, scales_q))
 
-    calib_z = sorted(realized_residuals[-calib_window:])
-    live_qz, cvar05_z = risk_cones._blended_conformal_quantiles(calib_z, horizon=horizon, aci_scale=aci_scale)
+    calib_z = realized_residuals[-calib_window:]
+    live_qz, cvar05_z = risk_cones.symmetric_conformal_quantiles(calib_z, horizon=horizon, aci_scale=dtaci.aci_scale)
+    def _safe_exp_pct(log_ret: float) -> float:
+        if not math.isfinite(log_ret):
+            return 0.0
+        return (math.exp(max(-5.0, min(5.0, log_ret))) - 1.0) * 100.0
+
     raw_q_pct = {
-        f"p{int(q * 100):02d}": (math.exp(live_qz[q] * latest_sigma_hat) - 1.0) * 100.0
+        f"p{int(q * 100):02d}": _safe_exp_pct(live_qz[q] * latest_sigma_hat)
         for q in risk_cones.QUANTILE_LEVELS
     }
-    raw_cvar_pct = (math.exp(cvar05_z * latest_sigma_hat) - 1.0) * 100.0
+    raw_cvar_pct = _safe_exp_pct(cvar05_z * latest_sigma_hat)
     sorted_q_pct, sorted_cvar_pct = _ensure_sorted_quantiles(raw_q_pct, raw_cvar_pct)
 
     dm_raw = (
@@ -989,6 +1010,7 @@ def walkforward_gjr_har_x_cone(
             "mean_crps_bench": round(sum(crps_bench_list) / eval_count, 6) if eval_count else None,
             "coverage_80_pct": round(100.0 * cov80_hits / eval_count, 2) if eval_count else None,
             "coverage_90_pct": round(100.0 * cov90_hits / eval_count, 2) if eval_count else None,
+            "pit_u_values": pit_u_values,
             "diebold_mariano": dm_hln,
         },
     }
@@ -1002,99 +1024,32 @@ def _apply_factor_to_cone(
     vol_mult: float,
     tail_skew: float,
     cap_upside_drift_zero: bool = False,
+    direction_mode: str = "vol_only",
 ) -> dict[str, Any] | None:
-    """Apply calibrated causal shrinkage (`DRIFT_SHRINK=0.35`, `VOL_SHRINK=0.60`) with strict quantile ordering."""
-    if not isinstance(base_cone, dict):
+    """Delegate to canonical `risk_cones.apply_factor_to_cone` with fail-closed `vol_only` lock."""
+    res = risk_cones.apply_factor_to_cone(
+        base_cone,
+        horizon=horizon,
+        drift_pct=drift_pct,
+        vol_mult=vol_mult,
+        tail_skew=tail_skew,
+        direction_mode=direction_mode,
+        drift_shrink=LIVE_DRIFT_SHRINK_20D,
+        vol_shrink=LIVE_VOL_SHRINK,
+        cap_upside_drift_zero=cap_upside_drift_zero,
+        lo_scale_bounds=(0.75, 1.90),
+        hi_scale_bounds=(0.75, 1.75),
+        min_half_width=0.20,
+    )
+    if res is None:
         return None
-    cr = base_cone.get("cone_return_pct")
-    if not isinstance(cr, dict):
-        return None
-
-    med = float(cr.get("p50") or 0.0)
-    lo80 = float(cr.get("p10") or 0.0)
-    hi80 = float(cr.get("p90") or 0.0)
-    lo90 = float(cr.get("p05") or 0.0)
-    hi90 = float(cr.get("p95") or 0.0)
-    p25 = float(cr.get("p25") or (0.5 * (lo80 + med)))
-    p75 = float(cr.get("p75") or (0.5 * (med + hi80)))
-    cvar05 = float(base_cone.get("cvar_05_pct") or lo90)
-
-    ev = base_cone.get("evaluation") or {}
+    ev = (base_cone or {}).get("evaluation") or {}
     dm = ev.get("diebold_mariano") or {}
-
-    eff_drift = 0.0 if horizon <= 5 else drift_pct * LIVE_DRIFT_SHRINK_20D
-    if cap_upside_drift_zero and eff_drift > 0.0:
-        eff_drift = 0.0
-    eff_vol_mult = 1.0 + (vol_mult - 1.0) * LIVE_VOL_SHRINK
-    eff_skew = tail_skew * LIVE_VOL_SHRINK
-
-    lo_scale = max(0.75, min(1.90, eff_vol_mult * (1.0 - 0.55 * eff_skew)))
-    hi_scale = max(0.75, min(1.75, eff_vol_mult * (1.0 + 0.40 * eff_skew)))
-
-    w_lo25 = max(0.10, med - p25)
-    w_hi75 = max(0.10, p75 - med)
-    w_lo80 = max(w_lo25, med - lo80)
-    w_hi80 = max(w_hi75, hi80 - med)
-    w_lo90 = max(w_lo80, med - lo90)
-    w_hi90 = max(w_hi80, hi90 - med)
-    w_cvar = max(w_lo90, med - cvar05)
-
-    adj_med = med + eff_drift
-    adj_q_raw = {
-        "p05": adj_med - w_lo90 * lo_scale,
-        "p10": adj_med - w_lo80 * lo_scale,
-        "p25": adj_med - w_lo25 * lo_scale,
-        "p50": adj_med,
-        "p75": adj_med + w_hi75 * hi_scale,
-        "p90": adj_med + w_hi80 * hi_scale,
-        "p95": adj_med + w_hi90 * hi_scale,
-    }
-    adj_q, adj_cvar = _ensure_sorted_quantiles(adj_q_raw, adj_med - w_cvar * lo_scale)
-
-    one_sided_sig = (w_lo80 * lo_scale / 1.2816) if adj_med >= 0 else (w_hi80 * hi_scale / 1.2816)
-    one_sided_sig = max(0.35, one_sided_sig)
-    p_up = 0.5 * (1.0 + math.erf(adj_med / (one_sided_sig * math.sqrt(2.0))))
-    p_up = max(0.05, min(0.95, p_up))
-
-    return {
-        "horizon": horizon,
-        "bars_used": base_cone.get("bars_used"),
-        "uses_exog_rv": base_cone.get("uses_exog_rv"),
-        "price_only": {
-            "p05_pct": round(lo90, 2),
-            "p10_pct": round(lo80, 2),
-            "p25_pct": round(p25, 2),
-            "median_pct": round(med, 2),
-            "p75_pct": round(p75, 2),
-            "p90_pct": round(hi80, 2),
-            "p95_pct": round(hi90, 2),
-            "cvar_05_pct": round(cvar05, 2),
-            "forecast_ann_vol_pct": base_cone.get("forecast_ann_vol_pct"),
-            "cov80_pct": ev.get("coverage_80_pct"),
-            "cov90_pct": ev.get("coverage_90_pct"),
-            "crps_skill_pct": dm.get("skill_pct"),
-            "dm_t_stat_hln": dm.get("dm_t_stat_hln"),
-            "samples": ev.get("samples"),
-        },
-        "factor_adjusted": {
-            "p05_pct": round(adj_q["p05"], 2),
-            "p10_pct": round(adj_q["p10"], 2),
-            "p25_pct": round(adj_q["p25"], 2),
-            "median_pct": round(adj_q["p50"], 2),
-            "p75_pct": round(adj_q["p75"], 2),
-            "p90_pct": round(adj_q["p90"], 2),
-            "p95_pct": round(adj_q["p95"], 2),
-            "lo80_pct": round(adj_q["p10"], 2),
-            "hi80_pct": round(adj_q["p90"], 2),
-            "lo90_pct": round(adj_q["p05"], 2),
-            "hi90_pct": round(adj_q["p95"], 2),
-            "cvar_05_pct": round(adj_cvar, 2),
-            "p_up_pct": round(p_up * 100.0, 1),
-            "eff_drift_pct": round(eff_drift, 2),
-            "eff_vol_multiplier": round(eff_vol_mult, 3),
-            "tail_skew": round(eff_skew, 3),
-        },
-    }
+    po = res["price_only"]
+    po["forecast_ann_vol_pct"] = (base_cone or {}).get("forecast_ann_vol_pct")
+    po["dm_t_stat_hln"] = dm.get("dm_t_stat_hln")
+    po["samples"] = ev.get("samples")
+    return res
 
 
 def _compute_bespoke_index_valuation(
@@ -3158,6 +3113,10 @@ def evaluate_global_satellites_panoramic(
         bt20_ref,
         market_type="qdii",
         m_family=max(1, len(backtest_rows_20d)),
+        track_id="non_us_satellites",
+        edition_id=causal_state["edition_id"],
+        target_id=(bt20_ref.get("code") if bt20_ref else None),
+        model_version="global_satellites_gjr_har_x_v2",
         repo_root=repo,
         market_state=market_state,
         gold_snapshot=gold_for_axes,

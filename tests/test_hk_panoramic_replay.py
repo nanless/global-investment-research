@@ -129,3 +129,12 @@ class HongKongPanoramicReplayTest(TestCase):
             captured_state.pop("replay_evidence")
             self.assertEqual(result, original)
             self.assertEqual(captured_state, state)
+            for idx in original["indices"]:
+                for ck in ("cone_5d", "cone_20d"):
+                    if idx.get(ck):
+                        self.assertEqual(idx[ck]["factor_adjusted"]["direction_mode"], "vol_only")
+                        self.assertEqual(idx[ck]["factor_adjusted"]["eff_drift_pct"], 0.0)
+            for row in original["stocks"]:
+                self.assertIn("ssot_paradigm", row)
+                self.assertIn("ssot_confidence", row)
+                self.assertIn("ssot_paradigm_maturity", row)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 from statistics import NormalDist
 from typing import Any, Sequence
 
@@ -133,6 +134,94 @@ def crps_continuous_from_quantiles(y: float, quantiles: dict[float, float]) -> f
 def crps_from_quantiles(y: float, quantiles: dict[float, float]) -> float:
     """Exact continuous CRPS from a quantile map via piecewise-linear + exponential-tail interpolation."""
     return crps_continuous_from_quantiles(y, quantiles)
+
+
+def pit_cdf_from_quantiles(y: float, quantiles: dict[float, float]) -> float:
+    """Exact analytic PIT CDF F(y) in (0, 1) matching `crps_continuous_from_quantiles`.
+
+    Uses the identical monotone-rearranged piecewise-linear interior on [q_1, q_K]
+    and density-matched exponential left/right tails on (-inf, q_1] and [q_K, +inf),
+    satisfying d/dy CRPS(F, y) == 2 * F(y) - 1 everywhere on the real line.
+    Clamped strictly to (1e-12, 1.0 - 1e-12) for Gate 3 KS uniformity testing.
+    """
+    if not quantiles:
+        raise ValueError("Quantile map must not be empty")
+    if not _is_finite_number(y):
+        raise ValueError(f"Observation y must be a finite real number, got {y!r}")
+    y_val = float(y)
+
+    parsed: list[tuple[float, float]] = []
+    for alpha, q_hat in quantiles.items():
+        if not (_is_finite_number(alpha) and _is_finite_number(q_hat)):
+            raise ValueError(f"Quantile pair ({alpha!r}, {q_hat!r}) must be finite real numbers")
+        a_f = float(alpha)
+        if a_f < 0.0 or a_f > 1.0:
+            raise ValueError(f"Quantile level alpha must be in [0.0, 1.0], got {alpha!r}")
+        parsed.append((a_f, float(q_hat)))
+
+    eps = 1e-12
+    items = sorted(parsed)
+    if len(items) == 1:
+        q0 = items[0][1]
+        if y_val < q0:
+            return eps
+        if y_val > q0:
+            return 1.0 - eps
+        return 0.5
+
+    taus = [t for t, _ in items]
+    qs = sorted(q for _, q in items)
+
+    q1 = qs[0]
+    q_last = qs[-1]
+    if q_last <= q1:
+        if y_val < q1:
+            return eps
+        if y_val > q1:
+            return 1.0 - eps
+        return 0.5
+
+    dt_step_tol = 1e-9
+    t1 = taus[0]
+    t_last = taus[-1]
+
+    # 1. Left exponential tail (-inf, q_1)
+    if y_val < q1:
+        dt_left = taus[1] - t1
+        if t1 <= 0.0 or qs[1] <= q1 or dt_left <= dt_step_tol:
+            u = 0.0
+        else:
+            s_left = max(eps, t1 * (qs[1] - q1) / dt_left)
+            arg_l = max(-700.0, (y_val - q1) / s_left)
+            u = t1 * math.exp(arg_l)
+        return max(eps, min(1.0 - eps, u))
+
+    # 2. Right exponential tail (q_K, +inf)
+    if y_val > q_last:
+        p_right = 1.0 - t_last
+        dt_right = t_last - taus[-2]
+        if p_right <= 0.0 or q_last <= qs[-2] or dt_right <= dt_step_tol:
+            u = 1.0
+        else:
+            s_right = max(eps, p_right * (q_last - qs[-2]) / dt_right)
+            arg_r = max(-700.0, -(y_val - q_last) / s_right)
+            u = 1.0 - p_right * math.exp(arg_r)
+        return max(eps, min(1.0 - eps, u))
+
+    # 3. Piecewise-linear interior [q_1, q_K] with midpoint tie handling on flat plateaus
+    eq_indices = [idx for idx, qv in enumerate(qs) if qv == y_val]
+    if eq_indices:
+        u = 0.5 * (taus[eq_indices[0]] + taus[eq_indices[-1]])
+        return max(eps, min(1.0 - eps, u))
+
+    for k in range(len(qs) - 1):
+        a = qs[k]
+        b = qs[k + 1]
+        if a <= y_val <= b and b > a:
+            u = taus[k] + (taus[k + 1] - taus[k]) * ((y_val - a) / (b - a))
+            return max(eps, min(1.0 - eps, u))
+
+    return max(eps, min(1.0 - eps, t_last))
 
 
 QUANTILE_LEVELS = (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95)
@@ -820,4 +909,162 @@ def net_economic_pnl(
         "annualized_sharpe": round(sharpe, 3),
         "max_drawdown_pct": round(max_dd * 100.0, 3),
         "avg_turnover_per_period": round(total_turnover / n, 4),
+    }
+
+
+def _auto_stationary_block_len(vals: Sequence[float]) -> float:
+    """Pure-stdlib Politis & White (2004) / Patton-Politis-White (2009) automatic block length."""
+    n = len(vals)
+    if n < 8:
+        return 1.0
+    mu = sum(vals) / n
+    centered = [x - mu for x in vals]
+    r0 = sum(e * e for e in centered) / n
+    if r0 <= 1e-18:
+        return 1.0
+
+    k_max = min(max(1, n // 4), max(5, int(math.ceil(math.sqrt(n))) + 5))
+    k_n = max(5, int(math.ceil(math.sqrt(math.log10(max(10, n))))))
+    thresh = 2.0 * math.sqrt(math.log10(max(10, n)) / float(n))
+
+    covs: list[float] = [r0]
+    rhos: list[float] = [1.0]
+    for k in range(1, k_max + 1):
+        ck = sum(centered[t] * centered[t - k] for t in range(k, n)) / n
+        covs.append(ck)
+        rhos.append(ck / r0)
+
+    # First lag m where K_N consecutive autocorrelations fall below 2*sqrt(log10(n)/n)
+    m_hat = k_max
+    for m in range(1, max(2, k_max - k_n + 2)):
+        end_j = min(k_max, m + k_n - 1)
+        if all(abs(rhos[j]) < thresh for j in range(m, end_j + 1)):
+            m_hat = m - 1
+            break
+    big_m = min(k_max, max(1, 2 * m_hat))
+
+    def _trapezoid(u: float) -> float:
+        au = abs(u)
+        if au <= 0.5:
+            return 1.0
+        if au <= 1.0:
+            return 2.0 * (1.0 - au)
+        return 0.0
+
+    g0 = covs[0]
+    g_hat = 0.0
+    for k in range(1, big_m + 1):
+        w = _trapezoid(k / float(big_m))
+        g0 += 2.0 * w * covs[k]
+        g_hat += 2.0 * w * float(k) * covs[k]
+
+    cap = max(1.0, min(n / 3.0, math.ceil(3.0 * (n ** (1.0 / 3.0)))))
+    if g0 <= 1e-15 or abs(g_hat) <= 1e-18:
+        return 1.0
+    d_sb = 2.0 * g0 * g0
+    b_opt = ((2.0 * g_hat * g_hat / d_sb) ** (1.0 / 3.0)) * (n ** (1.0 / 3.0))
+    if not math.isfinite(b_opt):
+        return 1.0
+    return max(1.0, min(cap, b_opt))
+
+
+def stationary_block_bootstrap_ci(
+    diffs: Sequence[float],
+    *,
+    alpha: float = 0.05,
+    n_boot: int = 1000,
+    expected_block_len: float | None = None,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Pure-stdlib Politis & Romano (1994) Stationary Block Bootstrap CI for paired differentials.
+
+    Resamples contiguous circular blocks with geometric lengths (`p_restart = 1 / b`) so
+    dependence in overlapping or autocorrelated trial loss differentials is preserved.
+    When `expected_block_len` is None, automatically selects optimal block length via
+    Patton-Politis-White (2009) flat-top lag-window estimation.
+    """
+    n = len(diffs)
+    if n < 2:
+        raise ValueError("diffs must contain at least 2 finite observations")
+    vals: list[float] = []
+    for x in diffs:
+        if not _is_finite_number(x):
+            raise ValueError("diffs must contain only finite real numbers")
+        vals.append(float(x))
+
+    if not _is_finite_number(alpha) or not (0.0 < float(alpha) < 1.0):
+        raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
+    alpha_f = float(alpha)
+
+    if isinstance(n_boot, bool) or not isinstance(n_boot, int) or n_boot < 1:
+        raise ValueError(f"n_boot must be an integer >= 1, got {n_boot!r}")
+
+    if expected_block_len is None:
+        b_len = _auto_stationary_block_len(vals)
+        auto_selected = True
+    else:
+        if not _is_finite_number(expected_block_len) or float(expected_block_len) < 1.0:
+            raise ValueError(f"expected_block_len must be >= 1.0, got {expected_block_len!r}")
+        b_len = min(float(n), float(expected_block_len))
+        auto_selected = False
+
+    p_restart = min(1.0, max(1.0 / float(n), 1.0 / b_len))
+    obs_mean = sum(vals) / float(n)
+
+    rng = random.Random(int(seed))
+    boot_means: list[float] = []
+    for _ in range(n_boot):
+        idx = rng.randrange(n)
+        acc = vals[idx]
+        for _ in range(n - 1):
+            if rng.random() < p_restart:
+                idx = rng.randrange(n)
+            else:
+                idx += 1
+                if idx >= n:
+                    idx = 0
+            acc += vals[idx]
+        boot_means.append(acc / float(n))
+
+    boot_means.sort()
+    b_mean = sum(boot_means) / float(n_boot)
+    b_var = sum((m - b_mean) ** 2 for m in boot_means) / max(1, n_boot - 1)
+    boot_se = math.sqrt(max(0.0, b_var))
+
+    def _pctile(sorted_arr: list[float], q: float) -> float:
+        if len(sorted_arr) == 1:
+            return sorted_arr[0]
+        pos = max(0.0, min(float(len(sorted_arr) - 1), q * (len(sorted_arr) - 1)))
+        lo = int(math.floor(pos))
+        hi = min(len(sorted_arr) - 1, lo + 1)
+        frac = pos - lo
+        return sorted_arr[lo] * (1.0 - frac) + sorted_arr[hi] * frac
+
+    ci_low = _pctile(boot_means, 0.5 * alpha_f)
+    ci_high = _pctile(boot_means, 1.0 - 0.5 * alpha_f)
+    # Centered two-sided bootstrap p-value under H0: E[d_t] = 0
+    abs_obs = abs(obs_mean)
+    if abs_obs <= 1e-15:
+        p_val = 1.0
+    else:
+        exceed = sum(1 for bm in boot_means if abs(bm - obs_mean) >= abs_obs)
+        p_val = (exceed + 1.0) / float(n_boot + 1)
+    ci_excludes_zero = (ci_low > 0.0) or (ci_high < 0.0)
+
+    return {
+        "n": n,
+        "mean": round(obs_mean, 6),
+        "boot_mean": round(b_mean, 6),
+        "boot_se": round(boot_se, 6),
+        "alpha": alpha_f,
+        "ci_low": round(ci_low, 6),
+        "ci_high": round(ci_high, 6),
+        "p_value": round(min(1.0, max(0.0, p_val)), 6),
+        "ci_excludes_zero": ci_excludes_zero,
+        "significant": ci_excludes_zero,
+        "expected_block_len": round(b_len, 4),
+        "auto_block_len": auto_selected,
+        "p_restart": round(p_restart, 6),
+        "n_boot": n_boot,
+        "seed": int(seed),
     }

@@ -517,3 +517,86 @@ news_candidates.main(["--source", "whitehouse_rss", "--source", "fed_press",
             endpoint.read.return_value = json.dumps({"data": [row, row], "announceCount": 2}).encode()
             repeated = news.collect_candidates(sources=[], focus=["szse_fund:159509"], since=SINCE, clock=clock())
             self.assertEqual(repeated["sources"][0]["state"], "取数失败")
+
+    def test_six_new_official_feeds_parse_cleanly(self):
+        for name in (
+            "sec_current_6k",
+            "nfra_notices",
+            "ndrc_releases",
+            "miit_notices",
+            "customs_stats",
+            "hkexnews_headline_feed",
+        ):
+            self.assertIn(name, news.PUBLIC_SEARCHES)
+            self.assertIn(name, news.SOURCE_NAMES)
+
+        # 1. SEC 6-K Atom feed
+        sec_atom = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<feed xmlns="http://www.w3.org/2005/Atom">'
+            '<entry><title>6-K - Alibaba Group Holding Ltd</title>'
+            '<link href="https://www.sec.gov/Archives/edgar/data/1577552/000110465926000001/index.htm"/>'
+            '<updated>2026-12-03T12:00:00Z</updated><id>urn:sec:6k:1</id></entry></feed>'
+        ).encode()
+        with patch.object(news, "_public_bytes", return_value=sec_atom):
+            r_6k = news.collect_candidates(sources={"sec_current_6k"}, since=SINCE, clock=clock())
+        self.assertEqual(len(r_6k["candidates"]), 1)
+        self.assertTrue(r_6k["candidates"][0]["official_feed"])
+
+        # 2. NFRA, NDRC, MIIT, Customs notice index feeds
+        notice_fixtures = (
+            (
+                "nfra_notices",
+                '<li><a href="/cn/view/pages/ItemDetail.html?docId=1188001">金融监管总局发布商业银行资本管理办法实施通知</a><span>2026-12-03</span></li>',
+                "https://www.nfra.gov.cn/cn/view/pages/ItemDetail.html?docId=1188001",
+            ),
+            (
+                "ndrc_releases",
+                '<li><a href="/xwdt/xwfb/202612/t20261203_1399001.html">国家发改委关于扩大设备更新支持范围的通知</a><span>2026-12-03</span></li>',
+                "https://www.ndrc.gov.cn/xwdt/xwfb/202612/t20261203_1399001.html",
+            ),
+            (
+                "miit_notices",
+                '<li><a href="/xwfb/gxdt/sjdt/art/2026/art_abcdef012345.html">工信部发布算力基础设施高质量发展行动计划</a><span>2026-12-03</span></li>',
+                "https://www.miit.gov.cn/xwfb/gxdt/sjdt/art/2026/art_abcdef012345.html",
+            ),
+            (
+                "customs_stats",
+                '<li><a href="/customs/302249/zfxxgk/2799825/302274/6200101/index.html">海关总署公布2026年11月进出口贸易统计快讯</a><span>2026-12-03</span></li>',
+                "https://www.customs.gov.cn/customs/302249/zfxxgk/2799825/302274/6200101/index.html",
+            ),
+        )
+        for source_name, html_row, expected_url in notice_fixtures:
+            with self.subTest(source=source_name), patch.object(news, "_public_bytes", return_value=html_row.encode("utf-8")):
+                res = news.collect_candidates(sources={source_name}, since=SINCE, clock=clock())
+            self.assertEqual(len(res["candidates"]), 1, res)
+            self.assertEqual(res["candidates"][0]["source_url"], expected_url)
+            self.assertTrue(res["candidates"][0]["official_feed"])
+
+        # 3. HKEXnews all-market headline JSON feed
+        hkex_json = json.dumps({
+            "newsInfoLst": [
+                {
+                    "newsId": "11428910",
+                    "title": "Next Day Disclosure Return - Share Repurchase",
+                    "webPath": "/listedco/listconews/sehk/2026/1203/2026120302412.pdf",
+                    "relTime": "03/12/2026 19:30",
+                    "stock": [{"sc": "00700", "sn": "TENCENT"}],
+                },
+                {
+                    "newsId": "bad-path",
+                    "title": "Unsafe path ignored",
+                    "webPath": "https://other.invalid/evil.pdf",
+                    "relTime": "03/12/2026 19:30",
+                },
+            ]
+        }).encode("utf-8")
+        with patch.object(news, "_public_bytes", return_value=hkex_json):
+            r_hk = news.collect_candidates(sources={"hkexnews_headline_feed"}, since=SINCE, clock=clock())
+        self.assertEqual(len(r_hk["candidates"]), 1)
+        self.assertEqual(
+            r_hk["candidates"][0]["source_url"],
+            "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1203/2026120302412.pdf",
+        )
+        self.assertIn("[00700]", r_hk["candidates"][0]["headline"])
+        self.assertTrue(r_hk["candidates"][0]["official_feed"])

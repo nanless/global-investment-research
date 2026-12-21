@@ -17,12 +17,15 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.http_transport import AccessionCAS, normalize_accession_key
     from .state_transaction import state_read_lock
 else:
+    from gir_core.http_transport import AccessionCAS, normalize_accession_key
     from state_transaction import state_read_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY = Path("equity/state/hk_annual_evidence")
+ACCESSION_CAS_DIR = Path("equity/state/accession_cas")
 UNITS = {
     "HKD": ("HKD", 1),
     "HKc": ("HKD", 100),
@@ -40,6 +43,307 @@ DOCUMENT_FIELDS = (
     "key", "period_end", "source_url", "source_query", "source_pdf_sha256", "filed", "filing_time", "page",
     "quote", "reported_number", "unit", "share_basis", "support_page", "support_quote",
 )
+
+
+def hkex_accession_key(news_id_or_url: str) -> str:
+    """Build canonical `hkex:<news_id>` accession key from an HKEXnews PDF URL or ID."""
+    raw = str(news_id_or_url or "").strip()
+    m = re.search(r"/(\d{13})\.pdf(?:$|[?#])", raw, re.IGNORECASE)
+    ident = m.group(1) if m else re.sub(r"[^A-Za-z0-9._-]+", "-", raw).strip("-")
+    if not ident:
+        raise ValueError("港交所公告编号无效")
+    return normalize_accession_key(f"hkex:{ident}")
+
+
+def archive_hkex_pdf_to_cas(
+    root: Path | str,
+    news_id_or_url: str,
+    raw: bytes,
+    *,
+    url: str,
+    metadata: dict | None = None,
+) -> str:
+    """Archive an HKEX annual filing PDF immutably into `AccessionCAS` under `hkex:<id>`."""
+    cas = AccessionCAS(Path(root) / ACCESSION_CAS_DIR)
+    key = hkex_accession_key(news_id_or_url)
+    rec = cas.put_bytes(key, raw, url=url, metadata=metadata)
+    return rec.accession_key
+
+
+def load_hkex_pdf_from_cas(root: Path | str, news_id_or_url: str) -> bytes | None:
+    """Load verified HKEX PDF bytes offline from `AccessionCAS`."""
+    cas = AccessionCAS(Path(root) / ACCESSION_CAS_DIR)
+    return cas.get_bytes(hkex_accession_key(news_id_or_url))
+
+
+_HK_NUM_RE = r"[-−]?\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?|\(\d{1,3}(?:,\d{3})*(?:\.\d+)?\)|[-−]?\s*\d+(?:\.\d+)?"
+_HK_CCY_PREFIX_RE = (
+    r"(HK\s*cents?|HKc|港仙|US\s*cents?|USc|美仙|"
+    r"RMB\s*(?:cents?|fen)|CNc|人民幣分|人民币分|"
+    r"HK\$|HKD|港元|港幣|港币|US\$|USD|美元|RMB|CNY|人民幣|人民币)"
+)
+
+
+def _parse_hk_metric_num(raw: str) -> float | None:
+    s = str(raw or "").strip().replace(",", "").replace("−", "-")
+    if not s:
+        return None
+    neg = s.startswith("(") and s.endswith(")")
+    if neg:
+        s = s[1:-1]
+    try:
+        val = float(s)
+        return -val if neg else val
+    except ValueError:
+        return None
+
+
+def _normalize_hk_currency_token(tok: str | None) -> tuple[str | None, float]:
+    """Map an HKEX currency/cents token to `(canonical_unit, per_share_scale)`."""
+    if not tok:
+        return None, 1.0
+    low = re.sub(r"\s+", " ", tok.strip()).lower()
+    if low in ("hkc", "hk cent", "hk cents", "港仙"):
+        return "HKc", 0.01
+    if low in ("usc", "us cent", "us cents", "美仙"):
+        return "USc", 0.01
+    if low in ("cnc", "rmb fen", "rmb cent", "rmb cents", "人民幣分", "人民币分"):
+        return "RMB_fen", 0.01
+    if low in ("hk$", "hkd", "港元", "港幣", "港币"):
+        return "HKD", 1.0
+    if low in ("us$", "usd", "美元"):
+        return "USD", 1.0
+    if low in ("rmb", "cny", "人民幣", "人民币"):
+        return "CNY", 1.0
+    return None, 1.0
+
+
+def _detect_hk_table_currency_and_scale(text: str) -> tuple[str | None, float]:
+    """Detect statement-level currency (`HKD`/`USD`/`CNY`) and scale (`1.0`/`1e3`/`1e6`) from header/table context."""
+    # Look for explicit header declarations like `HK$'000`, `US$ million`, `RMB in millions`, `港幣百萬元`, `人民幣千元`
+    scale_patterns = (
+        (
+            r"(?:HK\$|HKD|Hong\s+Kong\s+dollars?|港幣|港元|港币)[^.\n]{0,20}?(?:'000,000|millions?|百萬|百万)",
+            "HKD",
+            1e6,
+        ),
+        (
+            r"(?:US\$|USD|U\.?S\.?\s+dollars?|美元)[^.\n]{0,20}?(?:'000,000|millions?|百萬|百万)",
+            "USD",
+            1e6,
+        ),
+        (
+            r"(?:RMB|CNY|Renminbi|人民幣|人民币)[^.\n]{0,20}?(?:'000,000|millions?|百萬|百万)",
+            "CNY",
+            1e6,
+        ),
+        (
+            r"(?:HK\$|HKD|Hong\s+Kong\s+dollars?|港幣|港元|港币)[^.\n]{0,20}?(?:'000|thousands?|千元)",
+            "HKD",
+            1e3,
+        ),
+        (
+            r"(?:US\$|USD|U\.?S\.?\s+dollars?|美元)[^.\n]{0,20}?(?:'000|thousands?|千元)",
+            "USD",
+            1e3,
+        ),
+        (
+            r"(?:RMB|CNY|Renminbi|人民幣|人民币)[^.\n]{0,20}?(?:'000|thousands?|千元)",
+            "CNY",
+            1e3,
+        ),
+    )
+    for pat, ccy, scale in scale_patterns:
+        if re.search(pat, text, re.IGNORECASE):
+            return ccy, scale
+
+    # Standalone scale header without currency repeated on same phrase (e.g. `in millions` / `'000`)
+    scale = 1.0
+    if re.search(r"(?:in\s+millions?|'000,000|百萬元|百万元)", text, re.IGNORECASE):
+        scale = 1e6
+    elif re.search(r"(?:in\s+thousands?|'000|千元)", text, re.IGNORECASE):
+        scale = 1e3
+
+    # Currency fallback from header or inline mentions
+    for pat, ccy in (
+        (r"\b(?:HK\$|HKD|Hong\s+Kong\s+dollars?)\b|HK\$|港幣|港元|港币", "HKD"),
+        (r"\b(?:US\$|USD|U\.?S\.?\s+dollars?)\b|US\$|美元", "USD"),
+        (r"\b(?:RMB|CNY|Renminbi)\b|人民幣|人民币", "CNY"),
+    ):
+        if re.search(pat, text, re.IGNORECASE):
+            return ccy, scale
+    return None, scale
+
+
+def _extract_value_from_hk_line(
+    tail: str,
+    *,
+    is_percent: bool = False,
+    is_per_share: bool = False,
+) -> tuple[float | None, str | None, float]:
+    """Extract the first true financial value from a table line remainder, skipping Note column integers."""
+    line = tail.split("\n", 1)[0].strip()
+    if not line:
+        return None, None, 1.0
+
+    # Strip leading colon/punctuation and optional explicit `Note 4` / `附註 4` column
+    line = re.sub(r"^[\s:：]+", "", line)
+    line = re.sub(
+        r"^(?:Notes?|附註|附注)\s*\d{1,3}(?:\([a-z0-9]+\)|[a-z])?\s+",
+        "",
+        line,
+        flags=re.IGNORECASE,
+    )
+
+    if is_percent:
+        m_pct = re.search(r"(" + _HK_NUM_RE + r")\s*%", line)
+        if m_pct:
+            return _parse_hk_metric_num(m_pct.group(1)), None, 1.0
+        return None, None, 1.0
+
+    # Skip bare Note column integer (e.g. `4  123,456` or `(4)  123,456` or `12(a)  45,678`
+    # or `15  HK$ 1.75`) whenever followed on the same line by a true financial value.
+    note_skip = re.match(
+        r"^(?:\(\d{1,2}\)|\d{1,2}(?:\([a-z0-9]+\)|[a-z])?)\s+(?=(?:" + _HK_CCY_PREFIX_RE + r"\s*)?(?:" + _HK_NUM_RE + r"))",
+        line,
+        re.IGNORECASE,
+    )
+    if note_skip:
+        candidate_rest = line[note_skip.end() :]
+        # Only skip when the leading token is a bare Note integer AND the next token is a financial amount
+        # (has currency symbol, comma, decimal, >=3 digits, or is a per-share amount with explicit unit/decimal).
+        first_tok = line[: note_skip.end()].strip()
+        is_bare_note = bool(re.fullmatch(r"\(?\d{1,2}(?:\([a-z0-9]+\)|[a-z])?\)?", first_tok, re.IGNORECASE))
+        next_has_ccy = bool(re.match(_HK_CCY_PREFIX_RE, candidate_rest, re.IGNORECASE))
+        m_next_num = re.match(r"(?:" + _HK_CCY_PREFIX_RE + r"\s*)?(" + _HK_NUM_RE + r")", candidate_rest, re.IGNORECASE)
+        next_num_str = m_next_num.group(2) if m_next_num else ""
+        next_looks_financial = (
+            next_has_ccy
+            or "," in next_num_str
+            or "." in next_num_str
+            or len(re.sub(r"\D", "", next_num_str)) >= 3
+            or (is_per_share and bool(re.search(_HK_CCY_PREFIX_RE, candidate_rest, re.IGNORECASE)))
+        )
+        if is_bare_note and next_looks_financial:
+            line = candidate_rest
+
+    # Prefix currency/cents unit + number (e.g. `US$ 38,500.5`, `HKc 161.8`)
+    m_pref = re.match(
+        r"^(?:" + _HK_CCY_PREFIX_RE + r")?\s*(" + _HK_NUM_RE + r")(?:\s*(" + _HK_CCY_PREFIX_RE + r"))?",
+        line,
+        re.IGNORECASE,
+    )
+    if not m_pref:
+        return None, None, 1.0
+    val = _parse_hk_metric_num(m_pref.group(2))
+    if val is None:
+        return None, None, 1.0
+    unit_tok = m_pref.group(1) or m_pref.group(3)
+    unit_norm, scale = _normalize_hk_currency_token(unit_tok)
+    return val, unit_norm, scale
+
+
+def extract_hk_financial_metrics(text: str) -> dict[str, object]:
+    """Extract structured HKEX annual filing metrics (`revenue`, `net_income`, `ocf`, `roe_pct`, `bvps`,
+    `dps`, `embedded_value_per_share`) with currency (`HKD`/`USD`/`CNY`), table scale (`1.0`/`1e3`/`1e6`),
+    per-share cents (`HKc`/`USc`/`RMB_fen`), and Note-column integer filtering.
+
+    Pure stdlib bilingual (EN/ZH-HK) table-line parser; omits absent fields without guessing.
+    """
+    norm = str(text or "")
+    metrics: dict[str, object] = {}
+    per_share_units: dict[str, str] = {}
+    per_share_scales: dict[str, float] = {}
+    observed_line_ccys: list[str] = []
+
+    def _match_line(
+        label_pattern: str,
+        *,
+        is_percent: bool = False,
+        is_per_share: bool = False,
+    ) -> tuple[float | None, str | None, float]:
+        for m in re.finditer(label_pattern, norm, re.IGNORECASE):
+            val, unit, scale = _extract_value_from_hk_line(
+                norm[m.end() :],
+                is_percent=is_percent,
+                is_per_share=is_per_share,
+            )
+            if val is not None:
+                return val, unit, scale
+        return None, None, 1.0
+
+    rev, rev_u, _ = _match_line(
+        r"(?:Total\s+revenue|Revenue|Turnover|營業額|營業收入|收入總額|收益)",
+    )
+    if rev is not None:
+        metrics["revenue"] = rev
+        if rev_u in ("HKD", "USD", "CNY"):
+            observed_line_ccys.append(rev_u)
+
+    ni, ni_u, _ = _match_line(
+        r"(?:Profit\s+attributable\s+to\s+(?:equity\s+holders|shareholders|owners)(?:\s+of\s+the\s+Company)?|本公司(?:擁有人|股東)應佔(?:溢利|淨利潤|利潤)|歸屬於母公司股東的淨利潤)",
+    )
+    if ni is not None:
+        metrics["net_income"] = ni
+        if ni_u in ("HKD", "USD", "CNY"):
+            observed_line_ccys.append(ni_u)
+
+    ocf, ocf_u, _ = _match_line(
+        r"(?:Net\s+cash\s+(?:generated\s+from|from|used\s+in)\s+operating\s+activities|經營活動(?:所得|產生之|產生的)現金(?:流量)?淨額)",
+    )
+    if ocf is not None:
+        metrics["ocf"] = ocf
+        if ocf_u in ("HKD", "USD", "CNY"):
+            observed_line_ccys.append(ocf_u)
+
+    roe, _, _ = _match_line(
+        r"(?:Return\s+on\s+(?:average\s+)?(?:shareholders['’]?\s+)?equity|ROE|股本回報率|加權平均淨資產收益率)",
+        is_percent=True,
+    )
+    if roe is not None:
+        metrics["roe_pct"] = roe
+
+    bvps, bvps_u, bvps_s = _match_line(
+        r"(?:Net\s+asset\s+value\s+per\s+share|Book\s+value\s+per\s+share|每股(?:資產)?淨值|每股淨資產)",
+        is_per_share=True,
+    )
+    if bvps is not None:
+        metrics["bvps"] = bvps
+        if bvps_u:
+            per_share_units["bvps"] = bvps_u
+            per_share_scales["bvps"] = bvps_s
+
+    dps, dps_u, dps_s = _match_line(
+        r"(?:Total\s+dividends?\s+per\s+share|Dividends?\s+per\s+share|Full[- ]year\s+dividend\s+per\s+share|每股(?:全年)?(?:股息|派息))",
+        is_per_share=True,
+    )
+    if dps is not None:
+        metrics["dps"] = dps
+        if dps_u:
+            per_share_units["dps"] = dps_u
+            per_share_scales["dps"] = dps_s
+
+    ev_ps, ev_u, ev_s = _match_line(
+        r"(?:Embedded\s+value\s+per\s+share|EV\s+per\s+share|每股內含價值|每股内含价值)",
+        is_per_share=True,
+    )
+    if ev_ps is not None:
+        metrics["embedded_value_per_share"] = ev_ps
+        if ev_u:
+            per_share_units["embedded_value_per_share"] = ev_u
+            per_share_scales["embedded_value_per_share"] = ev_s
+
+    if metrics:
+        hdr_ccy, unit_scale = _detect_hk_table_currency_and_scale(norm)
+        resolved_ccy = observed_line_ccys[0] if observed_line_ccys else hdr_ccy
+        if resolved_ccy:
+            metrics["currency"] = resolved_ccy
+        metrics["unit_scale"] = unit_scale
+        if per_share_units:
+            metrics["per_share_units"] = per_share_units
+            metrics["per_share_scales"] = per_share_scales
+
+    return metrics
 
 
 def read_bundle_with_digest(root):
@@ -159,7 +463,7 @@ def materialize(bundle):
         currency, value = reported_eps(r["reported_number"], r["unit"])
         fx = bundle["fx"]
         use_fx = currency != "HKD"
-        rows[key] = {
+        entry = {
             "value": float(round(value * rates[currency], 8)),
             "currency": "HKD",
             "original_value": float(value),
@@ -183,6 +487,9 @@ def materialize(bundle):
             if r.get("support_page")
             else None,
         }
+        if isinstance(r.get("financial_metrics"), dict) and r["financial_metrics"]:
+            entry["financial_metrics"] = dict(r["financial_metrics"])
+        rows[key] = entry
     return rows
 
 
@@ -223,6 +530,11 @@ def require_reviewed_extractions(root, bundle, digest):
         if (not approved or approved.get("exclusion")
                 or any(row.get(key) != approved.get(key) for key in DOCUMENT_FIELDS)):
             raise ValueError(f"港股 {row['key']} 的财年、单位或原文提取与人工核稿不一致")
+        if "financial_metrics" in row or "financial_metrics" in approved:
+            row_fm = row.get("financial_metrics")
+            app_fm = approved.get("financial_metrics")
+            if row_fm != app_fm or (row_fm is not None and not isinstance(row_fm, dict)):
+                raise ValueError(f"港股 {row['key']} 的财务指标提取与人工核稿不一致")
         if row.get("new_filings"):
             raise ValueError(f"港股 {row['key']} 有更新年度披露，须先复核原文")
         if digest != path.stem or bundle["goal"] != source["goal"]:
@@ -280,22 +592,34 @@ def select_verified_bundle(root, quote_day, cutoff):
     return selected[2:] if selected else (None, {}, {})
 
 
-def check_documents(bundle, cache_dir=None):
+def check_documents(bundle, cache_dir=None, *, cas_root=None):
     """Compare the saved whole-document digest, and the selected line on its original PDF page."""
     import pymupdf
+
+    cas = AccessionCAS(cas_root) if cas_root is not None else None
 
     def check(row):
         if "source_pdf_sha256" not in row:
             return 0
         code = row["key"].split(":")[1].split(".")[0]
+        acc_key = hkex_accession_key(row["source_url"]) if cas is not None else None
         if cache_dir:
             data = (Path(cache_dir) / (code + ".pdf")).read_bytes()
+        elif cas is not None and acc_key is not None and cas.exists(acc_key):
+            data = cas.require(acc_key).raw_bytes
         else:
             req = Request(row["source_url"], headers={"User-Agent": "Mozilla/5.0"})
             with urlopen(req, timeout=40) as response:
                 data = response.read()
         if hashlib.sha256(data).hexdigest() != row["source_pdf_sha256"]:
             raise ValueError(f"{code} 发行人PDF有修订，需另行复查")
+        if cas is not None and acc_key is not None and not cas.exists(acc_key):
+            cas.put_bytes(
+                acc_key,
+                data,
+                url=row["source_url"],
+                metadata={"key": row["key"], "period_end": row.get("period_end")},
+            )
         if "page" in row:
             with pymupdf.open(stream=data, filetype="pdf") as doc:
                 page = doc[row["page"] - 1].get_text("text", sort=True)

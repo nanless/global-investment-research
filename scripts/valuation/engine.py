@@ -261,6 +261,96 @@ DEFAULT_WACC_BY_MARKET: dict[str, float] = {
     "us-stock": 9.0,
 }
 
+# Pseudo-defensive staple codes subject to high-PE valuation cap (>26x) in core_consumer_pharma
+PSEUDO_DEFENSIVE_STAPLE_CODES: frozenset[str] = frozenset({
+    "COST",
+    "WMT",
+    "PG",
+    "KO",
+    "CL",
+})
+
+# Hierarchical Empirical Bayes (EB) shrinkage strength & deterministic economic priors (mu_0, sigma_0)
+EB_PRIOR_K0: float = 3.0
+
+SIGNAL_BASIS_ECONOMIC_PRIORS: dict[str, tuple[float, float]] = {
+    # Valuation pillar bases
+    "after_tax_dy_minus_10y_ddm": (0.50, 1.25),
+    "affo_yield_minus_10y_no_noi_double_count": (0.65, 1.10),
+    "affo_yield_minus_10y": (0.65, 1.10),
+    "distribution_yield_minus_10y": (0.65, 1.10),
+    "p_tbv_vs_rotce_ke": (0.0, 25.0),
+    "sbc_adj_fcf_yield": (3.5, 2.5),
+    "rule_of_40_per_ev_rev": (6.0, 3.0),
+    "inverse_p_ev": (100.0, 35.0),
+    "inverse_mid_cycle_ev_ebitda": (12.5, 4.5),
+    "core_earnings_yield": (6.0, 3.0),
+    "core_ey_and_fcf_yield": (6.0, 3.0),
+    "core_fcf_yield": (4.0, 3.0),
+    "earnings_yield_tbv_pending": (10.0, 4.0),
+    "earnings_yield_insurer_fallback": (9.0, 3.5),
+    "earnings_yield_saas_fallback": (3.5, 2.0),
+    "normalized_earnings_yield": (4.5, 2.5),
+    "semi_earnings_yield_fallback": (4.5, 2.5),
+    "pb_and_dampened_ey_cyclical": (7.0, 3.0),
+    "dampened_ey_cyclical": (7.0, 3.0),
+    "ey_minus_10y_utility_fallback": (3.0, 2.0),
+    "ey_minus_10y_reit_fallback": (2.5, 2.0),
+    "inverse_pb_reit_fallback": (80.0, 35.0),
+    "inverse_pb_cyclical": (7.0, 3.5),
+    # Quality pillar bases
+    "rotce_pct": (12.0, 4.5),
+    "roe_pct": (12.0, 6.0),
+    "roic_pct": (11.0, 6.0),
+    "rule_of_40_pct": (40.0, 15.0),
+    "rule_of_40_eff_pct": (40.0, 15.0),
+    "operating_margin_pct": (18.0, 12.0),
+    "verified_growth_blend": (8.0, 12.0),
+    "verified_rev_yoy_pct": (8.0, 12.0),
+    # Safety pillar bases
+    "bank_capital_and_provision_safety": (12.5, 2.5),
+    "fcf_yield_pct": (4.0, 3.0),
+    "ocf_to_op_profit_conversion": (10.0, 4.0),
+    "interest_coverage": (8.0, 6.0),
+    "cash_dividend_payout_proxy": (3.0, 2.0),
+}
+
+# Quality signal bases that share an identical economic scale and peer-pool together
+_QUALITY_POOL_GROUP: dict[str, str] = {
+    "rule_of_40_pct": "saas_rule_of_40_pool",
+    "rule_of_40_eff_pct": "saas_rule_of_40_pool",
+}
+
+# Primary vs Secondary proxy classification for paradigm_maturity
+_PRIMARY_VALUATION_BASES: frozenset[str] = frozenset({
+    "p_tbv_vs_rotce_ke",
+    "inverse_p_ev",
+    "affo_yield_minus_10y_no_noi_double_count",
+    "distribution_yield_minus_10y",
+    "sbc_adj_fcf_yield",
+    "rule_of_40_per_ev_rev",
+    "normalized_earnings_yield",
+    "inverse_mid_cycle_ev_ebitda",
+    "pb_and_dampened_ey_cyclical",
+    "after_tax_dy_minus_10y_ddm",
+    "core_ey_and_fcf_yield",
+    "core_earnings_yield",
+    "core_fcf_yield",
+})
+
+_SECONDARY_VALUATION_BASES: frozenset[str] = frozenset({
+    "earnings_yield_tbv_pending",
+    "earnings_yield_insurer_fallback",
+    "inverse_pb_reit_fallback",
+    "ey_minus_10y_reit_fallback",
+    "earnings_yield_saas_fallback",
+    "semi_earnings_yield_fallback",
+    "dampened_ey_cyclical",
+    "inverse_pb_cyclical",
+    "ey_minus_10y_utility_fallback",
+    "loss_making_valuation_cap",
+})
+
 def _safe_float(val: Any) -> float | None:
     if isinstance(val, str):
         val = val.strip().rstrip("%")
@@ -345,23 +435,120 @@ def classify_valuation_paradigm(
 
 
 # =============================================================================
-# 2. Peer-Group Z-Score Math (Pure Stdlib, Robust Small-Sample Handling)
+# 2. Hierarchical Empirical Bayes (EB) Z-Score Math (Pure Stdlib, Bessel n-1)
 # =============================================================================
 
-def _robust_z_score(value: float, peers: list[float], *, higher_is_better: bool = True) -> float | None:
-    """Compute winsorized peer-group Z-score with std floor and small-sample safety."""
+def _resolve_eb_prior(signal_basis: str | None) -> tuple[float, float] | None:
+    """Resolve deterministic economic prior `(mu_0, sigma_0)` for a signal basis."""
+    if not signal_basis:
+        return None
+    if signal_basis in SIGNAL_BASIS_ECONOMIC_PRIORS:
+        return SIGNAL_BASIS_ECONOMIC_PRIORS[signal_basis]
+    if "earnings_yield" in signal_basis or signal_basis.startswith("ey_"):
+        return (6.0, 3.0)
+    return None
+
+
+def _empirical_bayes_z_score(
+    value: float,
+    peers: list[float],
+    *,
+    signal_basis: str | None = None,
+    higher_is_better: bool = True,
+    k0: float = EB_PRIOR_K0,
+) -> tuple[float | None, float, str]:
+    """Compute winsorized Hierarchical Empirical Bayes Z-score with Bessel (n-1) variance.
+
+    Returns `(z_score, peer_shrinkage_weight, z_basis)`:
+      - When an economic prior `(mu_0, sigma_0)` exists for `signal_basis`:
+        * `n=1` singletons shrink toward the economic prior with `w_peer = 1/(1+k0)` instead of
+          collapsing to `0.0`.
+        * `n>=2` pools Bessel `n-1` sample variance with prior variance `k0 * sigma_0^2` over
+          `(n - 1 + k0)` degrees of freedom, preventing `n=2` groups from locking to binary `±1.0`.
+      - When no prior exists for `signal_basis`:
+        * `n<2` returns `(0.0, 0.0, "peer_singleton_flat")`.
+        * `n>=2` uses pure Bessel `n-1` sample standardization.
+    """
+    if not math.isfinite(value):
+        return None, 0.0, "invalid_value"
     clean = [float(x) for x in peers if x is not None and math.isfinite(float(x))]
-    if len(clean) < 2:
-        return 0.0 if math.isfinite(value) else None
-    mean_v = sum(clean) / len(clean)
-    var = sum((x - mean_v) ** 2 for x in clean) / len(clean)
+    n = len(clean)
+    prior = _resolve_eb_prior(signal_basis)
+
+    if prior is not None:
+        mu_0, sigma_0 = prior
+        if n == 0:
+            w_peer = 0.0
+            mu_post = mu_0
+            sigma_post = sigma_0
+            z_basis = "eb_prior_only"
+        elif n == 1:
+            w_peer = 1.0 / (1.0 + k0)
+            mu_post = w_peer * clean[0] + (1.0 - w_peer) * mu_0
+            sigma_post = sigma_0
+            z_basis = "eb_singleton_prior_shrunk"
+        else:
+            x_bar = sum(clean) / n
+            s2 = sum((x - x_bar) ** 2 for x in clean) / (n - 1)
+            w_peer = n / (n + k0)
+            mu_post = (n * x_bar + k0 * mu_0) / (n + k0)
+            var_post = ((n - 1) * s2 + k0 * (sigma_0 ** 2)) / ((n - 1) + k0)
+            sigma_post = math.sqrt(max(var_post, 1e-12))
+            z_basis = "eb_hierarchical_pooled"
+        if sigma_post < 1e-6:
+            return 0.0, round(w_peer, 4), z_basis
+        z = (value - mu_post) / sigma_post
+        if not higher_is_better:
+            z = -z
+        return round(winsorize(z), 4), round(w_peer, 4), z_basis
+
+    if n < 2:
+        return 0.0, 0.0, "peer_singleton_flat"
+    mean_v = sum(clean) / n
+    var = sum((x - mean_v) ** 2 for x in clean) / (n - 1)
     std_v = math.sqrt(var)
     if std_v < 1e-6:
-        return 0.0
+        return 0.0, 1.0, "peer_sample_bessel"
     z = (value - mean_v) / std_v
     if not higher_is_better:
         z = -z
-    return round(winsorize(z), 4)
+    return round(winsorize(z), 4), 1.0, "peer_sample_bessel"
+
+
+def _robust_z_score(
+    value: float,
+    peers: list[float],
+    *,
+    higher_is_better: bool = True,
+    signal_basis: str | None = None,
+    k0: float = EB_PRIOR_K0,
+) -> float | None:
+    """Compute winsorized peer-group / Empirical Bayes Z-score with Bessel (n-1) safety."""
+    z_val, _, _ = _empirical_bayes_z_score(
+        value,
+        peers,
+        signal_basis=signal_basis,
+        higher_is_better=higher_is_better,
+        k0=k0,
+    )
+    return z_val
+
+
+def _effective_saas_rule_of_40(rec: dict[str, Any]) -> tuple[float | None, bool]:
+    """Return `(effective_rule_of_40_pct, dilution_drag_applied)` adjusting for SBC dilution when available."""
+    r40 = _safe_float(rec.get("rule_of_40_pct"))
+    if r40 is None:
+        return None, False
+    sbc_to_rev = _safe_float(rec.get("sbc_to_rev_pct"))
+    sbc_dil = _safe_float(rec.get("sbc_dilution_pct"))
+    share_dil = _safe_float(rec.get("share_dilution_pct"))
+    if sbc_to_rev is not None and sbc_to_rev > 0.0:
+        return round(r40 - sbc_to_rev, 3), True
+    if sbc_dil is not None and sbc_dil > 0.0:
+        return round(r40 - 2.0 * sbc_dil, 3), True
+    if share_dil is not None and share_dil > 0.0:
+        return round(r40 - 2.0 * share_dil, 3), True
+    return round(r40, 3), False
 
 
 def _stock_valuation_raw_signal(
@@ -375,6 +562,8 @@ def _stock_valuation_raw_signal(
     p_tbv = _safe_float(rec.get("p_tbv"))
     p_ev = _safe_float(rec.get("p_ev"))
     p_affo = _safe_float(rec.get("p_affo"))
+    if p_affo is None:
+        p_affo = _safe_float(rec.get("affo_multiple"))
     dy = _safe_float(rec.get("dividend_yield_pct"))
     fcf_y = _safe_float(rec.get("fcf_yield_pct"))
     ev_rev = _safe_float(rec.get("ev_to_rev"))
@@ -408,16 +597,18 @@ def _stock_valuation_raw_signal(
             return round(dy - sovereign_10y_pct, 3), "distribution_yield_minus_10y"
         if pb is not None and pb > 0.05:
             return round(100.0 / pb, 3), "inverse_pb_reit_fallback"
+        if sovereign_10y_pct is not None and pe is not None and pe > 0.5:
+            return round(100.0 / pe - sovereign_10y_pct, 3), "ey_minus_10y_reit_fallback"
         return None, "missing_valuation_input"
 
-    # 4. SaaS / AI Software: prefer SBC-adjusted FCF yield or Rule-of-40 / EV-to-Rev
+    # 4. SaaS / AI Software: prefer SBC-adjusted FCF yield or Rule-of-40 (eff) / EV-to-Rev
     if paradigm == "saas_rule_of_40":
         sbc_fcf = _safe_float(rec.get("sbc_adj_fcf_yield_pct"))
-        r40 = _safe_float(rec.get("rule_of_40_pct"))
+        r40_eff, _ = _effective_saas_rule_of_40(rec)
         if sbc_fcf is not None:
             return round(sbc_fcf, 3), "sbc_adj_fcf_yield"
-        if r40 is not None and ev_rev is not None and ev_rev > 0.1:
-            return round(r40 / ev_rev, 3), "rule_of_40_per_ev_rev"
+        if r40_eff is not None and ev_rev is not None and ev_rev > 0.1:
+            return round(r40_eff / ev_rev, 3), "rule_of_40_per_ev_rev"
         if pe is not None and pe > 0.5:
             return round(100.0 / pe, 3), "earnings_yield_saas_fallback"
         return None, "missing_valuation_input"
@@ -433,6 +624,8 @@ def _stock_valuation_raw_signal(
     # 6. Upstream Cyclicals / Shipping / Energy / Mining: mid-cycle EV/EBITDA or P/B anchor
     if paradigm == "cyclical_mid_cycle":
         mid_ev_ebitda = _safe_float(rec.get("mid_cycle_ev_ebitda"))
+        if mid_ev_ebitda is None:
+            mid_ev_ebitda = _safe_float(rec.get("ev_to_ebitda"))
         if mid_ev_ebitda is not None and mid_ev_ebitda > 0.5:
             return round(100.0 / mid_ev_ebitda, 3), "inverse_mid_cycle_ev_ebitda"
         if pb is not None and pb > 0.05 and pe is not None and pe > 0.5:
@@ -481,7 +674,6 @@ def _stock_quality_raw_signal(rec: dict[str, Any], paradigm: str) -> tuple[float
     roic = _safe_float(rec.get("roic_pct"))
     rotce = _safe_float(rec.get("rotce_pct"))
     roe = _safe_float(rec.get("roe_pct"))
-    r40 = _safe_float(rec.get("rule_of_40_pct"))
     op_margin = _safe_float(rec.get("operating_margin_pct"))
     rev_yoy = _safe_float(rec.get("rev_yoy_pct"))
     ni_yoy = _safe_float(rec.get("ni_yoy_pct"))
@@ -492,8 +684,9 @@ def _stock_quality_raw_signal(rec: dict[str, Any], paradigm: str) -> tuple[float
         if roe is not None:
             return round(roe, 3), "roe_pct"
     if paradigm == "saas_rule_of_40":
-        if r40 is not None:
-            return round(r40, 3), "rule_of_40_pct"
+        r40_eff, dil_applied = _effective_saas_rule_of_40(rec)
+        if r40_eff is not None:
+            return round(r40_eff, 3), ("rule_of_40_eff_pct" if dil_applied else "rule_of_40_pct")
     if roic is not None:
         return round(roic, 3), "roic_pct"
     if roe is not None:
@@ -615,16 +808,29 @@ def _evaluate_guardrails(
         triggered.append("high_goodwill_or_pledge_guard")
         safety_penalty_z -= 0.50
 
-    # Guardrail 6: Cyclical Peak-ROE / Low-PE Trap Guard (NEVER crown 601919 #1 cheap on raw TTM PE!)
+    # Guardrail 6: Cyclical Peak-ROE / Low-PE Trap Guard with continuous smooth cap Z_val_cap(C_i) = 1.25 - 1.25 * C_i
+    # Strictly preserves <= +0.25 for peak supercycle watch names (601919 / 01919.HK / etc.)!
     cyclical_peak_guard = False
+    cyclical_peak_intensity = 0.0
     if paradigm == "cyclical_mid_cycle":
         in_watch = norm_code in CYCLICAL_PEAK_TRAP_WATCH_CODES
+        pe_hi = 15.0 if in_watch else 13.0
+        pe_lo = 6.0
+        c_pe = min(1.0, max(0.0, (pe_hi - pe) / (pe_hi - pe_lo))) if (pe is not None and 0.0 < pe < pe_hi) else 0.0
+        c_roe = min(1.0, max(0.0, (roe - 12.0) / 14.0)) if (roe is not None and roe > 12.0) else 0.0
+        c_i = min(1.0, max(c_pe, c_roe) + 0.25 * min(c_pe, c_roe))
+        if in_watch:
+            c_i = max(c_i, 0.80)
+        cyclical_peak_intensity = round(c_i, 4)
+        smooth_cap = round(1.25 - 1.25 * c_i, 4)
         low_ttm_pe = pe is not None and 0.0 < pe <= (12.0 if in_watch else 10.5)
         peak_roe = roe is not None and roe >= 20.0
         if low_ttm_pe or peak_roe or in_watch:
             cyclical_peak_guard = True
             triggered.append("cyclical_peak_roe_trap_guard")
-            valuation_z_cap = 0.25  # Hard cap prevents cycle-peak TTM PE from ranking #1 undervalued!
+            valuation_z_cap = min(0.25, smooth_cap) if in_watch else smooth_cap
+        elif c_i > 0.0:
+            valuation_z_cap = smooth_cap
 
     # Guardrail 7: Loss-Making or Extreme Valuation Multiple
     is_loss_making = eps is not None and eps <= 0.0
@@ -633,6 +839,21 @@ def _evaluate_guardrails(
         triggered.append("loss_making_or_extreme_multiple_guard")
         if is_loss_making:
             valuation_z_cap = min(valuation_z_cap, -0.50) if valuation_z_cap is not None else -0.50
+
+    # Guardrail 7b: Pseudo-defensive high-PE staple cap in core_consumer_pharma (prevents >26x staples looking cheap!)
+    pseudo_defensive_staple_cap_triggered = False
+    sec_str = str(rec.get("sector") or "")
+    if paradigm == "core_consumer_pharma":
+        is_staple_candidate = (
+            norm_code in PSEUDO_DEFENSIVE_STAPLE_CODES
+            or bool(rec.get("pseudo_defensive_flag"))
+            or ("非必需" not in sec_str and any(k in sec_str for k in ("必需消费", "必需性消费")))
+        )
+        if is_staple_candidate and pe is not None and pe > 26.0:
+            pseudo_defensive_staple_cap_triggered = True
+            triggered.append("pseudo_defensive_high_pe_staple_cap")
+            staple_cap = round(max(-0.50, 0.25 - (pe - 26.0) / 40.0), 4)
+            valuation_z_cap = min(valuation_z_cap, staple_cap) if valuation_z_cap is not None else staple_cap
 
     # Guardrail 8: Bank-specific checks (NEVER equate total P/B with P/TBV!)
     if paradigm == "banks_pb_rotce":
@@ -667,6 +888,8 @@ def _evaluate_guardrails(
         "is_gold_exposed": is_gold_exposed,
         "gold_locked": is_gold_locked,
         "cyclical_peak_trap_triggered": cyclical_peak_guard,
+        "cyclical_peak_intensity": cyclical_peak_intensity,
+        "pseudo_defensive_staple_cap_triggered": pseudo_defensive_staple_cap_triggered,
         "loss_making_triggered": is_loss_making,
         "negative_fcf_triggered": neg_fcf,
         "roic_below_wacc_triggered": roic_below_wacc,
@@ -680,6 +903,14 @@ def _evaluate_guardrails(
     }
 
 
+def _classify_paradigm_maturity(v_basis: str) -> str:
+    if v_basis in _PRIMARY_VALUATION_BASES:
+        return "primary_paradigm"
+    if v_basis in _SECONDARY_VALUATION_BASES:
+        return "secondary_proxy"
+    return "missing"
+
+
 def evaluate_stock_valuation(
     record: dict[str, Any],
     peer_group: list[dict[str, Any]],
@@ -687,8 +918,9 @@ def evaluate_stock_valuation(
     gold_locked: bool | None = None,
     sovereign_10y_pct: float | None = None,
     sovereign_10y_by_market: Mapping[str, float | None] | None = None,
+    hk_lers_proxy_10y_pct: float | None = None,
 ) -> dict[str, Any]:
-    """Evaluate a single stock using its economic paradigm, guardrails, and fixed-weight Z-score."""
+    """Evaluate a single stock using its economic paradigm, guardrails, and EB fixed-weight Z-score."""
     mkt = str(record.get("market") or "").strip().lower()
     code = str(record.get("code") or "").strip()
     sector = record.get("sector")
@@ -697,12 +929,25 @@ def evaluate_stock_valuation(
     if paradigm not in VALID_PARADIGMS:
         paradigm = classify_valuation_paradigm(mkt, code, sector, name)
 
-    def _resolve_rf(market_key: str) -> float | None:
-        if market_key == mkt and sovereign_10y_pct is not None:
-            return _safe_float(sovereign_10y_pct)
-        return _safe_float((sovereign_10y_by_market or {}).get(market_key))
+    hk_proxy_val = _safe_float(hk_lers_proxy_10y_pct)
 
-    rf_10y = _resolve_rf(mkt)
+    def _resolve_rf(market_key: str) -> tuple[float | None, str]:
+        obs = (
+            _safe_float(sovereign_10y_pct)
+            if (market_key == mkt and sovereign_10y_pct is not None)
+            else _safe_float((sovereign_10y_by_market or {}).get(market_key))
+        )
+        if obs is not None:
+            return obs, "observed"
+        if (
+            market_key == "hk-stock"
+            and paradigm in ("utility_dividend_ddm", "reits_p_affo")
+            and hk_proxy_val is not None
+        ):
+            return hk_proxy_val, "hk_lers_proxy"
+        return None, "missing"
+
+    rf_10y, rf_basis = _resolve_rf(mkt)
 
     guardrails = _evaluate_guardrails(record, paradigm, gold_locked=gold_locked)
 
@@ -716,7 +961,7 @@ def evaluate_stock_valuation(
     peer_s: list[float] = []
     for p in peer_group:
         p_mkt = str(p.get("market") or mkt).strip().lower()
-        p_rf = _resolve_rf(p_mkt)
+        p_rf, _ = _resolve_rf(p_mkt)
         pv, pv_basis = _stock_valuation_raw_signal(p, paradigm, p_rf)
         pq, pq_basis = _stock_quality_raw_signal(p, paradigm)
         ps, ps_basis = _stock_safety_raw_signal(p, paradigm)
@@ -726,27 +971,51 @@ def evaluate_stock_valuation(
         ) or p.get("pe_basis") == record.get("pe_basis")
         if pv is not None and pv_basis == v_basis and same_denominator:
             peer_v.append(pv)
-        if pq is not None and pq_basis == q_basis:
+        if pq is not None and _QUALITY_POOL_GROUP.get(pq_basis, pq_basis) == _QUALITY_POOL_GROUP.get(q_basis, q_basis):
             peer_q.append(pq)
         if ps is not None and ps_basis == s_basis:
             peer_s.append(ps)
 
-    val_z = _robust_z_score(v_raw, peer_v, higher_is_better=True) if v_raw is not None else None
-    qual_z = _robust_z_score(q_raw, peer_q, higher_is_better=True) if q_raw is not None else None
-    safe_z = _robust_z_score(s_raw, peer_s, higher_is_better=True) if s_raw is not None else None
+    val_z: float | None
+    qual_z: float | None
+    safe_z: float | None
+    val_shrink, val_z_basis = 0.0, "missing"
+    qual_shrink, qual_z_basis = 0.0, "missing"
+    safe_shrink, safe_z_basis = 0.0, "missing"
 
-    # Apply hard cyclical peak / loss-making valuation cap & accounting safety penalties
+    if v_raw is not None:
+        val_z, val_shrink, val_z_basis = _empirical_bayes_z_score(
+            v_raw, peer_v, signal_basis=v_basis, higher_is_better=True
+        )
+    else:
+        val_z = None
+    if q_raw is not None:
+        qual_z, qual_shrink, qual_z_basis = _empirical_bayes_z_score(
+            q_raw, peer_q, signal_basis=q_basis, higher_is_better=True
+        )
+    else:
+        qual_z = None
+    if s_raw is not None:
+        safe_z, safe_shrink, safe_z_basis = _empirical_bayes_z_score(
+            s_raw, peer_s, signal_basis=s_basis, higher_is_better=True
+        )
+    else:
+        safe_z = None
+
+    # Apply hard cyclical peak / loss-making / staple valuation cap & accounting safety penalties
     if guardrails["valuation_z_cap"] is not None:
         if val_z is not None:
             val_z = round(min(val_z, float(guardrails["valuation_z_cap"])), 4)
         elif guardrails["loss_making_triggered"]:
             val_z = round(winsorize(float(guardrails["valuation_z_cap"])), 4)
             v_basis = "loss_making_valuation_cap"
+            val_z_basis = "guardrail_cap"
     if safe_z is not None and guardrails["safety_penalty_z"] < 0.0:
         safe_z = round(winsorize(safe_z + float(guardrails["safety_penalty_z"])), 4)
     elif safe_z is None and guardrails["safety_penalty_z"] < 0.0:
         safe_z = round(winsorize(float(guardrails["safety_penalty_z"])), 4)
         s_basis = "accounting_guardrail_penalty"
+        safe_z_basis = "guardrail_penalty"
 
     # Fixed-weight composite Z-score (40% Valuation + 40% Quality + 20% Safety)
     weighted_sum = 0.0
@@ -756,11 +1025,25 @@ def evaluate_stock_valuation(
         "quality": qual_z,
         "safety": safe_z,
     }
+    pillar_shrink = {
+        "valuation": val_shrink,
+        "quality": qual_shrink,
+        "safety": safe_shrink,
+    }
+    pillar_z_bases = {
+        "valuation": val_z_basis,
+        "quality": qual_z_basis,
+        "safety": safe_z_basis,
+    }
+    pillar_count = 0
+    shrink_w_sum = 0.0
     for pillar, weight in COMPOSITE_WEIGHTS.items():
         z_val = pillar_scores[pillar]
         if z_val is not None:
             weighted_sum += weight * z_val
             avail_weight += weight
+            pillar_count += 1
+            shrink_w_sum += weight * pillar_shrink[pillar]
 
     if avail_weight >= 0.40:
         composite_z: float | None = round(winsorize(weighted_sum / avail_weight), 4)
@@ -772,18 +1055,38 @@ def evaluate_stock_valuation(
     elif avail_weight >= 0.60:
         confidence = "medium"
     elif avail_weight >= 0.40:
-        confidence = "low"
+        confidence = "low_single_pillar"
     else:
         confidence = "insufficient_data"
 
-    # Paradigm-specific analytical diagnostics (e.g. utility after-tax spread, bank TBV check)
+    paradigm_maturity = _classify_paradigm_maturity(v_basis)
+    if val_z is not None:
+        peer_shrinkage_weight = round(val_shrink, 4)
+        primary_z_basis = val_z_basis
+    elif avail_weight > 0.0:
+        peer_shrinkage_weight = round(shrink_w_sum / avail_weight, 4)
+        primary_z_basis = qual_z_basis if qual_z is not None else safe_z_basis
+    else:
+        peer_shrinkage_weight = 0.0
+        primary_z_basis = "insufficient_data"
+
+    # Paradigm-specific analytical diagnostics (e.g. utility after-tax spread, bank TBV check, EB shrinkage)
     paradigm_diagnostics: dict[str, Any] = {
         "paradigm_label_zh": PARADIGM_METADATA[paradigm]["label_zh"],
         "valuation_signal_basis": v_basis,
         "quality_signal_basis": q_basis,
         "safety_signal_basis": s_basis,
         "sovereign_10y_ref_pct": round(rf_10y, 4) if rf_10y is not None else None,
+        "sovereign_10y_basis": rf_basis,
         "valuation_sample_size": len(peer_v),
+        "peer_shrinkage_weight": peer_shrinkage_weight,
+        "z_basis": primary_z_basis,
+        "pillar_shrinkage_weights": {
+            p: round(pillar_shrink[p], 4) for p in COMPOSITE_WEIGHTS if pillar_scores[p] is not None
+        },
+        "pillar_z_basis": {
+            p: pillar_z_bases[p] for p in COMPOSITE_WEIGHTS if pillar_scores[p] is not None
+        },
     }
     if paradigm == "utility_dividend_ddm" and v_basis == "after_tax_dy_minus_10y_ddm" and v_raw is not None:
         paradigm_diagnostics["after_tax_div_spread_vs_10y_bp"] = round(v_raw * 100.0, 1)
@@ -793,8 +1096,15 @@ def evaluate_stock_valuation(
             paradigm_diagnostics["implied_spread_vs_10y_bp"] = round(v_raw * 100.0, 1)
     if paradigm == "banks_pb_rotce":
         paradigm_diagnostics["uses_p_tbv_not_total_pb"] = _safe_float(record.get("p_tbv")) is not None
+    if paradigm == "cyclical_mid_cycle":
+        paradigm_diagnostics["cyclical_peak_intensity"] = guardrails["cyclical_peak_intensity"]
+    if paradigm == "saas_rule_of_40":
+        r40_eff, dil_applied = _effective_saas_rule_of_40(record)
+        if r40_eff is not None and dil_applied:
+            paradigm_diagnostics["rule_of_40_eff_pct"] = round(r40_eff, 2)
 
-    # Action signal strictly respects gold red-light mutex and guardrails (no active buy verbs when locked!)
+    # Action signal strictly respects gold red-light mutex, guardrails, confidence tiering, & maturity hurdle
+    signal_hurdle = 0.75 if paradigm_maturity == "primary_paradigm" else 0.90
     if guardrails["gold_locked"]:
         action_signal = "gold_red_light_locked_zero_new_buy"
     elif composite_z is None:
@@ -804,14 +1114,28 @@ def evaluate_stock_valuation(
     elif guardrails["severity"] == "caution":
         action_signal = "accounting_guardrail_caution"
     elif guardrails["loss_making_triggered"]:
-        action_signal = (
-            "expensive_or_weak_within_peer_group"
-            if composite_z <= -0.75
-            else "loss_making_caution"
-        )
-    elif composite_z >= 0.75:
+        if confidence == "low_single_pillar":
+            action_signal = (
+                "valuation_only_rich_screen"
+                if composite_z <= -signal_hurdle
+                else "loss_making_caution"
+            )
+        else:
+            action_signal = (
+                "expensive_or_weak_within_peer_group"
+                if composite_z <= -signal_hurdle
+                else "loss_making_caution"
+            )
+    elif confidence == "low_single_pillar":
+        if composite_z >= signal_hurdle:
+            action_signal = "valuation_only_cheap_screen"
+        elif composite_z <= -signal_hurdle:
+            action_signal = "valuation_only_rich_screen"
+        else:
+            action_signal = "valuation_only_neutral"
+    elif composite_z >= signal_hurdle:
         action_signal = "attractive_within_peer_group"
-    elif composite_z <= -0.75:
+    elif composite_z <= -signal_hurdle:
         action_signal = "expensive_or_weak_within_peer_group"
     else:
         action_signal = "fair_value_neutral"
@@ -822,7 +1146,10 @@ def evaluate_stock_valuation(
         "weights": dict(COMPOSITE_WEIGHTS),
         "winsor_bounds": list(Z_WINSOR_BOUNDS),
         "available_weight": round(avail_weight, 2),
+        "pillar_count": pillar_count,
         "confidence": confidence,
+        "paradigm_maturity": paradigm_maturity,
+        "peer_shrinkage_weight": peer_shrinkage_weight,
         "peer_group_size": len(peer_group),
         "valuation_z": val_z,
         "quality_z": qual_z,
@@ -951,7 +1278,10 @@ __all__ = [
     "COMPOSITE_WEIGHTS",
     "CYCLICAL_PEAK_TRAP_WATCH_CODES",
     "DEFAULT_WACC_BY_MARKET",
+    "EB_PRIOR_K0",
     "PARADIGM_METADATA",
+    "PSEUDO_DEFENSIVE_STAPLE_CODES",
+    "SIGNAL_BASIS_ECONOMIC_PRIORS",
     "VALID_PARADIGMS",
     "Z_WINSOR_BOUNDS",
     "classify_valuation_paradigm",

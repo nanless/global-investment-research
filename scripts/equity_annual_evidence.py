@@ -22,22 +22,27 @@ from zoneinfo import ZoneInfo
 if __package__:
     from .company_event_research import company_view
     from .gir_core.http_transport import (
+        AccessionCAS,
         HostRateLimiter,
         fetch_bytes,
+        sec_accession_key,
     )
     from .gir_core.time_cst import parse_iso_aware
     from .state_transaction import install_locked, state_write_lock
 else:
     from company_event_research import company_view
     from gir_core.http_transport import (
+        AccessionCAS,
         HostRateLimiter,
         fetch_bytes,
+        sec_accession_key,
     )
     from gir_core.time_cst import parse_iso_aware
     from state_transaction import install_locked, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = Path("equity/state/annual_valuation_evidence")
+ACCESSION_CAS_DIR = Path("equity/state/accession_cas")
 NY = ZoneInfo("America/New_York")
 TAG = "EarningsPerShareDiluted"
 TICKERS = "https://www.sec.gov/files/company_tickers.json"
@@ -77,6 +82,104 @@ def urls(cik):
 
 def digest(raw):
     return sha256(raw).hexdigest()
+
+
+def accession_cas(root: Path | str = ROOT) -> AccessionCAS:
+    """Return the immutable `AccessionCAS` store under `equity/state/accession_cas/`."""
+    return AccessionCAS(Path(root) / ACCESSION_CAS_DIR)
+
+
+def _latest_submissions_accession(sub_raw: bytes) -> str | None:
+    try:
+        sub = json.loads(sub_raw)
+        recent = (sub.get("filings") or {}).get("recent") or {}
+        accns = recent.get("accessionNumber") or []
+        if accns and isinstance(accns[0], str) and accns[0].strip():
+            return accns[0].strip()
+    except (ValueError, KeyError, TypeError, IndexError):
+        pass
+    return None
+
+
+def _latest_concept_accession(concept_raw: bytes) -> str | None:
+    try:
+        report = json.loads(concept_raw)
+        units = report.get("units") or {}
+        best: tuple[str, str] | None = None
+        for rows in units.values():
+            if not isinstance(rows, list):
+                continue
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                accn = str(r.get("accn") or "").strip()
+                filed = str(r.get("filed") or "").strip()[:10]
+                if accn and re.fullmatch(r"[A-Za-z0-9._-]+", accn):
+                    cand = (filed, accn)
+                    if best is None or cand > best:
+                        best = cand
+        return best[1] if best else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _is_cas_overwrite_conflict(exc: ValueError) -> bool:
+    msg = str(exc)
+    return "Immutable accession" in msg or "refusing overwrite" in msg
+
+
+def archive_sec_payload_to_cas(
+    root: Path | str,
+    cik: int,
+    raw: bytes,
+    *,
+    url: str,
+    kind: str,
+    accession_number: str | None = None,
+) -> str:
+    """Immutably archive raw SEC `submissions` or `companyconcept` bytes into `AccessionCAS`."""
+    cas = accession_cas(root)
+    raw_sha = digest(raw)
+    accn = accession_number
+    if not accn:
+        accn = _latest_submissions_accession(raw) if kind == "submissions" else _latest_concept_accession(raw)
+    clean_accn = re.sub(r"[^A-Za-z0-9._-]+", "-", str(accn or raw_sha[:16])).strip("-")
+    prefix = "sub" if kind == "submissions" else f"concept-{TAG}"
+    primary_key = sec_accession_key(int(cik), f"{prefix}-{clean_accn}")
+    try:
+        rec = cas.put_bytes(
+            primary_key,
+            raw,
+            url=url,
+            metadata={"kind": kind, "cik": int(cik), "accession": clean_accn},
+        )
+        return rec.accession_key
+    except ValueError as exc:
+        if not _is_cas_overwrite_conflict(exc):
+            raise
+        disambiguated = sec_accession_key(int(cik), f"{prefix}-{clean_accn}-{raw_sha[:12]}")
+        rec = cas.put_bytes(
+            disambiguated,
+            raw,
+            url=url,
+            metadata={"kind": kind, "cik": int(cik), "accession": clean_accn},
+        )
+        return rec.accession_key
+
+
+def load_sec_payload_from_cas(
+    root: Path | str,
+    cik: int,
+    accession_number: str,
+    *,
+    kind: str = "submissions",
+) -> bytes | None:
+    """Load verified SEC raw payload bytes offline from `AccessionCAS` by CIK and accession."""
+    cas = accession_cas(root)
+    clean_accn = re.sub(r"[^A-Za-z0-9._-]+", "-", str(accession_number).strip()).strip("-")
+    prefix = "sub" if kind == "submissions" else f"concept-{TAG}"
+    key = sec_accession_key(int(cik), f"{prefix}-{clean_accn}")
+    return cas.get_bytes(key)
 
 
 class Downloader:
@@ -315,7 +418,14 @@ def _fetch_error(exc):
     return f"HTTP {exc.code}" if isinstance(exc, HTTPError) else type(exc).__name__
 
 
-def capture(root, goal, fetch=None):
+def capture(
+    root,
+    goal,
+    fetch=None,
+    *,
+    use_cas: bool = True,
+    cas_accessions: dict[int, str | dict[str, str]] | None = None,
+):
     goal_day = date.fromisoformat(goal)
     if goal_day > datetime.now(NY).date():
         raise ValueError("观察日期在未来")
@@ -342,6 +452,44 @@ def capture(root, goal, fetch=None):
 
     blocked = Event()
 
+    def _fetch_sec_pair(target_cik: int) -> tuple[bytes, bytes | None]:
+        sub_url, concept_url = urls(target_cik)
+        raw_hint = (cas_accessions or {}).get(int(target_cik))
+        if isinstance(raw_hint, dict):
+            sub_hint = raw_hint.get("submissions")
+            concept_hint = raw_hint.get("concept")
+        else:
+            sub_hint = raw_hint
+            concept_hint = raw_hint
+        sub_raw = (
+            load_sec_payload_from_cas(root, target_cik, sub_hint, kind="submissions")
+            if (use_cas and sub_hint)
+            else None
+        )
+        if sub_raw is None:
+            sub_raw = fetch(sub_url)
+            if use_cas:
+                archive_sec_payload_to_cas(
+                    root, target_cik, sub_raw, url=sub_url, kind="submissions", accession_number=sub_hint
+                )
+        concept_raw = (
+            load_sec_payload_from_cas(root, target_cik, concept_hint, kind="concept")
+            if (use_cas and concept_hint)
+            else None
+        )
+        if concept_raw is None:
+            try:
+                concept_raw = fetch(concept_url)
+                if use_cas:
+                    archive_sec_payload_to_cas(
+                        root, target_cik, concept_raw, url=concept_url, kind="concept", accession_number=concept_hint
+                    )
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                concept_raw = None
+        return sub_raw, concept_raw
+
     def examine(key):
         ticker = key.split(":", 1)[1]
         cik = hints.get(ticker.replace(".", "-"))
@@ -356,14 +504,7 @@ def capture(root, goal, fetch=None):
             row["unavailable"] = "尚缺对应SEC发行人识别号"
             return row
         row["cik_hint"] = cik
-        sub_url, concept_url = urls(cik)
-        sub_raw = fetch(sub_url)
-        try:
-            concept_raw = fetch(concept_url)
-        except HTTPError as error:
-            if error.code != 404:
-                raise
-            concept_raw = None
+        sub_raw, concept_raw = _fetch_sec_pair(cik)
         row["sec"] = excerpts(sub_raw, concept_raw, goal)
         pred_cik = PREDECESSOR_CIK_HINTS.get(ticker)
         if (
@@ -371,14 +512,7 @@ def capture(root, goal, fetch=None):
             and pred_cik != cik
             and not any(f["form"] in ANNUAL_FORMS for f in row["sec"]["filings"])
         ):
-            pred_sub_url, pred_concept_url = urls(pred_cik)
-            pred_sub_raw = fetch(pred_sub_url)
-            try:
-                pred_concept_raw = fetch(pred_concept_url)
-            except HTTPError as error:
-                if error.code != 404:
-                    raise
-                pred_concept_raw = None
+            pred_sub_raw, pred_concept_raw = _fetch_sec_pair(pred_cik)
             row["sec"]["predecessor"] = excerpts(pred_sub_raw, pred_concept_raw, goal)
         return row
 

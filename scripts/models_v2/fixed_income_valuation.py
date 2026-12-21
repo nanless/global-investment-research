@@ -30,7 +30,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
-import inspect
 import json
 import math
 import re
@@ -105,11 +104,19 @@ from .non_equity_v2 import (
     reit_franchise_irr,
 )
 from .risk_cones import (
+    DtACIState,
     QUANTILE_LEVELS,
     _blended_conformal_quantiles,
+    harq_quarticity_attenuation,
+    symmetric_conformal_quantiles,
     walkforward_conformal_risk_cone,
 )
-from .scoring import crps_from_quantiles, gaussian_quantile_score, diebold_mariano
+from .scoring import (
+    crps_from_quantiles,
+    diebold_mariano,
+    gaussian_quantile_score,
+    pit_cdf_from_quantiles,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1084,37 +1091,6 @@ def _fast_etf_conformal_cone_pct(
     return out
 
 
-def _build_regime_axes_no_disk(
-    repo_root: Path,
-    *,
-    market_state: dict[str, Any],
-    gold_snapshot: dict[str, Any],
-    core_klines: dict[str, Any],
-    etfs_offshore_klines: dict[str, Any],
-    promotion_result: dict[str, Any],
-) -> dict[str, Any]:
-    """Compute 5 global regime axes strictly from already-loaded in-memory docs (zero extra disk reads)."""
-    sig = inspect.signature(regime_axes.build_regime_axes_from_repo)
-    kwargs: dict[str, Any] = {
-        "market_state": market_state,
-        "gold_snapshot": gold_snapshot,
-        "core_klines": core_klines,
-        "etfs_offshore_klines": etfs_offshore_klines,
-        "promotion_result": promotion_result,
-    }
-    if "allow_disk_reads" in sig.parameters:
-        kwargs["allow_disk_reads"] = False
-        return regime_axes.build_regime_axes_from_repo(repo_root, **kwargs)
-    # Prevent un-audited disk reads (e.g., edition_inventory/latest.json) inside replay closures.
-    kwargs["market_state"] = {k: v for k, v in market_state.items() if k != "edition_id"}
-    kwargs["gold_snapshot"] = {k: v for k, v in gold_snapshot.items() if k != "edition_id"}
-    axes_full = regime_axes.build_regime_axes_from_repo(repo_root, **kwargs)
-    real_ed = market_state.get("edition_id") or gold_snapshot.get("edition_id")
-    if real_ed:
-        axes_full["edition_id"] = str(real_ed)
-    return axes_full
-
-
 def _pit_backtest_rate_or_spread(
     series_map: dict[str, float],
     *,
@@ -1122,7 +1098,7 @@ def _pit_backtest_rate_or_spread(
     horizons: tuple[int, ...] = (5, 20),
     min_train: int = 70,
 ) -> dict[str, Any]:
-    """Strict PIT walk-forward backtest (H3 fix: min_train>=22, HLN-DM, realized h-day vol scaling)."""
+    """Strict PIT walk-forward backtest (min_train>=22, horizon-scaled DtACI, zero 4-stacked over-inflation)."""
     days = sorted(series_map.keys())
     raw_vals = [float(series_map[d]) for d in days]
     vals_bp = [v * 100.0 if is_yield_pct else v for v in raw_vals]
@@ -1130,6 +1106,19 @@ def _pit_backtest_rate_or_spread(
     # Hard lower bound >= 22 prevents any Python negative-index future leak!
     safe_min_train = max(int(min_train), 22)
     results: dict[str, Any] = {}
+
+    # Strictly causal 1-day differences and bias-corrected EWMA(0.94) / 5d variance (zero look-ahead)
+    d1_sq: list[float] = [0.0] * n
+    ewma_var: list[float] = [1e-4] * n
+    ewma_num = 0.0
+    ewma_den = 0.0
+    for k in range(1, n):
+        dk = vals_bp[k] - vals_bp[k - 1]
+        sq = dk * dk
+        d1_sq[k] = sq
+        ewma_num = 0.94 * ewma_num + sq
+        ewma_den = 0.94 * ewma_den + 1.0
+        ewma_var[k] = max(1e-4, ewma_num / ewma_den)
 
     for h in horizons:
         start_t = max(safe_min_train, h + 15)
@@ -1143,36 +1132,34 @@ def _pit_backtest_rate_or_spread(
         rw_sq_err: list[float] = []
         crps_mod: list[float] = []
         crps_rw: list[float] = []
+        pit_u_vals: list[float] = []
         cov80 = 0
         cov90 = 0
 
         matured_z: list[float] = []
-        pending: list[tuple[int, float, bool | None]] = []
-        # Exact analytical t6->Normal 80%-shoulder ratio (1.2816/1.1755 = 1.09) for multi-week horizons
-        aci_scale = 1.09 if h >= 15 else 1.0
+        pending: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+        dtaci = DtACIState(horizon=h)
         cached_ou: tuple[float, float] = (0.985, vals_bp[start_t])
 
         for t in range(start_t, n - h):
-            # 1. Release strictly settled observations (s_idx <= t)
+            # 1. Release strictly settled observations (s_idx <= t) with horizon-scaled DtACI (`gamma_k / h`)
             if pending:
-                still: list[tuple[int, float, bool | None]] = []
-                for s_idx, zv, hit80 in pending:
+                still: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+                for s_idx, zv, r80_base, issued_scales in pending:
                     if s_idx <= t:
                         matured_z.append(zv)
-                        if hit80 is not None:
-                            miss = 0.0 if hit80 else 1.0
-                            # Overlap-safe ACI floor: prevent a single quiet h-day block from collapsing cones
-                            aci_floor = 0.95 if (not is_yield_pct and h >= 15) else 0.78
-                            base_step = 0.05 if is_yield_pct else 0.08
-                            aci_step = base_step * math.sqrt(max(1.0, float(h)) / 5.0)
-                            aci_scale = max(aci_floor, min(2.35, aci_scale * math.exp(aci_step * (miss - 0.20))))
+                        eff_blk_now = min(len(matured_z), 180) / max(1.0, float(h))
+                        if eff_blk_now >= 15.0 and r80_base is not None and issued_scales is not None:
+                            dtaci.update(abs(zv), r80_base, issued_scales)
                     else:
-                        still.append((s_idx, zv, hit80))
+                        still.append((s_idx, zv, r80_base, issued_scales))
                 pending = still
 
-            # 2. Strictly PIT Kendall break-gated OU fit on data <= t every 5 steps (for h > 5)
+            # 2. Forecast center: zero-drift martingale for sovereign yields (near-unit-root levels),
+            #    strictly PIT Kendall break-gated OU mean reversion for credit spreads (h > 5).
             cur = vals_bp[t]
-            if h == 5:
+            phi = 0.995
+            if h == 5 or is_yield_pct:
                 pred_delta = 0.0
             else:
                 if (t - start_t) % 5 == 0:
@@ -1195,40 +1182,38 @@ def _pit_backtest_rate_or_spread(
             naive5_delta = (vals_bp[t] - vals_bp[t - 5]) * (h / 5.0)
             actual_delta = vals_bp[t + h] - cur
 
-            # 3. PIT responsive realized h-day dispersion (10d burst + 40d short + 120d long)
+            # 3. Clean causal EWMA(0.94) + HARQ-attenuated short-term vol (eliminates 4-stacked over-inflation!)
             d1_win = [vals_bp[k] - vals_bp[k - 1] for k in range(max(1, t - 21), t + 1)]
             sd_1d = math.sqrt(max(1e-4, sum(d * d for d in d1_win) / len(d1_win)))
             iid_sigma_h = sd_1d * math.sqrt(float(h))
-            d1_burst = d1_win[-10:]
-            burst_sigma_h = math.sqrt(max(1e-4, sum(d * d for d in d1_burst) / len(d1_burst))) * math.sqrt(float(h))
-            dh_short = [vals_bp[k] - vals_bp[k - h] for k in range(max(h, t - 40), t + 1)]
-            dh_long = [vals_bp[k] - vals_bp[k - h] for k in range(max(h, t - 120), t + 1)]
-            if len(dh_short) >= 10:
-                rms_s = math.sqrt(max(1e-4, sum(d * d for d in dh_short) / len(dh_short)))
-                rms_l = math.sqrt(max(1e-4, sum(d * d for d in dh_long) / len(dh_long)))
-                real_h = max(rms_s, 0.5 * rms_s + 0.5 * rms_l)
-                sigma_h = (
-                    max(iid_sigma_h, burst_sigma_h, real_h, rms_l)
-                    if not is_yield_pct
-                    else (0.55 * real_h + 0.45 * iid_sigma_h)
-                )
-            else:
-                sigma_h = max(iid_sigma_h, burst_sigma_h) if not is_yield_pct else iid_sigma_h
 
-            hit80_flag: bool | None = None
+            v_ewma = ewma_var[t]
+            v5_win = d1_sq[max(1, t - 4) : t + 1]
+            v5 = max(1e-4, sum(v5_win) / float(len(v5_win)))
+            att = harq_quarticity_attenuation(d1_sq[max(1, t - 21) : t + 1])
+            log_diff = math.log(v5) - math.log(v_ewma)
+            v_daily = v_ewma * math.exp(max(-0.50, min(0.50, att * (0.20 if h <= 5 else 0.10) * log_diff)))
+            sigma_h = max(1e-3, math.sqrt(v_daily * float(h)))
+
+            r80_for_q: float | None = None
+            scales_for_q: tuple[float, ...] | None = None
             if len(matured_z) >= 15:
-                wz = sorted(matured_z[-100:])
-                eff_blk = max(2.0, len(wz) / max(1.0, float(h)))
-                # Finite-effective-block predictive inflation sqrt(1 + 1/eff_blk) prevents multi-week undercoverage
-                finite_scale = math.sqrt(1.0 + 1.0 / eff_blk)
-                q_z, _ = _blended_conformal_quantiles(wz, horizon=h, aci_scale=aci_scale * finite_scale)
+                wz = matured_z[-180:]
+                eff_blk = len(wz) / max(1.0, float(h))
+                base_qz, _ = symmetric_conformal_quantiles(wz, horizon=h, aci_scale=1.0)
+                use_aci = eff_blk >= 15.0
+                if use_aci:
+                    r80_for_q = base_qz[0.90]
+                    scales_for_q = dtaci.snapshot_log_scales()
+                active_scale = dtaci.aci_scale if use_aci else 1.0
+                q_z = {q: base_qz[q] * active_scale for q in QUANTILE_LEVELS}
                 q_map = {q: pred_delta + q_z[q] * sigma_h for q in QUANTILE_LEVELS}
                 cm = crps_from_quantiles(actual_delta, q_map)
                 cb = gaussian_quantile_score(actual_delta, 0.0, iid_sigma_h)
                 crps_mod.append(cm)
                 crps_rw.append(cb)
-                hit80_flag = q_map[0.10] <= actual_delta <= q_map[0.90]
-                if hit80_flag:
+                pit_u_vals.append(round(pit_cdf_from_quantiles(actual_delta, q_map), 6))
+                if q_map[0.10] <= actual_delta <= q_map[0.90]:
                     cov80 += 1
                 if q_map[0.05] <= actual_delta <= q_map[0.95]:
                     cov90 += 1
@@ -1240,7 +1225,7 @@ def _pit_backtest_rate_or_spread(
                 rw_sq_err.append(actual_delta ** 2)
 
             if sigma_h > 1e-6:
-                pending.append((t + h, (actual_delta - pred_delta) / sigma_h, hit80_flag))
+                pending.append((t + h, max(-10.0, min(10.0, (actual_delta - pred_delta) / sigma_h)), r80_for_q, scales_for_q))
 
         m = len(mod_abs_err)
         if m < 10:
@@ -1259,6 +1244,7 @@ def _pit_backtest_rate_or_spread(
             "rw_crps_bp": round(sum(crps_rw) / m, 4),
             "coverage_80_pct": round(100.0 * cov80 / m, 2),
             "coverage_90_pct": round(100.0 * cov90 / m, 2),
+            "pit_u_values": pit_u_vals,
             "dm_vs_naive_5d_mse": diebold_mariano(mod_sq_err, n5_sq_err, horizon=h),
             "dm_vs_rw_mse": diebold_mariano(mod_sq_err, rw_sq_err, horizon=h),
             "dm_vs_rw_crps": diebold_mariano(crps_mod, crps_rw, horizon=h),
@@ -2720,30 +2706,35 @@ def evaluate_fixed_income_panoramic(
         bt20_items[0] if bt20_items else None
     )
     dm20_ref = (bt20_ref.get("dm_vs_rw_crps") or {}) if isinstance(bt20_ref, dict) else {}
-    promo_candidate: dict[str, Any] = {
-        **(bt20_ref or {}),
-        "target_id": "CN10Y" if bt20_ref else None,
-        "horizon": 20,
-        "n_eval": int(bt20_ref["samples"]) if bt20_ref else 0,
-        "coverage_pct": bt20_ref.get("coverage_80_pct") if bt20_ref else None,
-        "crps_skill_pct": dm20_ref.get("skill_pct"),
-        "dm_p_value": None if dm20_ref.get("significance_suppressed") else dm20_ref.get("p_value"),
-        "skill_positive": bool((dm20_ref.get("skill_pct") or 0.0) > 0.0),
-        "m_family": max(1, len(bt20_items)),
-        "market_type": "a_etf",
-        "is_economic_signal": False,
-    }
-    promotion_gate_status = promotion_gate.evaluate_promotion_gate(promo_candidate)
+    bt20_row = (
+        {
+            **bt20_ref,
+            "crps_skill_pct": dm20_ref.get("skill_pct"),
+            "dm_p_value": None if dm20_ref.get("significance_suppressed") else dm20_ref.get("p_value"),
+        }
+        if isinstance(bt20_ref, dict)
+        else None
+    )
     gold_doc = _load_json(root / "gold" / "data_snapshot.json")
-    axes_full = _build_regime_axes_no_disk(
-        root,
+    governance = regime_axes.build_track_governance_block(
+        bt20_row,
+        market_type="a_etf",
+        horizon=20,
+        m_family=max(1, len(bt20_items)),
+        is_economic_signal=False,
+        track_id="fixed_income",
+        edition_id=factors["edition_id"],
+        target_id="CN10Y" if bt20_ref else None,
+        model_version="fixed_income_pit_conformal_v2",
+        repo_root=root,
         market_state=ms_doc,
         gold_snapshot=gold_doc,
         core_klines=shard_docs.get("core.json") or {},
         etfs_offshore_klines=shard_docs.get("etfs_offshore.json") or {},
-        promotion_result=promotion_gate_status,
+        allow_disk_reads=False,
     )
-    regime_axes_summary = regime_axes.summarize_regime_axes(axes_full)
+    promotion_gate_status = governance["promotion_gate_status"]
+    regime_axes_summary = governance["regime_axes_summary"]
 
     return {
         "schema_version": "2.1",

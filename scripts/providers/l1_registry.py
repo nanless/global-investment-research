@@ -256,6 +256,104 @@ L1_OFFICIAL_SOURCES: dict[str, dict[str, Any]] = {
 }
 
 # ---------------------------------------------------------------------------
+# Extended Verified Zero-Cost L1 Official Sources (Wave 2 Additions)
+# Kept alongside the canonical Top-12 `L1_OFFICIAL_SOURCES` so strict Top-12
+# registry cardinality & rank invariants remain 100% preserved.
+# ---------------------------------------------------------------------------
+
+L1_EXTENDED_OFFICIAL_SOURCES: dict[str, dict[str, Any]] = {
+    "treasury_dts_tga": {
+        "id": "treasury_dts_tga",
+        "rank": 13,
+        "name": "US Treasury Daily Treasury Statement (DTS) Operating Cash Balance (TGA)",
+        "region": "US",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance",
+        ),
+        "latency_tag": "T+1_daily",
+        "pit_lag_days": 1,
+        "pit_release_clock": "16:00 ET (America/New_York) next US federal business day",
+        "parser_module": "scripts.providers.fiscal_data",
+        "parser_fn": "parse_tga_response",
+        "notes": "Daily TGA closing balance & cash flow changes supplementing weekly FRED WTREGEN.",
+    },
+    "cftc_disaggregated_cot": {
+        "id": "cftc_disaggregated_cot",
+        "rank": 14,
+        "name": "CFTC Disaggregated Futures-Only COT Open Data API (Metals/Energy/Ag Managed Money)",
+        "region": "US_GLOBAL",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://publicreporting.cftc.gov/resource/72hh-3qpy.json",
+        ),
+        "latency_tag": "T+3_weekly_lag",
+        "pit_lag_days": 3,
+        "pit_release_clock": "Friday 15:30 ET (America/New_York) for Tuesday snapshot (lag_days=3)",
+        "parser_module": "scripts.providers.l1_official_pack",
+        "parser_fn": "parse_cftc_disaggregated_cot_json",
+        "notes": "Keyless Socrata API for Gold/Silver/Copper/Crude Managed Money & Producer/Merchant positioning.",
+    },
+    "bis_sdmx_v2": {
+        "id": "bis_sdmx_v2",
+        "rank": 15,
+        "name": "BIS SDMX v2 Open Data API (Central Bank Policy Rates, EER, Credit-to-GDP Gap)",
+        "region": "GLOBAL",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0",
+            "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_EER/1.0",
+            "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CREDIT_GAP/1.0",
+        ),
+        "latency_tag": "T+1_to_quarterly",
+        "pit_lag_days": 1,
+        "pit_release_clock": "Monthly/Daily CET (Europe/Zurich) official BIS statistical publication",
+        "parser_module": "scripts.providers.l1_official_pack",
+        "parser_fn": "parse_bis_sdmx_v2_series",
+        "notes": "Zero-key SDMX v2 sovereign/central-bank cross-country policy rate and real effective exchange rate series.",
+    },
+    "boj_stat_api": {
+        "id": "boj_stat_api",
+        "rank": 16,
+        "name": "Bank of Japan Time-Series Statistics Open Data (JGB Yields, Monetary Base, Policy Rate)",
+        "region": "NON_US",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://www.stat-search.boj.or.jp/ssi/mtshtml/ir01_m_1_en.html",
+            "https://www.boj.or.jp/en/statistics/boj/other/mb/index.htm",
+        ),
+        "latency_tag": "T+1_daily_and_monthly",
+        "pit_lag_days": 1,
+        "pit_release_clock": "08:50 JST (Asia/Tokyo) Japan business days",
+        "parser_module": "scripts.providers.l1_official_pack",
+        "parser_fn": "parse_boj_stat_series",
+        "notes": "Direct BoJ statistical data complementing Japan MOF weekly foreign securities flow for yen carry-trade monitoring.",
+    },
+    "safe_gold_reserves": {
+        "id": "safe_gold_reserves",
+        "rank": 17,
+        "name": "China SAFE / PBOC Official Reserve Assets (Monthly Gold Reserves in 10k Fine Troy Oz)",
+        "region": "CN",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://www.safe.gov.cn/safe/2020/1204/17772.html",
+            "https://www.pbc.gov.cn/diaochatongjisi/116219/116319/index.html",
+        ),
+        "latency_tag": "T+7_monthly",
+        "pit_lag_days": 7,
+        "pit_release_clock": "7th of each month 16:00 CST (Asia/Shanghai) official SAFE/PBOC disclosure",
+        "parser_module": "scripts.non_equity_commodities",
+        "parser_fn": "capture_institutional",
+        "notes": "Official sovereign PBOC gold reserve tonnage & USD valuation disclosure supporting gold institutional track.",
+    },
+}
+
+# ---------------------------------------------------------------------------
 # L2 Probability Reference Sources (Strictly Non-L1 Advisory Only)
 # ---------------------------------------------------------------------------
 
@@ -416,10 +514,20 @@ L4_SUNSET_REGISTRY: dict[str, dict[str, Any]] = {
 
 
 def get_l1_source(source_id: str) -> dict[str, Any]:
-    """Return an L1 official source record by ID or raise KeyError."""
-    if source_id not in L1_OFFICIAL_SOURCES:
-        raise KeyError(f"Unknown L1 official source ID: {source_id!r}")
-    return dict(L1_OFFICIAL_SOURCES[source_id])
+    """Return an L1 official source record (Top-12 or extended) by ID or raise KeyError."""
+    if source_id in L1_OFFICIAL_SOURCES:
+        return dict(L1_OFFICIAL_SOURCES[source_id])
+    if source_id in L1_EXTENDED_OFFICIAL_SOURCES:
+        return dict(L1_EXTENDED_OFFICIAL_SOURCES[source_id])
+    raise KeyError(f"Unknown L1 official source ID: {source_id!r}")
+
+
+def all_l1_official_sources() -> dict[str, dict[str, Any]]:
+    """Return the combined catalog of Top-12 + extended verified zero-cost L1 official sources."""
+    return {
+        **{k: dict(v) for k, v in L1_OFFICIAL_SOURCES.items()},
+        **{k: dict(v) for k, v in L1_EXTENDED_OFFICIAL_SOURCES.items()},
+    }
 
 
 def get_l4_sunset_entry(sunset_id: str) -> dict[str, Any]:
@@ -448,6 +556,9 @@ def registry_summary() -> dict[str, Any]:
     return {
         "l1_official_count": len(L1_OFFICIAL_SOURCES),
         "l1_official_ids": list(L1_OFFICIAL_SOURCES.keys()),
+        "l1_extended_count": len(L1_EXTENDED_OFFICIAL_SOURCES),
+        "l1_extended_ids": list(L1_EXTENDED_OFFICIAL_SOURCES.keys()),
+        "l1_total_official_count": len(L1_OFFICIAL_SOURCES) + len(L1_EXTENDED_OFFICIAL_SOURCES),
         "l4_sunset_count": len(L4_SUNSET_REGISTRY),
         "l4_sunset_ids": list(L4_SUNSET_REGISTRY.keys()),
         "l2_reference_count": len(L2_REFERENCE_SOURCES),
@@ -459,12 +570,14 @@ def registry_summary() -> dict[str, Any]:
 
 
 __all__ = [
+    "L1_EXTENDED_OFFICIAL_SOURCES",
     "L1_OFFICIAL_SOURCES",
     "L1_OFFICIAL_TIER",
     "L2_PROBABILITY_TIER",
     "L2_REFERENCE_SOURCES",
     "L4_SUNSET_REGISTRY",
     "L4_SUNSET_STATUS",
+    "all_l1_official_sources",
     "get_l1_source",
     "get_l4_sunset_entry",
     "is_sunset_endpoint",

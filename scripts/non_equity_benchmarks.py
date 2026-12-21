@@ -10,22 +10,26 @@ import json
 import math
 from pathlib import Path
 from urllib.parse import urlencode
-from urllib.request import Request, build_opener, ProxyHandler
+from urllib.request import build_opener, ProxyHandler
 from zoneinfo import ZoneInfo
 
 if __package__:
     from . import non_equity_rates as common
     from .fetch_kline_data import parse_csindex_perf
+    from .gir_core import http_transport
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import non_equity_rates as common
     from fetch_kline_data import parse_csindex_perf
+    from gir_core import http_transport
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = Path("equity/state/non_equity_benchmarks")
 BJ = ZoneInfo("Asia/Shanghai")
 API = "https://www.csindex.com.cn/csindex-home/perf/index-perf"
+INCREMENTAL_LOOKBACK_DAYS = 60
+FETCH_TIMEOUT_SECONDS = 25
 PDF = "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/"
 NAMES = {
     "932047": "中证REITs全收益指数",
@@ -94,9 +98,114 @@ def series(raw, code, received):
     return dates
 
 
-def fetch(code, today):
-    # The two full calendar years span multiple rate and risk regimes.
-    start = date(today.year - 1, 1, 1)
+def _parse_csindex_trade_date(raw_td) -> date | None:
+    s = str(raw_td or "").strip()
+    if len(s) == 8 and s.isdigit():
+        try:
+            return date(int(s[:4]), int(s[4:6]), int(s[6:8]))
+        except ValueError:
+            return None
+    if len(s) >= 10 and s[4:5] == "-" and s[7:8] == "-":
+        try:
+            return date.fromisoformat(s[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _strip_csindex_boundary_padding(rows: list[dict]) -> list[dict]:
+    if len(rows) <= 1:
+        return list(rows)
+    marks = [tuple(r.get(k) for k in FLAGS) for r in rows]
+    if len(rows) == 2:
+        if marks[0] == marks[1]:
+            d0 = _parse_csindex_trade_date(rows[0].get("tradeDate"))
+            d1 = _parse_csindex_trade_date(rows[1].get("tradeDate"))
+            if d0 is not None and d0.weekday() >= 5 and (d1 is None or d1.weekday() < 5):
+                return [rows[1]]
+            if d1 is not None and d1.weekday() >= 5 and (d0 is None or d0.weekday() < 5):
+                return [rows[0]]
+            return [rows[1]]
+        return list(rows)
+    start_idx = 1 if marks[0] == marks[1] else 0
+    end_idx = len(rows) - 1 if marks[-1] == marks[-2] else len(rows)
+    return list(rows[start_idx:end_idx]) if start_idx < end_idx else [rows[min(start_idx, len(rows) - 1)]]
+
+
+def _latest_prior_trade_date(prior_raw: bytes | None) -> date | None:
+    if not prior_raw:
+        return None
+    try:
+        payload = json.loads(prior_raw)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict) or str(payload.get("code")) != "200":
+        return None
+    rows = payload.get("data")
+    if not isinstance(rows, list) or not rows:
+        return None
+    stripped = _strip_csindex_boundary_padding([r for r in rows if isinstance(r, dict)])
+    valid_dates = [
+        d for r in stripped if (d := _parse_csindex_trade_date(r.get("tradeDate"))) is not None
+    ]
+    return max(valid_dates) if valid_dates else None
+
+
+def merge_csindex_payloads(prior_raw: bytes | None, delta_raw: bytes, code: str) -> bytes:
+    """Merge an incremental 60-day CSIndex JSON payload onto a prior verified snapshot."""
+    if prior_raw is None:
+        return delta_raw
+    prior_payload = json.loads(prior_raw)
+    delta_payload = json.loads(delta_raw)
+    prior_rows = prior_payload.get("data")
+    delta_rows = delta_payload.get("data")
+    if str(prior_payload.get("code")) != "200" or not prior_rows:
+        return delta_raw
+    if str(delta_payload.get("code")) != "200" or not delta_rows:
+        raise ValueError(f"{code}中证指数增量回包无效")
+    if any(r.get("indexCode") != code or r.get("indexNameCnAll") != NAMES[code] for r in delta_rows):
+        raise ValueError("指数代码或名称不符")
+
+    by_date: dict[str, dict] = {}
+    for r in _strip_csindex_boundary_padding(prior_rows):
+        td = str(r.get("tradeDate") or "").strip()
+        if td:
+            by_date[td] = r
+    for r in _strip_csindex_boundary_padding(delta_rows):
+        td = str(r.get("tradeDate") or "").strip()
+        if td:
+            by_date[td] = r
+    merged = [by_date[k] for k in sorted(by_date)]
+    return json.dumps(
+        {"code": "200", "data": merged},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def fetch(
+    code,
+    today,
+    *,
+    start_date: date | None = None,
+    prior_raw: bytes | None = None,
+    fetcher=None,
+):
+    # Incremental fetch bounded by prior snapshot's latest trading date (never silently stitch >60d gaps);
+    # fall back to full 2-year window if prior snapshot is >180 days stale or has no valid dates.
+    if start_date is not None:
+        start = start_date
+    elif prior_raw is not None:
+        last_prior_date = _latest_prior_trade_date(prior_raw)
+        if last_prior_date is None or (today - last_prior_date).days > 180:
+            start = date(today.year - 1, 1, 1)
+        else:
+            start = min(
+                today - timedelta(days=INCREMENTAL_LOOKBACK_DAYS),
+                last_prior_date - timedelta(days=7),
+            )
+    else:
+        start = date(today.year - 1, 1, 1)
     url = (
         API
         + "?"
@@ -108,29 +217,44 @@ def fetch(code, today):
             )
         )
     )
-    request = Request(
-        url,
-        headers={
-            "Referer": "https://www.csindex.com.cn/",
-            "User-Agent": "Mozilla/5.0",
-            "Accept": "application/json",
-        },
+    headers = {
+        "Referer": "https://www.csindex.com.cn/",
+        "User-Agent": "Mozilla/5.0",
+        "Accept": "application/json",
+    }
+    problem = "RuntimeError"
+    attempts = (
+        [(fetcher, None)]
+        if fetcher is not None
+        else [
+            (None, build_opener(ProxyHandler({})).open),
+            (None, None),
+        ]
     )
-    for opener in [
-        build_opener(ProxyHandler({})),
-        build_opener(),
-        build_opener(ProxyHandler({})),
-    ]:
+    for custom_fetcher, custom_opener in attempts:
         try:
-            with opener.open(request, timeout=12) as res:
-                data = res.read()
+            if custom_fetcher is not None:
+                raw_data = custom_fetcher(url)
+            else:
+                raw_data = http_transport.fetch_bytes(
+                    url,
+                    headers=headers,
+                    timeout=FETCH_TIMEOUT_SECONDS,
+                    retries=2,
+                    opener=custom_opener,
+                )
             stamp = datetime.now(timezone.utc)
-            series(data, code, stamp)
+            merged_data = (
+                merge_csindex_payloads(prior_raw, raw_data, code)
+                if prior_raw is not None
+                else raw_data
+            )
+            series(merged_data, code, stamp)
             return {
                 "received_at": stamp.isoformat(),
                 "url": url,
-                "sha256": common.sha(data),
-            }, data
+                "sha256": common.sha(merged_data),
+            }, merged_data
         except (OSError, ValueError, KeyError) as exc:
             problem = type(exc).__name__
     return {
@@ -373,8 +497,20 @@ def capture(root=ROOT):
     root = Path(root)
     d = root / DIR
     today = datetime.now(BJ).date()
+    prior_raws: dict[str, bytes] = {}
+    with state_read_lock(root):
+        latest_path = d / "latest.json"
+        if latest_path.exists():
+            try:
+                prev_idx = json.loads(latest_path.read_bytes())
+                if prev_idx.get("captures"):
+                    _, prior_raws = common.read_archive(d, prev_idx["sha256"])
+            except (OSError, ValueError, KeyError):
+                prior_raws = {}
     with ThreadPoolExecutor(max_workers=2) as ex:
-        results = dict(zip(NAMES, ex.map(lambda c: fetch(c, today), NAMES)))
+        results = dict(
+            zip(NAMES, ex.map(lambda c: fetch(c, today, prior_raw=prior_raws.get(c)), NAMES))
+        )
     with state_write_lock(root):
         latest = d / "latest.json"
         p = json.loads(latest.read_bytes()) if latest.exists() else {"captures": []}

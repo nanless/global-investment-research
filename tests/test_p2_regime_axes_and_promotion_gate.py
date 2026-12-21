@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+import inspect
 import json
 import tempfile
 import math
@@ -18,13 +19,17 @@ import re
 import unittest
 from unittest.mock import patch
 
+from scripts import publish_site
 from scripts.models_v2 import (
     ashare_valuation,
+    commodity_valuation,
+    fixed_income_valuation,
     fx_accounting,
     global_all_assets,
     global_satellite_factors as gsf,
     global_satellite_valuation as gsv,
     hk_valuation,
+    promotion_evidence as pe,
     promotion_gate as pg,
     regime_axes as ra,
     us_valuation,
@@ -518,12 +523,27 @@ class PhaseP2EquityValuationFixesTests(unittest.TestCase):
         }
         for mod in (ashare_valuation, us_valuation, hk_valuation, gsv):
             self.assertEqual(mod.LIVE_DRIFT_SHRINK_5D, 0.0, mod.__name__)
+            sig = inspect.signature(mod._apply_factor_to_cone)
             c5 = mod._apply_factor_to_cone(dummy_cone, horizon=5, drift_pct=4.5, vol_mult=1.20, tail_skew=-0.10)
             c20 = mod._apply_factor_to_cone(dummy_cone, horizon=20, drift_pct=4.5, vol_mult=1.20, tail_skew=-0.10)
             self.assertEqual(c5["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
             self.assertEqual(c5["factor_adjusted"]["median_pct"], 0.0, mod.__name__)
-            self.assertGreater(c20["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
             self.assertGreater(c5["factor_adjusted"]["eff_vol_multiplier"], 1.0, mod.__name__)
+            if "direction_mode" in sig.parameters:
+                self.assertEqual(c20["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
+                self.assertEqual(c20["factor_adjusted"]["direction_mode"], "vol_only", mod.__name__)
+                c5_p = mod._apply_factor_to_cone(
+                    dummy_cone, horizon=5, drift_pct=4.5, vol_mult=1.20, tail_skew=-0.10,
+                    direction_mode="promoted_directional",
+                )
+                c20_p = mod._apply_factor_to_cone(
+                    dummy_cone, horizon=20, drift_pct=4.5, vol_mult=1.20, tail_skew=-0.10,
+                    direction_mode="promoted_directional",
+                )
+                self.assertEqual(c5_p["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
+                self.assertGreater(c20_p["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
+            else:
+                self.assertGreater(c20["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
 
     def test_hk_5d_zero_drift_direct_scoring_dm_and_governance_attached(self) -> None:
         res = hk_valuation.evaluate_hk_panoramic(REPO_ROOT, include_backtest=True)
@@ -868,6 +888,316 @@ class PhaseP2EquityValuationFixesTests(unittest.TestCase):
             self.assertIn("regime_axes_summary", card, card["track_id"])
             if card["track_id"] == "commodities":
                 self.assertEqual(card["gold_dual_track"], gaa["gold_dual_track"])
+
+
+class Wave2TrackCPromotionEvidenceAndVolConeTests(unittest.TestCase):
+    def test_orthogonal_vol_cone_promoted_preserves_vol_only_direction_mode_and_unpromoted_tier(self) -> None:
+        # Candidate passing G1 + G2 + G3 + G4(DM+BH-FDR) + G6(perturbation retention),
+        # but lacking directional G5 economic strategy (no Sharpe/positions/returns).
+        # MUST yield vol_cone_promoted=True while STRICTLY keeping promoted=False, direction_mode="vol_only"!
+        cand = _passing_promotion_candidate()
+        cand["track_id"] = "commodities"
+        cand["edition_id"] = "2026-12-21_1800"
+        cand["target_id"] = "cmd_XAU"
+        cand["model_version"] = "commodities_pit_conformal_v2"
+        cand["pit_timestamps"] = [("2026-01-01T08:00:00+08:00", "2026-01-01T15:00:00+08:00")] * cand["n_eval"]
+        # Remove directional economic strategy fields (G5 fails, G4c DSR fails)
+        cand.pop("gross_ann_return_pct")
+        cand.pop("ann_vol_pct")
+        cand.pop("ann_turnover")
+        cand.pop("sharpe_ratio")
+        cand.pop("stress_mdd_pct")
+        cand.pop("benchmark_stress_mdd_pct")
+
+        verdict = pg.evaluate_promotion_gate(cand)
+        self.assertTrue(verdict["vol_cone_promoted"], verdict["vol_cone_failed_gates"])
+        self.assertEqual(verdict["vol_cone_failed_gates"], [])
+        self.assertTrue(all(g["passed"] for g in verdict["vol_cone_gates"].values()))
+        # CRITICAL RED-TEAM GUARDRAIL: directional fields remain 100% untouched!
+        self.assertFalse(verdict["promoted"])
+        self.assertEqual(verdict["direction_mode"], "vol_only")
+        self.assertIn(verdict["tier"], {"shadow_suppressed", "lab_exploratory"})
+
+        # verified_verdict verifies vol_cone_promoted & rejects tampering
+        self.assertTrue(pg.verified_verdict("commodities", verdict, edition="2026-12-21_1800"))
+        tampered = {**verdict, "vol_cone_promoted": False}
+        self.assertFalse(pg.verified_verdict("commodities", tampered, edition="2026-12-21_1800"))
+
+        # P1-1(a): vol_cone_promoted=True MUST enforce non-empty identity binding AND full len(pit_timestamps) == n_eval!
+        for bad_override in (
+            {"target_id": ""},
+            {"target_id": None},
+            {"edition_id": ""},
+            {"model_version": "   "},
+            {"pit_timestamps": cand["pit_timestamps"][:-1]},
+            {"pit_timestamps": [("2026-01-01T08:00:00+08:00", "2026-01-01T15:00:00+08:00")]},
+        ):
+            bad_cand = {**cand, **bad_override}
+            bad_verdict = pg.evaluate_promotion_gate(bad_cand)
+            self.assertTrue(bad_verdict["vol_cone_promoted"])
+            self.assertFalse(
+                pg.verified_verdict("commodities", bad_verdict),
+                f"Expected verified_verdict to reject vol_cone_promoted with {bad_override!r}",
+            )
+
+        # P1-1(b): out-of-range / NaN / non-numeric family_p_values ALWAYS fails gate4 even when m_family=1!
+        for bad_fps in (
+            [0.001, 1.5],
+            [-0.01, 0.001],
+            [0.001, float("nan")],
+            [0.001, float("inf")],
+            [0.001, "0.02"],
+            [],
+        ):
+            cand_bad_fp = {**_passing_promotion_candidate(), "family_p_values": bad_fps, "m_family": 1}
+            g4_bad = pg.gate4_skill_and_multiple_testing(cand_bad_fp)
+            self.assertFalse(g4_bad["passed"], f"gate4 must fail closed on family_p_values={bad_fps!r}")
+            self.assertEqual(g4_bad["bh_q_value"], 1.0, f"bh_q_value must be 1.0 on {bad_fps!r}")
+            v_bad_fp = pg.evaluate_promotion_gate(cand_bad_fp)
+            self.assertFalse(v_bad_fp["promoted"], f"promoted must be False on {bad_fps!r}")
+            self.assertFalse(v_bad_fp["vol_cone_promoted"], f"vol_cone_promoted must be False on {bad_fps!r}")
+
+        # P1-1(c): publish_site._audit_single_promotion_verdict rejects forged vol_cone_promoted=True
+        # and accepts genuine verified vol_cone_promoted=True!
+        self.assertIn("vol_cone_promoted", publish_site._PROMOTION_VERDICT_KEYS)
+        self.assertIn("vol_cone_gates", publish_site._PROMOTION_VERDICT_KEYS)
+        self.assertIn("vol_cone_failed_gates", publish_site._PROMOTION_VERDICT_KEYS)
+        # Genuine verified vol_cone_promoted=True passes publish_site audit!
+        publish_site._audit_single_promotion_verdict(
+            "commodities", verdict, gold_red_light=False, promotion_gate_mod=pg
+        )
+        # Forged vol_cone_promoted=True without candidate_report fails closed!
+        forged_no_ev = {
+            "promoted": False,
+            "direction_mode": "vol_only",
+            "tier": "lab_exploratory",
+            "vol_cone_promoted": True,
+            "vol_cone_gates": verdict["vol_cone_gates"],
+            "vol_cone_failed_gates": [],
+        }
+        with self.assertRaises(RuntimeError):
+            publish_site._audit_single_promotion_verdict(
+                "commodities", forged_no_ev, gold_red_light=False, promotion_gate_mod=pg
+            )
+        # Forged vol_cone_promoted=True with failing candidate_report fails closed!
+        forged_fail_ev = {**verdict, "candidate_report": {**cand, "perturbation_scores": {"0.8x": 0.2, "1.0x": 1.0, "1.2x": 0.9}}}
+        with self.assertRaises(RuntimeError):
+            publish_site._audit_single_promotion_verdict(
+                "commodities", forged_fail_ev, gold_red_light=False, promotion_gate_mod=pg
+            )
+        # Forged vol_cone_promoted=True with truncated pit_timestamps fails closed!
+        forged_trunc = pg.evaluate_promotion_gate({**cand, "pit_timestamps": cand["pit_timestamps"][:1]})
+        with self.assertRaises(RuntimeError):
+            publish_site._audit_single_promotion_verdict(
+                "commodities", forged_trunc, gold_red_light=False, promotion_gate_mod=pg
+            )
+
+        # Perturbation cliff (<70% retention) blocks vol_cone_promoted
+        cand_cliff = {**cand, "perturbation_scores": {"0.8x": 0.45, "1.0x": 1.0, "1.2x": 0.90}}
+        v_cliff = pg.evaluate_promotion_gate(cand_cliff)
+        self.assertFalse(v_cliff["vol_cone_promoted"])
+        self.assertIn("G6_perturbation_retention", v_cliff["vol_cone_failed_gates"])
+
+    def test_promotion_evidence_builder_generates_genuine_g1_g6_and_fails_closed_on_leak(self) -> None:
+        n_eval = 200
+        h = 5
+        n_blocks = n_eval // h  # 40 >= 20
+        base_day = date(2025, 1, 2)
+        eval_dates = [(base_day + timedelta(days=i)).isoformat() for i in range(n_eval)]
+        pit_u: list[float] = []
+        for b in range(n_blocks):
+            u_val = (b + 0.5) / float(n_blocks)
+            pit_u.extend([u_val] * h)
+        loss_bench = [1.00 + 0.04 * math.sin(i * 0.5) for i in range(n_eval)]
+        loss_model = [0.76 + 0.03 * math.sin(i * 0.5) for i in range(n_eval)]
+
+        ev = pe.build_promotion_candidate_evidence(
+            track_id="fixed_income",
+            edition_id="2026-12-21_1800",
+            target_id="CN10Y",
+            model_version="fixed_income_pit_conformal_v2",
+            horizon=h,
+            eval_dates=eval_dates,
+            canary_full_series=[0.11, -0.22, 0.33, 0.44, -0.55],
+            canary_truncated_series=[0.11, -0.22, 0.33],
+            realized_vol_60d=[8.5, 11.2, 18.4, 12.0],
+            max_drawdown_pct=12.5,
+            coverage=0.80,
+            pit_u_values=pit_u,
+            loss_model=loss_model,
+            loss_bench=loss_bench,
+            family_p_values=[0.001, 0.025, 0.40],
+            family_target_index=0,
+            perturbation_scores={"0.8x": 0.90, "1.0x": 1.00, "1.2x": 0.88},
+            market_type="a_etf",
+            is_economic_signal=False,
+            bootstrap_n_boot=250,
+        )
+        self.assertTrue(ev["pit_timestamp_ok"])
+        self.assertEqual(ev["truncation_canary_max_abs_diff"], 0.0)
+        self.assertEqual(len(ev["pit_timestamps"]), n_eval)
+        self.assertIn("stationary_bootstrap_ci", ev)
+        self.assertTrue(ev["stationary_bootstrap_ci"]["ci_excludes_zero"])
+
+        verdict = pg.evaluate_promotion_gate(ev)
+        self.assertTrue(verdict["vol_cone_promoted"], verdict["vol_cone_failed_gates"])
+        self.assertFalse(verdict["promoted"])
+        self.assertEqual(verdict["direction_mode"], "vol_only")
+        self.assertTrue(pg.verified_verdict("fixed_income", verdict, edition="2026-12-21_1800"))
+
+        # Inject truncation leak -> fails closed on G1 and vol_cone_promoted
+        ev_leak = pe.build_promotion_candidate_evidence(
+            track_id="fixed_income",
+            edition_id="2026-12-21_1800",
+            target_id="CN10Y",
+            model_version="fixed_income_pit_conformal_v2",
+            horizon=h,
+            eval_dates=eval_dates,
+            canary_full_series=[0.11, -0.22, 0.33, 0.44, -0.55],
+            canary_truncated_series=[0.11, -0.22, 0.331],
+            realized_vol_60d=[8.5, 18.4],
+            max_drawdown_pct=12.5,
+            coverage=0.80,
+            pit_u_values=pit_u,
+            loss_model=loss_model,
+            loss_bench=loss_bench,
+            m_family=3,
+            perturbation_scores={"0.8x": 0.90, "1.0x": 1.00, "1.2x": 0.88},
+            compute_bootstrap=False,
+        )
+        self.assertGreater(ev_leak["truncation_canary_max_abs_diff"], 0.0)
+        v_leak = pg.evaluate_promotion_gate(ev_leak)
+        self.assertFalse(v_leak["vol_cone_promoted"])
+        self.assertIn("G1_pit_canary", v_leak["vol_cone_failed_gates"])
+
+    def test_regime_axes_institutional_signals_and_deduplicated_track_governance(self) -> None:
+        # 1. Duplicated _build_regime_axes_no_disk deleted from commodity_valuation & fixed_income_valuation
+        self.assertFalse(hasattr(commodity_valuation, "_build_regime_axes_no_disk"))
+        self.assertFalse(hasattr(fixed_income_valuation, "_build_regime_axes_no_disk"))
+
+        # 2. Live build_regime_axes_from_repo wires all 5 zero-new-source institutional signals
+        live = ra.build_regime_axes_from_repo(REPO_ROOT)
+        self.assertEqual(live["direction_mode"], "vol_only")
+        self.assertEqual(live["axis_count"], 5)
+        inst = live.get("institutional_signals")
+        self.assertIsInstance(inst, dict)
+        self.assertEqual(
+            set(inst.keys()),
+            {
+                "vol_control_flow",
+                "variance_risk_premium",
+                "month_end_rebalance_60_40",
+                "all_a_broken_net",
+                "pboc_counter_cyclical_factor",
+            },
+        )
+        self.assertEqual(inst["vol_control_flow"]["status"], "ok")
+        self.assertIn("vrp_vol_pts", inst["variance_risk_premium"])
+        self.assertIn("direction", inst["month_end_rebalance_60_40"])
+        self.assertEqual(inst["all_a_broken_net"]["status"], "ok")
+
+        # 3. build_track_governance_block binds track_id/edition_id/target_id/model_version pre-evaluation
+        gov = ra.build_track_governance_block(
+            {"n_obs": 120, "horizon": 20, "coverage_80_pct": 79.0, "crps_skill_vs_rw_pct": 1.2},
+            live,
+            track_id="commodities",
+            edition_id="2026-12-21_1800",
+            target_id="cmd_XAU",
+            model_version="commodities_pit_conformal_v2",
+        )
+        verdict = gov["promotion_gate_status"]
+        cand = verdict["candidate_report"]
+        self.assertEqual(cand["track_id"], "commodities")
+        self.assertEqual(cand["edition_id"], "2026-12-21_1800")
+        self.assertEqual(cand["target_id"], "cmd_XAU")
+        self.assertEqual(cand["model_version"], "commodities_pit_conformal_v2")
+        self.assertTrue(pg.verified_verdict("commodities", verdict, edition="2026-12-21_1800"))
+
+    def test_w2_r2_commodity_and_satellite_vol_only_cone_winsorization_dtaci_and_mtd_alignment(self) -> None:
+        # P1-3: Commodity & Global Satellite _apply_factor_to_cone default to vol_only across ALL horizons!
+        dummy_cone = {
+            "bars_used": 200,
+            "uses_exog_rv": False,
+            "forecast_ann_vol_pct": 18.0,
+            "cone_return_pct": {"p05": -4.0, "p10": -3.0, "p25": -1.5, "p50": 0.0, "p75": 1.5, "p90": 3.0, "p95": 4.0},
+            "cvar_05_pct": -5.2,
+            "evaluation": {},
+        }
+        for mod in (commodity_valuation, gsv):
+            for h in (5, 20, 60):
+                c_def = mod._apply_factor_to_cone(dummy_cone, horizon=h, drift_pct=6.0, vol_mult=1.25, tail_skew=-0.10)
+                self.assertEqual(c_def["factor_adjusted"]["direction_mode"], "vol_only", (mod.__name__, h))
+                self.assertEqual(c_def["factor_adjusted"]["eff_drift_pct"], 0.0, (mod.__name__, h))
+                self.assertEqual(c_def["factor_adjusted"]["median_pct"], 0.0, (mod.__name__, h))
+            c5_p = mod._apply_factor_to_cone(
+                dummy_cone, horizon=5, drift_pct=6.0, vol_mult=1.25, tail_skew=-0.10,
+                direction_mode="promoted_directional",
+            )
+            c20_p = mod._apply_factor_to_cone(
+                dummy_cone, horizon=20, drift_pct=6.0, vol_mult=1.25, tail_skew=-0.10,
+                direction_mode="promoted_directional",
+            )
+            self.assertEqual(c5_p["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
+            self.assertGreater(c20_p["factor_adjusted"]["eff_drift_pct"], 0.0, mod.__name__)
+
+        # P2-1: Extreme jump / suspension streak does not overflow math.exp and respects eff_blocks >= 15 DtACI guard
+        bars_jump = []
+        px = 100.0
+        base_day = date(2025, 1, 2)
+        for i in range(180):
+            if i == 110:
+                px *= 50.0  # Extreme 50x shock after low-vol plateau
+            else:
+                px *= math.exp(0.0005 * math.sin(i * 0.4))
+            bars_jump.append([(base_day + timedelta(days=i)).isoformat(), px, px * 1.005, px * 0.995, px])
+        c_cmd = commodity_valuation._fast_walkforward_conformal_cone(bars_jump, horizon=20)
+        c_sat = gsv.walkforward_gjr_har_x_cone(bars_jump, horizon=20)
+        self.assertIsNotNone(c_cmd)
+        self.assertIsNotNone(c_sat)
+        for cone in (c_cmd, c_sat):
+            self.assertTrue(math.isfinite(cone["cvar_05_pct"]))
+            for val in cone["cone_return_pct"].values():
+                self.assertTrue(math.isfinite(val))
+
+        # P2-2: _extract_track_governance preserves non-empty mismatched track_id/edition_id without re-eval
+        # so audit_track_reports fails closed, while still binding genuinely missing metadata.
+        mismatch_verdict = pg.evaluate_promotion_gate({
+            "track_id": "wrong_track",
+            "edition_id": "2026-12-21_1800",
+            "target_id": "X",
+        })
+        fallback_axes = ra.compute_global_regime_axes({})
+        with patch.object(pg, "evaluate_promotion_gate", wraps=pg.evaluate_promotion_gate) as spy_eval:
+            out_mismatch = global_all_assets._extract_track_governance(
+                {"promotion_gate_status": mismatch_verdict, "regime_axes_summary": fallback_axes},
+                fallback_axes,
+                market_type="a_etf",
+                track_id="commodities",
+                edition_id="2026-12-21_1800",
+            )
+            self.assertEqual(spy_eval.call_count, 0)
+            self.assertEqual(out_mismatch["promotion_gate_status"]["candidate_report"]["track_id"], "wrong_track")
+            self.assertFalse(pg.verified_verdict("commodities", out_mismatch["promotion_gate_status"], edition="2026-12-21_1800"))
+
+        missing_verdict = pg.evaluate_promotion_gate({"code": "cmd_XAU"})
+        out_bound = global_all_assets._extract_track_governance(
+            {"promotion_gate_status": missing_verdict, "regime_axes_summary": fallback_axes},
+            fallback_axes,
+            market_type="a_etf",
+            track_id="commodities",
+            edition_id="2026-12-21_1800",
+        )
+        self.assertTrue(pg.verified_verdict("commodities", out_bound["promotion_gate_status"], edition="2026-12-21_1800"))
+
+        # P2-4: _build_institutional_signals requires same YYYY-MM for spx_bars and tlt_bars
+        spx_dec = [["2026-11-30", 100, 100, 100, 100], ["2026-12-10", 105, 105, 105, 105]]
+        tlt_nov = [["2026-10-30", 90, 90, 90, 90], ["2026-11-28", 92, 92, 92, 92]]
+        tlt_dec = [["2026-11-30", 92, 92, 92, 92], ["2026-12-10", 90, 90, 90, 90]]
+        sig_mismatch = ra._build_institutional_signals(spx_dec, tlt_nov, 18.0, {}, {})
+        self.assertEqual(sig_mismatch["month_end_rebalance_60_40"]["status"], "missing")
+        sig_aligned = ra._build_institutional_signals(spx_dec, tlt_dec, 18.0, {}, {})
+        self.assertNotEqual(sig_aligned["month_end_rebalance_60_40"].get("status"), "missing")
+        self.assertIn("direction", sig_aligned["month_end_rebalance_60_40"])
 
 
 if __name__ == "__main__":

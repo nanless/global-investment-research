@@ -3835,6 +3835,7 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
             state_as_of_dt = None
 
     pb = BASE_DIR / "state" / "RSI_PLAYBOOK.md"
+    pb_text: str | None = None
     if not pb.exists():
         errs.append("Gate 4 失败：缺少 state/RSI_PLAYBOOK.md")
     else:
@@ -3872,6 +3873,86 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
                 if "gold_source_receipt_sha256" in json.dumps(data):
                     raise ValueError("权益复核引用黄金签收，需要完整仓库复核摘要")
             errs.extend(f"Gate 4 失败：{error}" for error in _check_rsi_metrics(data))
+            if pb_text is not None and isinstance(data, dict) and isinstance(data.get("runs"), list) and data["runs"]:
+                runs_list = data["runs"]
+                if isinstance(runs_list[-1], dict):
+                    expected_n = len(runs_list)
+                    expected_id = str(runs_list[-1].get("run_id", "")).strip()
+                    raw_interval = data.get("meta_review_interval_runs", 10)
+                    if raw_interval is None:
+                        raw_interval = 10
+                    interval: int | None = None
+                    if isinstance(raw_interval, bool) or isinstance(raw_interval, float):
+                        errs.append(
+                            f"Gate 4 失败：state/rsi_metrics.json meta_review_interval_runs 须为正整数（实得 {raw_interval!r}）"
+                        )
+                    else:
+                        try:
+                            parsed_interval = int(raw_interval)
+                        except (TypeError, ValueError):
+                            errs.append(
+                                f"Gate 4 失败：state/rsi_metrics.json meta_review_interval_runs 须为正整数（实得 {raw_interval!r}）"
+                            )
+                        else:
+                            if parsed_interval < 1:
+                                errs.append(
+                                    f"Gate 4 失败：state/rsi_metrics.json meta_review_interval_runs 须为正整数（实得 {raw_interval!r}）"
+                                )
+                            else:
+                                interval = parsed_interval
+
+                    if interval is not None:
+                        expected_cycle = ((expected_n - 1) % interval) + 1
+                        expected_next_meta = ((expected_n // interval) + 1) * interval
+                        is_real_pb = (
+                            len(pb_text.splitlines()) > 10
+                            or any(marker in pb_text for marker in ("持续复盘", "RSI", "第四部分", "Section IV", "研究与发布核对"))
+                        )
+                        pb_m = re.search(
+                            r"截至第\s*(\d+)\s*次复核\s*`([^`]+)`\s*·\s*新周期\s*(\d+)\s*/\s*(\d+)",
+                            pb_text,
+                        )
+                        if pb_m:
+                            pb_n, pb_id = int(pb_m.group(1)), pb_m.group(2).strip()
+                            pb_cycle, pb_interval = int(pb_m.group(3)), int(pb_m.group(4))
+                            if (pb_n, pb_id, pb_cycle, pb_interval) != (expected_n, expected_id, expected_cycle, interval):
+                                errs.append(
+                                    f"Gate 4 失败：state/RSI_PLAYBOOK.md 标题记录为第 {pb_n} 次 `{pb_id}` · 新周期 {pb_cycle}/{pb_interval}，"
+                                    f"与 state/rsi_metrics.json 实际第 {expected_n} 次 `{expected_id}` · 新周期 {expected_cycle}/{interval} 不一致"
+                                )
+                        elif is_real_pb:
+                            errs.append(
+                                f"Gate 4 失败：state/RSI_PLAYBOOK.md 缺少标题复核计数行（应为第 {expected_n} 次 `{expected_id}` · 新周期 {expected_cycle} / {interval}）"
+                            )
+                        footer_full = re.search(
+                            r"截至\s*`([^`]+)`\s*累计\s*\*\*(\d+)\*\*\s*次独立复核（新周期\s*(\d+)\s*/\s*(\d+)，下次总复盘触发点为第\s*(\d+)\s*刊）",
+                            pb_text,
+                        )
+                        if footer_full:
+                            f_id = footer_full.group(1).strip()
+                            f_n = int(footer_full.group(2))
+                            f_cycle = int(footer_full.group(3))
+                            f_interval = int(footer_full.group(4))
+                            f_next_meta = int(footer_full.group(5))
+                            if (f_n, f_id, f_cycle, f_interval, f_next_meta) != (
+                                expected_n, expected_id, expected_cycle, interval, expected_next_meta
+                            ):
+                                errs.append(
+                                    f"Gate 4 失败：state/RSI_PLAYBOOK.md 第四节计数为 `{f_id}` 第 {f_n} 次 · 新周期 {f_cycle}/{f_interval} · 第 {f_next_meta} 刊，"
+                                    f"与 state/rsi_metrics.json 实际 `{expected_id}` 第 {expected_n} 次 · 新周期 {expected_cycle}/{interval} · 第 {expected_next_meta} 刊不一致"
+                                )
+                        else:
+                            footer_m = re.search(
+                                r"截至\s*`([^`]+)`\s*累计\s*\*\*(\d+)\*\*\s*次独立复核",
+                                pb_text,
+                            )
+                            if footer_m:
+                                f_id, f_n = footer_m.group(1).strip(), int(footer_m.group(2))
+                                if (f_n, f_id) != (expected_n, expected_id):
+                                    errs.append(
+                                        f"Gate 4 失败：state/RSI_PLAYBOOK.md 第四节计数为 `{f_id}` 第 {f_n} 次，"
+                                        f"与 state/rsi_metrics.json 实际 `{expected_id}` 第 {expected_n} 次不一致"
+                                    )
         except (OSError, ValueError) as exc:
             errs.append(f"Gate 4 失败：rsi_metrics.json 解析失败: {exc}")
 

@@ -47,6 +47,58 @@ DOCUMENT_QUERY_KEYS = {
 }
 
 
+_CONTINUOUS_CLOSES = {
+    "a-share": time(14, 57),
+    "hk-stock": time(16, 0),
+    "us-stock": time(16, 0),
+}
+_MARKET_TO_VENUE = {
+    **quote_sessions.CASH_INDEX_MARKETS,
+    "jp_stock": "jp-stock",
+    "de_stock": "de-stock",
+    "euro_stock": "euro-stock",
+    "fr_stock": "fr-stock",
+    "uk_stock": "uk-stock",
+    "tw_stock": "tw-stock",
+    "kr_stock": "kr-stock",
+    "in_stock": "in-stock",
+}
+
+
+def _venue_session_bounds(day, venue, overrides):
+    rules = quote_sessions._session_types(day.isoformat(), venue, overrides)
+    special = quote_sessions.SPECIAL_SESSIONS.get((venue, day))
+    if special is not None:
+        start, close = special
+        return start, close, None, None
+    start = quote_sessions.CASH_REGULAR_OPENS[venue]
+    continuous_close = _CONTINUOUS_CLOSES.get(venue) or quote_sessions.regular_close_for_day(venue, day)
+    if "half_day" in rules:
+        close = min(continuous_close, quote_sessions.HALF_DAY_CLOSES.get(venue, continuous_close))
+    else:
+        close = continuous_close
+    midday = quote_sessions.MORNING_CLOSES.get(venue)
+    resume = quote_sessions.AFTERNOON_OPENS.get(venue)
+    return start, close, midday, resume
+
+
+def _venue_session_phase(moment, venue, overrides):
+    zone = ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[venue][0])
+    local = moment.astimezone(zone)
+    day = local.date()
+    if not quote_sessions.closing_quote_available(day.isoformat(), venue, day.isoformat(), overrides):
+        return "closed_day"
+    start, close, midday, resume = _venue_session_bounds(day, venue, overrides)
+    clock_now = local.time()
+    if clock_now < start:
+        return "pre_market"
+    if clock_now >= close:
+        return "after_hours"
+    if midday is not None and resume is not None and midday <= clock_now < resume:
+        return "midday_break"
+    return "regular_session"
+
+
 def _first_regular_trade(moment, venue, overrides):
     zone = ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[venue][0])
     local = moment.astimezone(zone)
@@ -54,36 +106,53 @@ def _first_regular_trade(moment, venue, overrides):
         day = local.date() + timedelta(days=offset)
         if not quote_sessions.closing_quote_available(day.isoformat(), venue, day.isoformat(), overrides):
             continue
-        rules = quote_sessions._session_types(day.isoformat(), venue, overrides)
-        start = quote_sessions.CASH_REGULAR_OPENS[venue]
-        continuous_close = {"a-share": time(14, 57), "hk-stock": time(16), "us-stock": time(16)}[venue]
-        if "half_day" in rules:
-            close = min(continuous_close, quote_sessions.HALF_DAY_CLOSES.get(venue, continuous_close))
-        else:
-            close = continuous_close
-        midday = quote_sessions.MORNING_CLOSES.get(venue)
+        start, close, midday, resume = _venue_session_bounds(day, venue, overrides)
         periods = [(start, close)]
-        if midday is not None:
+        if midday is not None and resume is not None:
             periods = [(start, min(midday, close))]
-            resume = quote_sessions.AFTERNOON_OPENS[venue]
             if resume < close:
                 periods.append((resume, close))
-        for start, end in periods:
-            opened = datetime.combine(day, start, zone)
-            closed = datetime.combine(day, end, zone)
+        for open_t, end_t in periods:
+            opened = datetime.combine(day, open_t, zone)
+            closed = datetime.combine(day, end_t, zone)
             if opened < closed and local < closed:
                 return max(local, opened).isoformat()
     return None
 
 
-def event_trade_timing(record, overrides=()):
-    """Expose evidence availability and the first supported regular cash window separately."""
-    venues = {
-        quote_sessions.CASH_INDEX_MARKETS[market]
-        for market in record.get("affected_markets", ())
-        if market in quote_sessions.CASH_INDEX_MARKETS
-    }
-    supported = set(quote_sessions.CASH_INDEX_MARKETS.values())
+def _confounding_within_30m(record, anchor, other_events):
+    if anchor is None or not other_events or record.get("source_publication_precision") == "day":
+        return []
+    self_id = record.get("event_id")
+    matches = []
+    for other in other_events:
+        if not isinstance(other, dict) or other.get("source_publication_precision") == "day":
+            continue
+        other_id = other.get("event_id")
+        if self_id is not None and other_id == self_id:
+            continue
+        other_clock = _clock(other.get("published_at")) or _clock(other.get("received_at"))
+        if other_clock is None:
+            continue
+        delta_s = (other_clock - anchor).total_seconds()
+        if abs(delta_s) <= 1800:
+            matches.append({
+                "event_id": other_id or other.get("id") or "unknown",
+                "published_at": other_clock.isoformat(),
+                "delta_minutes": round(delta_s / 60.0, 2),
+            })
+    return sorted(matches, key=lambda item: (abs(item["delta_minutes"]), str(item["event_id"])))
+
+
+def event_trade_timing(record, overrides=(), *, other_events=None):
+    """Expose evidence availability and the first supported regular cash window across all cash venues."""
+    supported = set(quote_sessions.CASH_QUOTE_SESSIONS)
+    venues = set()
+    for market in record.get("affected_markets", ()):
+        if market in _MARKET_TO_VENUE:
+            venues.add(_MARKET_TO_VENUE[market])
+        elif market in supported:
+            venues.add(market)
     for exposure in record.get("exposures", ()):
         target = exposure["instrument_id"]
         venue = target.partition(":")[0]
@@ -102,6 +171,20 @@ def event_trade_timing(record, overrides=()):
                        and record.get("status") in ("confirmed", "effective") else None)
     if first_direction is not None and ends is not None and first_direction >= ends:
         first_direction = None
+    sorted_venues = sorted(venues)
+    pub_phases = {
+        venue: _venue_session_phase(published, venue, overrides) if published else None
+        for venue in sorted_venues
+    }
+    known_phases = {
+        venue: _venue_session_phase(available, venue, overrides) if available else None
+        for venue in sorted_venues
+    }
+    gap_phases = frozenset({"pre_market", "after_hours", "closed_day"})
+    overnight_gap = {}
+    for venue in sorted_venues:
+        ref_phase = known_phases[venue] if known_phases[venue] is not None else pub_phases[venue]
+        overnight_gap[venue] = (ref_phase in gap_phases) if ref_phase is not None else None
     clocks = {
         "publication_exact": published.isoformat() if published else None,
         "publication_precision": precision,
@@ -110,12 +193,19 @@ def event_trade_timing(record, overrides=()):
         "project_received_at": record.get("received_at"),
         "project_known_at": available.isoformat() if available else None,
         "formal_event_eligible_from": first_direction.isoformat() if first_direction else None,
+        "publication_session_phase": pub_phases,
+        "known_session_phase": known_phases,
+        "overnight_gap_required": overnight_gap,
     }
+    if other_events is not None:
+        clocks["confounding_events_within_30m"] = _confounding_within_30m(
+            record, published or available, other_events,
+        )
     clocks["regular_cash_windows"] = {
         venue: {
             "after_publication": _first_regular_trade(published, venue, overrides) if published else None,
             "after_project_known": _first_regular_trade(available, venue, overrides) if available else None,
-        } for venue in sorted(venues)
+        } for venue in sorted_venues
     }
     return clocks
 

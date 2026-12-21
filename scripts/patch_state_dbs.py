@@ -45,6 +45,7 @@ if __package__:
         CasSourceStore,
         EVENT_SOURCES_REL_DIR,
         MAX_SOURCE_BYTES as EVENT_CLAIM_MAX_SOURCE_BYTES,
+        claim_to_event_record as _claim_to_event_record,
         gold_buy_authorized as _gold_buy_authorized,
         load_known_asset_universe as _load_known_asset_universe,
         verify_event_claims,
@@ -78,6 +79,7 @@ else:
         CasSourceStore,
         EVENT_SOURCES_REL_DIR,
         MAX_SOURCE_BYTES as EVENT_CLAIM_MAX_SOURCE_BYTES,
+        claim_to_event_record as _claim_to_event_record,
         gold_buy_authorized as _gold_buy_authorized,
         load_known_asset_universe as _load_known_asset_universe,
         verify_event_claims,
@@ -406,7 +408,7 @@ ALLOWED_EQUITY_PATCH_TOP_KEYS = frozenset({
     "note",
     "summary",
 })
-ALLOWED_EVENT_CLAIMS_PATCH_KEYS = frozenset({"claims", "source_materials"})
+ALLOWED_EVENT_CLAIMS_PATCH_KEYS = frozenset({"claims", "source_materials", "auto_bridge_event_records"})
 ALLOWED_MULTI_ASSET_PATCH_KEYS = frozenset({"top_level_updates", "channels_patch"})
 ALLOWED_ETF_PATCH_KEYS = frozenset({"top_level_updates", "etfs_upsert", "etfs_remove"})
 ALLOWED_DOSSIERS_PATCH_KEYS = frozenset({"top_level_updates", "dossiers_patch"})
@@ -2541,10 +2543,12 @@ def _stage_event_claim_sources(
             if rel_path in staged and staged[rel_path] != packet_bytes:
                 raise ValueError(f"Conflicting duplicate source_materials target {rel_path}.")
             staged[rel_path] = packet_bytes
-            encoded_doc = json.loads(packet_bytes.decode("utf-8"))
+            raw_json_bytes = news_materials._decompress_if_gzip(packet_bytes)
+            encoded_doc = json.loads(raw_json_bytes.decode("utf-8"))
             src_sha = encoded_doc["receipt"]["source_sha256"]
+            pkt_sha = sha256(raw_json_bytes).hexdigest()
             overlay[src_sha] = encoded_doc
-            overlay[rel_path.stem] = encoded_doc
+            overlay[pkt_sha] = encoded_doc
             continue
 
         body_b64 = doc.get("body_b64")
@@ -2608,9 +2612,11 @@ def _process_event_claims_patch(
     errors: list[str],
     allow_gold_left_track_a: bool = False,
     gold_left_cap_pct: float = 0.0,
+    bridged_out: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[Path, bytes]]:
     claims_list: Any = None
     source_materials: Any = None
+    auto_bridge_flag: bool | None = None
     if isinstance(raw_section, list):
         claims_list = raw_section
     elif isinstance(raw_section, dict):
@@ -2623,6 +2629,11 @@ def _process_event_claims_patch(
             return None, {}
         claims_list = raw_section.get("claims")
         source_materials = raw_section.get("source_materials")
+        if "auto_bridge_event_records" in raw_section and raw_section["auto_bridge_event_records"] is not None:
+            if type(raw_section["auto_bridge_event_records"]) is not bool:
+                errors.append("event_claims.auto_bridge_event_records must be a boolean.")
+                return None, {}
+            auto_bridge_flag = raw_section["auto_bridge_event_records"]
         if not isinstance(claims_list, list):
             errors.append("event_claims.claims must be a list of structured event claim objects.")
             return None, {}
@@ -2735,6 +2746,25 @@ def _process_event_claims_patch(
                             max_cap_pct=gold_left_cap_pct,
                         )
                     )
+
+    bridged_records: list[dict[str, Any]] = []
+    should_bridge = auto_bridge_flag is True or (
+        auto_bridge_flag is None
+        and any(
+            c.get("source_tier") == "L1"
+            and c.get("receipt_verified") is True
+            and isinstance(c.get("exposures"), list)
+            and bool(c["exposures"])
+            for c in verified
+        )
+    )
+    if should_bridge:
+        for claim in verified:
+            projected = _claim_to_event_record(claim, cutoff_cst=cutoff_cst, repo_root=repo_root)
+            if projected is not None:
+                bridged_records.append(projected)
+    if bridged_out is not None and bridged_records:
+        bridged_out.extend(bridged_records)
 
     persisted_doc: dict[str, Any] = {
         "schema_version": 1,
@@ -3076,8 +3106,6 @@ def apply_equity_patch(
                         news_materials.verify_brief_receipt(brief, material_reader)
                     except (OSError, TypeError, KeyError, ValueError) as exc:
                         errors.append(f"policy_calendar.policy_briefs[{brief.get('id')}] {exc}")
-            if set(materials) - set(news_materials.event_material_paths(merged_pc)):
-                errors.append("policy_calendar.event_materials 包含未由事件版本引用的原件")
 
     untouched_channel_siblings = ma_stats.pop("untouched_channel_siblings", {})
     unpatched_ah_twins = dd_stats.pop("unpatched_ah_twins", {})
@@ -3085,6 +3113,49 @@ def apply_equity_patch(
     # Mirror live Gold Tier-0 status if patch did not explicitly override
     if merged_eu is not None and gold_snap is not None and "gold_tier0_locked" not in patch_root:
         merged_eu["gold_tier0_locked"] = gold_tier0_active
+
+    verified_claims_path = _safe_repo_path(repo_root, "equity", "state", "verified_event_claims.json")
+    verified_claims_doc: dict[str, Any] | None = None
+    claim_source_writes: dict[Path, bytes] = {}
+    bridged_event_records: list[dict[str, Any]] = []
+    bridged_added = 0
+    if patch_root.get("event_claims") is not None:
+        verified_claims_doc, claim_source_writes = _process_event_claims_patch(
+            repo_root,
+            patch_root["event_claims"],
+            edition_id=edition_id,
+            as_of_date=as_of_date,
+            gold_snap=gold_snap,
+            gold_tier0_active=gold_tier0_active,
+            market_state=market_state,
+            merged_pc=merged_pc,
+            merged_eu=merged_eu,
+            merged_dd=merged_dd,
+            staged_materials=materials,
+            errors=errors,
+            allow_gold_left_track_a=allow_gold_left_track_a,
+            gold_left_cap_pct=gold_left_cap_pct,
+            bridged_out=bridged_event_records,
+        )
+        if bridged_event_records and merged_pc is not None:
+            def _combined_material_reader(path: Path) -> bytes:
+                if path in materials:
+                    return materials[path]
+                if path in claim_source_writes:
+                    return claim_source_writes[path]
+                return news_materials.read_material(repo_root, path)
+
+            try:
+                bridged_added = _append_event_records(
+                    merged_pc,
+                    bridged_event_records,
+                    material_reader=_combined_material_reader,
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                errors.append(f"event_claims.auto_bridge_event_records: {exc}")
+
+    if merged_pc is not None and set(materials) - set(news_materials.event_material_paths(merged_pc)):
+        errors.append("policy_calendar.event_materials 包含未由事件版本引用的原件")
 
     if merged_ma is not None and merged_eu is not None and merged_dd is not None:
         errors.extend(
@@ -3150,27 +3221,6 @@ def apply_equity_patch(
                     rebuild_stock_fundamentals = rebuild_stock_fundamentals or want_rebuild
                 else:
                     rebuild_etf_fundamentals = rebuild_etf_fundamentals or want_rebuild
-
-    verified_claims_path = _safe_repo_path(repo_root, "equity", "state", "verified_event_claims.json")
-    verified_claims_doc: dict[str, Any] | None = None
-    claim_source_writes: dict[Path, bytes] = {}
-    if patch_root.get("event_claims") is not None:
-        verified_claims_doc, claim_source_writes = _process_event_claims_patch(
-            repo_root,
-            patch_root["event_claims"],
-            edition_id=edition_id,
-            as_of_date=as_of_date,
-            gold_snap=gold_snap,
-            gold_tier0_active=gold_tier0_active,
-            market_state=market_state,
-            merged_pc=merged_pc,
-            merged_eu=merged_eu,
-            merged_dd=merged_dd,
-            staged_materials=materials,
-            errors=errors,
-            allow_gold_left_track_a=allow_gold_left_track_a,
-            gold_left_cap_pct=gold_left_cap_pct,
-        )
 
     staged_file_writes: list[tuple[Path, bytes]] = []
     try:
@@ -3266,6 +3316,8 @@ def apply_equity_patch(
         }
         if claim_source_writes:
             summary["event_claims"]["source_materials_staged"] = len(claim_source_writes)
+        if bridged_event_records:
+            summary["event_claims"]["bridged_event_records"] = bridged_added
     summary.update(fundamentals_stats)
 
     if not dry_run:
@@ -3726,6 +3778,99 @@ def _validate_rsi_patch_entry(
     return run_id, findings
 
 
+PLAYBOOK_COUNTER_RE = re.compile(
+    r"截至第\s*(\d+)\s*次复核\s*`([^`]+)`\s*·\s*新周期\s*(\d+)\s*/\s*(\d+)"
+)
+PLAYBOOK_GOLD_FOOTER_RE = re.compile(
+    r"截至\s*`([^`]+)`\s*累计\s*\*\*(\d+)\*\*\s*次独立复核，当前位于新周期\s*`(\d+)\s*/\s*(\d+)`，下次 Meta-RSI 总复盘触发点为第\s*(\d+)\s*刊"
+)
+PLAYBOOK_EQUITY_FOOTER_RE = re.compile(
+    r"截至\s*`([^`]+)`\s*累计\s*\*\*(\d+)\*\*\s*次独立复核（新周期\s*(\d+)\s*/\s*(\d+)，下次总复盘触发点为第\s*(\d+)\s*刊）"
+)
+
+
+def sync_rsi_playbook_text(
+    pb_text: str,
+    *,
+    run_count: int,
+    latest_run_id: str,
+    interval: int = 10,
+) -> tuple[str, bool]:
+    """Synchronize RSI_PLAYBOOK.md H2 review counter and Section IV footer with rsi_metrics.json."""
+    if run_count <= 0 or not latest_run_id:
+        return pb_text, False
+    safe_interval = max(1, int(interval))
+    cycle = ((run_count - 1) % safe_interval) + 1
+    next_meta = ((run_count // safe_interval) + 1) * safe_interval
+
+    updated = PLAYBOOK_COUNTER_RE.sub(
+        f"截至第 {run_count} 次复核 `{latest_run_id}` · 新周期 {cycle} / {safe_interval}",
+        pb_text,
+    )
+    updated = PLAYBOOK_GOLD_FOOTER_RE.sub(
+        f"截至 `{latest_run_id}` 累计 **{run_count}** 次独立复核，当前位于新周期 `{cycle} / {safe_interval}`，下次 Meta-RSI 总复盘触发点为第 {next_meta} 刊",
+        updated,
+    )
+    updated = PLAYBOOK_EQUITY_FOOTER_RE.sub(
+        f"截至 `{latest_run_id}` 累计 **{run_count}** 次独立复核（新周期 {cycle} / {safe_interval}，下次总复盘触发点为第 {next_meta} 刊）",
+        updated,
+    )
+    return updated, updated != pb_text
+
+
+@_serialize_patch_operation
+def sync_rsi_playbooks(
+    repo_root: Path = REPO_ROOT,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Maintenance helper: sync both gold and equity RSI_PLAYBOOK.md counters from rsi_metrics.json."""
+    track_specs = (
+        ("gold", ("gold", "daily", "rsi_metrics.json"), ("gold", "daily", "RSI_PLAYBOOK.md")),
+        ("equity", ("equity", "state", "rsi_metrics.json"), ("equity", "state", "RSI_PLAYBOOK.md")),
+    )
+    writes: list[tuple[Path, bytes]] = []
+    tracks_summary: dict[str, Any] = {}
+    for track, metrics_parts, pb_parts in track_specs:
+        metrics_path = _safe_repo_path(repo_root, *metrics_parts)
+        pb_path = _safe_repo_path(repo_root, *pb_parts)
+        if not metrics_path.is_file() or not pb_path.is_file() or pb_path.is_symlink():
+            tracks_summary[track] = {"exists": False, "changed": False}
+            continue
+        metrics_doc = load_research_json(metrics_path.read_text(encoding="utf-8"))
+        runs = metrics_doc.get("runs") if isinstance(metrics_doc, dict) else None
+        if not isinstance(runs, list) or not runs:
+            tracks_summary[track] = {"exists": True, "changed": False, "run_count": 0}
+            continue
+        run_count = len(runs)
+        latest_run_id = str(runs[-1].get("run_id", "")).strip()
+        interval = int(metrics_doc.get("meta_review_interval_runs") or 10)
+        orig_pb = pb_path.read_text(encoding="utf-8")
+        synced_pb, changed = sync_rsi_playbook_text(
+            orig_pb, run_count=run_count, latest_run_id=latest_run_id, interval=interval,
+        )
+        if changed:
+            writes.append((pb_path, synced_pb.encode("utf-8")))
+        tracks_summary[track] = {
+            "exists": True,
+            "run_count": run_count,
+            "latest_run_id": latest_run_id,
+            "cycle": ((run_count - 1) % interval) + 1,
+            "interval": interval,
+            "changed": changed,
+        }
+
+    if writes and not dry_run:
+        install_locked(repo_root, writes)
+
+    return {
+        "mode": "sync-rsi-playbooks",
+        "dry_run": dry_run,
+        "updated_files": len(writes),
+        "tracks": tracks_summary,
+    }
+
+
 @_serialize_patch_operation
 def append_rsi_metrics(
     repo_root: Path = REPO_ROOT,
@@ -3737,10 +3882,12 @@ def append_rsi_metrics(
     if track == "gold":
         patch_parts = ("gold", "daily", "_rsi_patch.json")
         target_parts = ("gold", "daily", "rsi_metrics.json")
+        playbook_parts = ("gold", "daily", "RSI_PLAYBOOK.md")
         mode_name = "append-gold-rsi"
     elif track == "equity":
         patch_parts = ("equity", "state", "_rsi_patch.json")
         target_parts = ("equity", "state", "rsi_metrics.json")
+        playbook_parts = ("equity", "state", "RSI_PLAYBOOK.md")
         mode_name = "append-equity-rsi"
     else:
         raise ValueError(f"Unknown RSI track: {track!r} (allowed: ['equity', 'gold'])")
@@ -3856,6 +4003,32 @@ def append_rsi_metrics(
         review_evidence.check_shared_review_history(target_obj, root=repo_root)
     new_bytes = (json.dumps(target_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
+    writes: list[tuple[Path, bytes]] = [(target_path, new_bytes)]
+    playbook_synced = False
+    playbook_path = _safe_repo_path(repo_root, *playbook_parts)
+    if playbook_path.is_file() and not playbook_path.is_symlink() and target_runs:
+        orig_pb = playbook_path.read_text(encoding="utf-8")
+        if (
+            PLAYBOOK_COUNTER_RE.search(orig_pb)
+            or PLAYBOOK_GOLD_FOOTER_RE.search(orig_pb)
+            or PLAYBOOK_EQUITY_FOOTER_RE.search(orig_pb)
+        ):
+            latest_id = str(target_runs[-1].get("run_id", "")).strip()
+            raw_interval = target_obj.get("meta_review_interval_runs")
+            try:
+                interval = max(1, int(raw_interval)) if raw_interval is not None and not isinstance(raw_interval, bool) else 10
+            except (TypeError, ValueError):
+                interval = 10
+            synced_pb, pb_changed = sync_rsi_playbook_text(
+                orig_pb,
+                run_count=len(target_runs),
+                latest_run_id=latest_id,
+                interval=interval,
+            )
+            if pb_changed:
+                writes.append((playbook_path, synced_pb.encode("utf-8")))
+                playbook_synced = True
+
     summary = {
         "mode": mode_name,
         "dry_run": dry_run,
@@ -3863,11 +4036,12 @@ def append_rsi_metrics(
         "prior_runs": prior_runs,
         "new_runs": len(target_runs),
         "findings_count": len(findings),
+        "playbook_synced": playbook_synced,
         "patch_deleted": False,
     }
 
     if not dry_run:
-        summary["patch_deleted"] = _commit_patch(repo_root, [(target_path, new_bytes)], patch_path, keep_patch=keep_patch)
+        summary["patch_deleted"] = _commit_patch(repo_root, writes, patch_path, keep_patch=keep_patch)
 
     return summary
 
@@ -4788,6 +4962,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Atomically archive gold/daily/CHANGELOG.md and AUDIT_LOG.md into gold/daily/archive/ from gold/daily/_archive_patch.json.",
     )
     mode.add_argument(
+        "--sync-rsi-playbooks",
+        action="store_true",
+        help="Synchronize gold/daily/RSI_PLAYBOOK.md and equity/state/RSI_PLAYBOOK.md review counters with rsi_metrics.json.",
+    )
+    mode.add_argument(
         "--inspect",
         metavar="TARGET",
         help="Read-only JSON summary: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, event-claims, review-candidate.",
@@ -4862,6 +5041,11 @@ def main(argv: list[str] | None = None) -> int:
                 REPO_ROOT,
                 dry_run=args.dry_run,
                 keep_patch=args.keep_patch,
+            )
+        elif args.sync_rsi_playbooks:
+            summary = sync_rsi_playbooks(
+                REPO_ROOT,
+                dry_run=args.dry_run,
             )
         else:
             summary = prepend_equity_audit(

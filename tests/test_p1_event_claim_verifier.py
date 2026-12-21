@@ -1230,6 +1230,360 @@ class PatchStateDbsEventClaimsIntegrationTests(unittest.TestCase):
         self.assertIn("command(python3 __REPO_ROOT__/scripts/patch_state_dbs.py --apply)", perms)
         self.assertIn("command(python3 __REPO_ROOT__/scripts/patch_state_dbs.py --inspect)", perms)
 
+    def test_new_primary_domains_fetch_event_source_and_auto_bridge(self):
+        from datetime import datetime
+        from scripts.events import fetch_event_source as fes
+        from scripts.gir_core.time_cst import CST
+
+        for domain_url in (
+            "https://www.nfra.gov.cn/cn/view/pages/ItemDetail.html?docId=12345",
+            "https://www.ndrc.gov.cn/xwdt/xwfb/202612/t20261204_12345.html",
+            "https://www.miit.gov.cn/xwfb/gxdt/sjdt/art/2026/art_abcdef1234.html",
+            "https://www.customs.gov.cn/customs/302249/zfxxgk/2799825/302274/612345/index.html",
+            "https://www.asml.com/en/news/press-releases/2026/q4-results",
+            "https://investor.asml.com/news-releases/news-release-details/asml-2026",
+        ):
+            with self.subTest(url=domain_url):
+                self.assertTrue(is_trusted_primary_domain(domain_url))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_clean_fixture(root, edition_id="2026-12-04_0730", as_of_date="2026-12-04")
+            cal_path = root / "equity" / "state" / "policy_calendar.json"
+            cal_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "edition_id": "2026-12-04_0730",
+                        "as_of_cst": CUTOFF_CST,
+                        "horizon_days": 21,
+                        "policy_briefs": [
+                            {
+                                "id": "fed-hold-brief",
+                                "date_cst": "2026-12-04",
+                                "region": "US",
+                                "category": "central_bank",
+                                "impact_tier": "P1",
+                                "authority": "美联储",
+                                "headline": "美联储维持利率目标区间不变",
+                                "summary": "议息会议维持联邦基金利率目标区间不变。",
+                                "market_impact": "按公开利率曲线观察长端变化",
+                                "affected_markets": ["us_stock"],
+                                "source_url": FED_URL,
+                            }
+                        ],
+                        "events": [
+                            {
+                                "event_id": "future-fomc-schedule",
+                                "title": "下次议息会议日程",
+                                "date_cst": "2026-12-18",
+                                "end_date_cst": "2026-12-18",
+                                "date_precision": "exact",
+                                "time_cst": "03:00",
+                                "region": "US",
+                                "category": "central_bank",
+                                "impact_tier": "P1",
+                                "affected_markets": ["us_stock"],
+                                "expected_consensus": "等待官方决议",
+                                "market_transmission": "先核长端美债收益率",
+                                "pre_event_stance": "先核公开结果",
+                                "watch_triggers": {
+                                    "upside_bull": "观察长端回落",
+                                    "downside_bear": "观察长端上行",
+                                },
+                                "monitor_window_min": 60,
+                                "source_url": FED_URL,
+                            }
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            fixed_now = datetime.fromisoformat("2026-12-04T06:30:00+08:00")
+            # stage_only=True does not write to disk
+            staged = fes.fetch_event_source(
+                FED_URL,
+                repo_root=root,
+                stage_only=True,
+                reader=lambda req, timeout=15, **kw: FED_HTML,
+                now_fn=lambda: fixed_now,
+            )
+            self.assertFalse(staged["written"])
+            self.assertFalse((root / staged["rel_path"]).exists())
+
+            # Full fetch writes deterministic .json.gz into equity/state/event_sources/<sha[:2]>/<sha>.json.gz
+            fetched = fes.fetch_event_source(
+                FED_URL,
+                repo_root=root,
+                reader=lambda req, timeout=15, **kw: FED_HTML,
+                now_fn=lambda: fixed_now,
+            )
+            self.assertTrue(fetched["written"])
+            cas_path = root / fetched["rel_path"]
+            self.assertTrue(cas_path.is_file())
+            self.assertTrue(cas_path.name.endswith(".json.gz"))
+            self.assertEqual(fetched["source_sha256"], FED_SHA)
+            self.assertEqual(fetched["scaffold"]["source_accession_sha256"], FED_SHA)
+            self.assertIn("Federal Reserve issues FOMC statement", fetched["text_preview"])
+
+            # Reject non-HTTPS and >4MB payloads
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                fes.fetch_event_source("http://www.federalreserve.gov/a.htm", repo_root=root)
+            with self.assertRaises(ValueError):
+                fes.fetch_event_source(
+                    FED_URL,
+                    repo_root=root,
+                    reader=lambda req, timeout=15, **kw: b"x" * (vec.MAX_SOURCE_BYTES + 1),
+                    now_fn=lambda: fixed_now,
+                )
+
+            # Verify via CasSourceStore + claim_to_event_record + patch_state_dbs auto-bridge!
+            claim = _make_claim(
+                claim_id="fed-20261204-bridge",
+                exposures=[
+                    {
+                        "instrument_id": "us-stock:NVDA",
+                        "direction": "up",
+                        "mechanism": "美联储按兵不动缓解长端估值贴现压力。",
+                        "horizon_sessions": 3,
+                        "invalidation": "若 10 年美债收益率上破 5.0% 则失效。",
+                    }
+                ],
+                effect={
+                    "kind": "macro_surprise",
+                    "effective_at": "2026-12-04T03:00:00+08:00",
+                    "expires_at": "2026-12-09T03:00:00+08:00",
+                },
+            )
+            store = CasSourceStore(repo_root=root)
+            verified, rejected, _ = verify_event_claims([claim], cutoff_cst=CUTOFF_CST, source_store=store)
+            self.assertEqual(rejected, [])
+            projected = vec.claim_to_event_record(verified[0], cutoff_cst=CUTOFF_CST)
+            self.assertIsNotNone(projected)
+            self.assertEqual(projected["verification_mode"], "cross_lingual_v2")
+            self.assertEqual(projected["material"]["schema_version"], 2)
+
+            patch_path = root / "equity" / "state" / "_edition_patch.json"
+            patch_path.write_text(
+                json.dumps(
+                    {
+                        "edition_id": "2026-12-04_0730",
+                        "as_of_date": "2026-12-04",
+                        "event_claims": {
+                            "claims": [claim],
+                            "auto_bridge_event_records": True,
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            summary = psd.apply_equity_patch(root)
+            self.assertEqual(summary["event_claims"]["bridged_event_records"], 1)
+            updated_cal = json.loads(cal_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(updated_cal["event_records"]), 1)
+            self.assertEqual(updated_cal["event_records"][0]["event_id"], "fed-20261204-bridge")
+            self.assertEqual(updated_cal["event_records"][0]["verification_mode"], "cross_lingual_v2")
+            self.assertEqual(updated_cal["event_records"][0]["material"]["schema_version"], 2)
+            # event_material_paths resolves to actual existing v2 CAS file on disk
+            v2_paths = news_materials.event_material_paths(updated_cal)
+            self.assertEqual(len(v2_paths), 1)
+            self.assertTrue((root / v2_paths[0]).is_file())
+
+    def test_fetch_event_source_pins_public_ip_and_blocks_redirects(self):
+        from datetime import datetime
+        from scripts.events import fetch_event_source as fes
+        from scripts.gir_core.http_transport import FetchReceipt
+
+        captured_kwargs: dict = {}
+
+        def fake_fetch(url, **kwargs):
+            captured_kwargs.update(kwargs)
+            return (
+                FED_HTML,
+                FetchReceipt(
+                    url=url,
+                    received_at="2026-12-04T06:30:00+08:00",
+                    source_sha256=FED_SHA,
+                    byte_length=len(FED_HTML),
+                ),
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(fes, "fetch_with_receipt", side_effect=fake_fetch):
+                fes.fetch_event_source(
+                    FED_URL,
+                    repo_root=Path(tmp),
+                    stage_only=True,
+                    now_fn=lambda: datetime.fromisoformat("2026-12-04T06:30:00+08:00"),
+                )
+        self.assertIs(captured_kwargs.get("pin_public_ip"), True)
+        self.assertIs(captured_kwargs.get("follow_redirects"), False)
+
+    def test_bridged_v1_and_v2_event_records_validate_and_resolve_real_files(self):
+        from datetime import datetime
+        from scripts.events import fetch_event_source as fes
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            edition_id = "2026-12-04_0730"
+            as_of_date = "2026-12-04"
+            _build_clean_fixture(root, edition_id=edition_id, as_of_date=as_of_date)
+            cal_path = root / "equity" / "state" / "policy_calendar.json"
+            cal_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "edition_id": edition_id,
+                        "as_of_cst": CUTOFF_CST,
+                        "horizon_days": 21,
+                        "policy_briefs": [
+                            {
+                                "id": "brief-bridge",
+                                "date_cst": as_of_date,
+                                "region": "US",
+                                "category": "central_bank",
+                                "impact_tier": "P1",
+                                "authority": "美联储",
+                                "headline": "美联储公布议息决议与声明",
+                                "summary": "议息会议维持联邦基金利率目标区间不变。",
+                                "market_impact": "按公开长端收益率曲线观察",
+                                "affected_markets": ["us_stock"],
+                                "source_url": FED_URL,
+                            }
+                        ],
+                        "events": [
+                            {
+                                "event_id": "future-schedule",
+                                "title": "下次议息会议日程",
+                                "date_cst": "2026-12-18",
+                                "end_date_cst": "2026-12-18",
+                                "date_precision": "exact",
+                                "time_cst": "03:00",
+                                "region": "US",
+                                "category": "central_bank",
+                                "impact_tier": "P1",
+                                "affected_markets": ["us_stock"],
+                                "expected_consensus": "等待官方决议",
+                                "market_transmission": "观察长端收益率变化",
+                                "pre_event_stance": "先核公开原文",
+                                "watch_triggers": {"upside_bull": "观察回落", "downside_bear": "观察上行"},
+                                "monitor_window_min": 60,
+                                "source_url": FED_URL,
+                            }
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            # 1. Seed v2 CAS packet for FED_HTML via fetch_event_source
+            fixed_now = datetime.fromisoformat("2026-12-04T06:30:00+08:00")
+            fes.fetch_event_source(
+                FED_URL,
+                repo_root=root,
+                reader=lambda req, timeout=15, **kw: FED_HTML,
+                now_fn=lambda: fixed_now,
+            )
+
+            # 2. Seed v1 packet for SEC_HTML into equity/state/event_materials/<sha>.json
+            sec_receipt = {
+                "url": SEC_URL,
+                "received_at": "2026-12-04T06:10:00+08:00",
+                "byte_length": len(SEC_HTML),
+                "source_sha256": SEC_SHA,
+            }
+            v1_rel, v1_bytes = news_materials.encode_material(SEC_HTML, sec_receipt, media="html", schema_version=1)
+            (root / v1_rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / v1_rel).write_bytes(v1_bytes)
+
+            v2_claim = _make_claim(
+                claim_id="bridge-v2-fed",
+                exposures=[{
+                    "instrument_id": "us-stock:NVDA",
+                    "direction": "up",
+                    "mechanism": "维持利率不变缓和折现压力。",
+                    "horizon_sessions": 3,
+                    "invalidation": "若 10 年美债上破 5.0% 则失效。",
+                }],
+            )
+            v1_claim = _make_claim(
+                claim_id="bridge-v1-sec",
+                source_url=SEC_URL,
+                source_accession_sha256=SEC_SHA,
+                verbatim_excerpt="raised full-year operating cash flow guidance by 8 percent.",
+                summary_zh="公司披露全年经营现金流指引上调 8%，仅作客观事实记录。",
+                affected_assets=["us_stock"],
+                mechanism_tag="earnings_guidance",
+                direction="bullish",
+                exposures=[{
+                    "instrument_id": "us-stock:AAPL",
+                    "direction": "up",
+                    "mechanism": "现金流指引上调改善估值支撑。",
+                    "horizon_sessions": 3,
+                    "invalidation": "若公司随后下修现金流指引则失效。",
+                }],
+            )
+
+            patch_path = root / "equity" / "state" / "_edition_patch.json"
+            patch_path.write_text(
+                json.dumps(
+                    {
+                        "edition_id": edition_id,
+                        "as_of_date": as_of_date,
+                        "event_claims": {
+                            "claims": [v2_claim, v1_claim],
+                            "auto_bridge_event_records": True,
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            summary = psd.apply_equity_patch(root)
+            self.assertEqual(summary["event_claims"]["bridged_event_records"], 2)
+
+            updated_cal = json.loads(cal_path.read_text(encoding="utf-8"))
+            by_eid = {r["event_id"]: r for r in updated_cal["event_records"]}
+            self.assertEqual(by_eid["bridge-v2-fed"]["material"]["schema_version"], 2)
+            self.assertEqual(by_eid["bridge-v1-sec"]["material"]["schema_version"], 1)
+
+            # Both pass _validate_policy_calendar() AND resolve to actual existing files on disk!
+            pc_errs = psd._validate_policy_calendar(
+                updated_cal,
+                edition_id=edition_id,
+                as_of_date=as_of_date,
+                gold_tier0_active=True,
+                market_as_of_cst=CUTOFF_CST,
+                enforce_live_contract=False,
+            )
+            self.assertEqual(pc_errs, [])
+
+            resolved_paths = news_materials.event_material_paths(updated_cal)
+            self.assertEqual(len(resolved_paths), 2)
+            for rel_p in resolved_paths:
+                self.assertTrue((root / rel_p).is_file(), f"missing materialized path {rel_p}")
+            self.assertTrue(any(p.as_posix().startswith("equity/state/event_sources/") for p in resolved_paths))
+            self.assertTrue(any(p.as_posix().startswith("equity/state/event_materials/") for p in resolved_paths))
+
+    def test_infer_affected_markets_maps_concrete_asset_codes(self):
+        cases = (
+            (["600519"], ["a_share"]),
+            (["000333", "300750", "688981"], ["a_share"]),
+            (["510300", "159915", "000300"], ["a_share"]),
+            (["00700.HK", "HSI", "HSTECH"], ["hk_stock"]),
+            (["NVDA", "AAPL", "MSFT"], ["us_stock"]),
+            (["SPX", "NDX", "idx_SPX"], ["us_stock"]),
+            (["XAU", "AU0", "518660", "518850", "GC"], ["gold"]),
+            (["600519", "00700.HK", "NVDA", "XAU"], ["a_share", "hk_stock", "us_stock", "gold"]),
+        )
+        for assets, expected in cases:
+            with self.subTest(assets=assets):
+                self.assertEqual(vec._infer_affected_markets({"affected_assets": assets}), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

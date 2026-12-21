@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 import gzip
 import json
 import math
@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import shutil
 import unittest
+from unittest.mock import patch
 
 from scripts import non_equity_benchmarks as bench
 
@@ -134,6 +135,132 @@ class NonEquityBenchmarksTests(unittest.TestCase):
             (dest / "raw" / (h + ".gz")).write_bytes(gzip.compress(b"tampered"))
             with self.assertRaisesRegex(ValueError, "摘要"):
                 bench.load_verified(root, after)
+
+    def test_fetch_uses_http_transport_timeout_25_and_merges_60d_incremental(self):
+        code = "932047"
+
+        def row(d, p, vol):
+            return {
+                "tradeDate": d,
+                "indexCode": code,
+                "indexNameCnAll": bench.NAMES[code],
+                "close": p,
+                "tradingVol": vol,
+                "open": p,
+                "high": p,
+                "low": p,
+                "change": 0.1,
+            }
+
+        prior_raw = json.dumps(
+            {
+                "code": "200",
+                "data": [
+                    row("20261125", 995.0, 100),
+                    row("20261126", 1002.0, 110),
+                ],
+            }
+        ).encode("utf-8")
+        delta_raw = json.dumps(
+            {
+                "code": "200",
+                "data": [
+                    row("20261202", 1010.0, 120),
+                    row("20261203", 1015.0, 130),
+                ],
+            }
+        ).encode("utf-8")
+
+        captured_calls: list[tuple[str, dict]] = []
+
+        def fake_fetch_bytes(url, **kwargs):
+            captured_calls.append((url, kwargs))
+            return delta_raw
+
+        with patch.object(bench.http_transport, "fetch_bytes", side_effect=fake_fetch_bytes):
+            ref, merged = bench.fetch(code, date(2026, 12, 4), prior_raw=prior_raw)
+
+        self.assertEqual(len(captured_calls), 1)
+        called_url, called_kwargs = captured_calls[0]
+        self.assertEqual(called_kwargs.get("timeout"), 25)
+        self.assertIn("startDate=20261005", called_url)
+        self.assertIn("endDate=20261204", called_url)
+        self.assertNotIn("issue", ref)
+        self.assertIsNotNone(merged)
+        parsed = json.loads(merged)
+        self.assertEqual(
+            [r["tradeDate"] for r in parsed["data"]],
+            ["20261125", "20261126", "20261202", "20261203"],
+        )
+
+    def test_fetch_prevents_over_60d_gap_and_strips_2row_padded_delta(self):
+        code = "932047"
+
+        def row(d, p, vol):
+            return {
+                "tradeDate": d,
+                "indexCode": code,
+                "indexNameCnAll": bench.NAMES[code],
+                "close": p,
+                "tradingVol": vol,
+                "open": p,
+                "high": p,
+                "low": p,
+                "change": 0.1,
+            }
+
+        # 1. 90-day-old prior snapshot (>60d, <=180d): start must reach back to last_prior_date - 7d
+        prior_90d = json.dumps(
+            {
+                "code": "200",
+                "data": [
+                    row("20260904", 980.0, 100),
+                    row("20260905", 985.0, 110),
+                ],
+            }
+        ).encode("utf-8")
+        delta_raw = json.dumps(
+            {
+                "code": "200",
+                "data": [
+                    row("20261202", 1010.0, 120),
+                    row("20261203", 1015.0, 130),
+                ],
+            }
+        ).encode("utf-8")
+
+        urls_90d: list[str] = []
+        with patch.object(
+            bench.http_transport,
+            "fetch_bytes",
+            side_effect=lambda u, **_: (urls_90d.append(u) or delta_raw),
+        ):
+            bench.fetch(code, date(2026, 12, 4), prior_raw=prior_90d)
+        self.assertIn("startDate=20260829", urls_90d[0])  # 2026-09-05 - 7d
+
+        # 2. >180-day stale prior snapshot: must fall back to full 2-year window (20250101)
+        prior_stale = json.dumps(
+            {"code": "200", "data": [row("20250102", 950.0, 100), row("20250103", 955.0, 110)]}
+        ).encode("utf-8")
+        urls_stale: list[str] = []
+        with patch.object(
+            bench.http_transport,
+            "fetch_bytes",
+            side_effect=lambda u, **_: (urls_stale.append(u) or delta_raw),
+        ):
+            bench.fetch(code, date(2026, 12, 4), prior_raw=prior_stale)
+        self.assertIn("startDate=20250101", urls_stale[0])
+
+        # 3. 2-row padded delta where marks[0] == marks[1]: must return 1 non-duplicate trading row
+        padded_weekend_start = [row("20261205", 1020.0, 140), row("20261207", 1020.0, 140)]
+        stripped_start = bench._strip_csindex_boundary_padding(padded_weekend_start)
+        self.assertEqual(len(stripped_start), 1)
+        self.assertEqual(stripped_start[0]["tradeDate"], "20261207")
+
+        padded_weekend_end = [row("20261204", 1020.0, 140), row("20261205", 1020.0, 140)]
+        stripped_end = bench._strip_csindex_boundary_padding(padded_weekend_end)
+        self.assertEqual(len(stripped_end), 1)
+        self.assertEqual(stripped_end[0]["tradeDate"], "20261204")
 
 
 if __name__ == "__main__":

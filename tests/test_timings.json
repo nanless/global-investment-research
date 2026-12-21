@@ -157,6 +157,7 @@
     "tests/test_providers.py": 1.57,
     "tests/test_public_rule_audit.py": 2.37,
     "tests/test_publication_integrity.py": 0.75,
+    "tests/test_publish_research_note.py": 0.6,
     "tests/test_published_equity_accuracy.py": 1.62,
     "tests/test_publishing.py": 13.5,
     "tests/test_quarterly_filing_history.py": 1.21,

@@ -1948,8 +1948,21 @@ def _check_svg_geometry(
             errors.append(f"[Gate 4 SVG 几何碰撞] {issue}")
 
 
+_RSI_PLAYBOOK_COUNTER_RE = re.compile(
+    r"截至第\s*(\d+)\s*次复核\s*`([^`]+)`\s*·\s*新周期\s*(\d+)\s*/\s*(\d+)"
+)
+_RSI_PLAYBOOK_FOOTER_FULL_RE = re.compile(
+    r"截至\s*`([^`]+)`\s*累计\s*\*\*(\d+)\*\*\s*次独立复核，当前位于新周期\s*`(\d+)\s*/\s*(\d+)`，下次 Meta-RSI 总复盘触发点为第\s*(\d+)\s*刊"
+)
+_RSI_PLAYBOOK_FOOTER_RE = re.compile(
+    r"截至\s*`([^`]+)`\s*累计\s*\*\*(\d+)\*\*\s*次独立复核"
+)
+_RSI_REAL_PLAYBOOK_MARKERS = ("持续复盘", "RSI", "第四部分", "Section IV", "研究与发布核对")
+
+
 def check_rsi_artifacts(errors: list[str], warnings: list[str]) -> None:
     """Validate bounded RSI playbook anti-bloat cap and structured rsi_metrics.json integrity."""
+    pb_text: str | None = None
     if RSI_PLAYBOOK_PATH.exists():
         pb_text = RSI_PLAYBOOK_PATH.read_text(encoding="utf-8")
         line_cnt = len(pb_text.splitlines())
@@ -2024,6 +2037,79 @@ def check_rsi_artifacts(errors: list[str], warnings: list[str]) -> None:
                                 errors.append(
                                     f"[RSI 盲审未闭环] 最新班次 '{latest_id}' findings[{fidx}] 状态为 {st!r}（严禁 open，须为 resolved/deferred_data/disclosed_caveat）"
                                 )
+
+        if pb_text is not None and runs and isinstance(runs[-1], dict):
+            expected_n = len(runs)
+            expected_id = str(runs[-1].get("run_id", "")).strip()
+            raw_interval = data.get("meta_review_interval_runs", 10)
+            if raw_interval is None:
+                raw_interval = 10
+            interval: int | None = None
+            if isinstance(raw_interval, bool) or isinstance(raw_interval, float):
+                errors.append(
+                    f"[RSI 周期非法] daily/rsi_metrics.json meta_review_interval_runs 须为正整数（实得 {raw_interval!r}）"
+                )
+            else:
+                try:
+                    parsed_interval = int(raw_interval)
+                except (TypeError, ValueError):
+                    errors.append(
+                        f"[RSI 周期非法] daily/rsi_metrics.json meta_review_interval_runs 须为正整数（实得 {raw_interval!r}）"
+                    )
+                else:
+                    if parsed_interval < 1:
+                        errors.append(
+                            f"[RSI 周期非法] daily/rsi_metrics.json meta_review_interval_runs 须为正整数（实得 {raw_interval!r}）"
+                        )
+                    else:
+                        interval = parsed_interval
+
+            if interval is not None:
+                expected_cycle = ((expected_n - 1) % interval) + 1
+                expected_next_meta = ((expected_n // interval) + 1) * interval
+                is_real_pb = (
+                    len(pb_text.splitlines()) > 10
+                    or any(marker in pb_text for marker in _RSI_REAL_PLAYBOOK_MARKERS)
+                )
+                pb_match = _RSI_PLAYBOOK_COUNTER_RE.search(pb_text)
+                if pb_match:
+                    pb_n = int(pb_match.group(1))
+                    pb_id = pb_match.group(2).strip()
+                    pb_cycle = int(pb_match.group(3))
+                    pb_interval = int(pb_match.group(4))
+                    if (pb_n, pb_id, pb_cycle, pb_interval) != (expected_n, expected_id, expected_cycle, interval):
+                        errors.append(
+                            f"[RSI 手册计数失配] daily/RSI_PLAYBOOK.md 标题记录为第 {pb_n} 次 `{pb_id}` · 新周期 {pb_cycle}/{pb_interval}，"
+                            f"与 daily/rsi_metrics.json 实际第 {expected_n} 次 `{expected_id}` · 新周期 {expected_cycle}/{interval} 不一致"
+                        )
+                elif is_real_pb:
+                    errors.append(
+                        f"[RSI 手册计数缺失] daily/RSI_PLAYBOOK.md 缺少标题复核计数行（应为第 {expected_n} 次 `{expected_id}` · 新周期 {expected_cycle} / {interval}）"
+                    )
+                footer_full = _RSI_PLAYBOOK_FOOTER_FULL_RE.search(pb_text)
+                if footer_full:
+                    f_id = footer_full.group(1).strip()
+                    f_n = int(footer_full.group(2))
+                    f_cycle = int(footer_full.group(3))
+                    f_interval = int(footer_full.group(4))
+                    f_next_meta = int(footer_full.group(5))
+                    if (f_n, f_id, f_cycle, f_interval, f_next_meta) != (
+                        expected_n, expected_id, expected_cycle, interval, expected_next_meta
+                    ):
+                        errors.append(
+                            f"[RSI 手册尾注失配] daily/RSI_PLAYBOOK.md 第四节计数为 `{f_id}` 第 {f_n} 次 · 新周期 {f_cycle}/{f_interval} · 第 {f_next_meta} 刊，"
+                            f"与 daily/rsi_metrics.json 实际 `{expected_id}` 第 {expected_n} 次 · 新周期 {expected_cycle}/{interval} · 第 {expected_next_meta} 刊不一致"
+                        )
+                else:
+                    footer_match = _RSI_PLAYBOOK_FOOTER_RE.search(pb_text)
+                    if footer_match:
+                        f_id = footer_match.group(1).strip()
+                        f_n = int(footer_match.group(2))
+                        if (f_n, f_id) != (expected_n, expected_id):
+                            errors.append(
+                                f"[RSI 手册尾注失配] daily/RSI_PLAYBOOK.md 第四节计数为 `{f_id}` 第 {f_n} 次，"
+                                f"与 daily/rsi_metrics.json 实际 `{expected_id}` 第 {expected_n} 次不一致"
+                            )
     else:
         errors.append("[RSI 账本缺失] 未找到 daily/rsi_metrics.json")
 

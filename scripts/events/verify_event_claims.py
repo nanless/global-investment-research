@@ -27,7 +27,7 @@ from base64 import b64decode
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 import copy
-from datetime import datetime
+from datetime import datetime, timedelta
 import gzip
 from hashlib import sha256
 from html.parser import HTMLParser
@@ -41,6 +41,7 @@ import unicodedata
 from urllib.parse import urlsplit
 
 if __package__ and "." in __package__:
+    from ..gir_core import events as gir_events, news_materials
     from ..gir_core.cas import SHA256_HEX_RE, object_digest
     from ..gir_core.gold_authorization import (
         ASHARE_GOLD_LOCKED_STOCKS,
@@ -61,6 +62,7 @@ else:
     _SCRIPTS_DIR = str(Path(__file__).resolve().parent.parent)
     if _SCRIPTS_DIR not in sys.path:
         sys.path.insert(0, _SCRIPTS_DIR)
+    from gir_core import events as gir_events, news_materials
     from gir_core.cas import SHA256_HEX_RE, object_digest
     from gir_core.gold_authorization import (
         ASHARE_GOLD_LOCKED_STOCKS,
@@ -151,6 +153,10 @@ HARD_AUDIT_REJECTION_REASONS: frozenset[str] = frozenset({
 _AUTHORITY_AND_REGULATOR_DOMAINS: tuple[str, ...] = (
     "gov",
     "gov.cn",
+    "nfra.gov.cn",
+    "ndrc.gov.cn",
+    "miit.gov.cn",
+    "customs.gov.cn",
     "gov.hk",
     "gov.uk",
     "gov.au",
@@ -275,6 +281,8 @@ _EXCHANGE_AND_DISCLOSURE_DOMAINS: tuple[str, ...] = (
 )
 
 _ISSUER_AND_SPONSOR_DOMAINS: tuple[str, ...] = (
+    "asml.com",
+    "investor.asml.com",
     "investor.nvidia.com",
     "blogs.nvidia.com",
     "nvidianews.nvidia.com",
@@ -964,6 +972,10 @@ def _resolve_from_store(
     if (not err and receipt is not None and isinstance(entry, Mapping)
             and "body_b64" in entry and isinstance(entry.get("receipt"), Mapping)):
         receipt.update(entry["receipt"])
+        receipt["_packet_sha256"] = sha256(canonical_bytes(dict(entry))).hexdigest()
+        pkt_ver = entry.get("schema_version", 1)
+        if type(pkt_ver) is int and pkt_ver in (1, 2):
+            receipt["_packet_schema_version"] = pkt_ver
     return text, err, True
 
 
@@ -1331,6 +1343,13 @@ def verify_event_claims(
             "action_allowed": action_allowed,
             "verification_status": verification_status,
         }
+        if isinstance(receipt.get("_packet_sha256"), str):
+            verified_entry["receipt_packet_sha256"] = receipt["_packet_sha256"]
+        if receipt.get("_packet_schema_version") in (1, 2):
+            verified_entry["receipt_schema_version"] = receipt["_packet_schema_version"]
+        for passthrough in ("headline", "exposures", "effect", "affected_markets", "source_kind", "revision", "status"):
+            if passthrough in raw_claim and raw_claim[passthrough] is not None:
+                verified_entry[passthrough] = copy.deepcopy(raw_claim[passthrough])
         if gold_mutex_clamped:
             verified_entry["gold_mutex_note"] = (
                 "黄金红灯停期互斥门控生效：禁止对涉金标的发出主动新买指令。"
@@ -1379,6 +1398,265 @@ def verify_event_claims(
     return verified_claims, rejected_claims, summary
 
 
+def _infer_event_source_kind(source_url: str, preferred: object = None) -> str | None:
+    candidates: list[str] = []
+    if isinstance(preferred, str) and preferred in ("exchange", "authority", "issuer"):
+        candidates.append(preferred)
+    for kind in ("exchange", "authority", "issuer"):
+        if kind not in candidates:
+            candidates.append(kind)
+    for kind in candidates:
+        if gir_events.event_source_valid(source_url, kind):
+            return kind
+    return None
+
+
+_A_SHARE_CODE_RE = re.compile(
+    r"^(?:SH|SZ|BJ)?(?:60\d{4}|00\d{4}|30\d{4}|688\d{3}|689\d{3}|51\d{4}|56\d{4}|58\d{4}|159\d{3}|16\d{4}|8\d{5}|4\d{5}|92\d{4}|399\d{3})$"
+    r"|^\d{6}\.(?:SS|SZ|SH|BJ)$"
+)
+_HK_CODE_RE = re.compile(r"^\d{4,5}\.HK$")
+_US_TICKER_RE = re.compile(r"^[A-Z]{1,5}(?:\.[AB])?$")
+_NON_US_EXCHANGE_SUFFIX_RE = re.compile(r"^[A-Z0-9]+\.(?:L|T|DE|PA|KS|TW)$")
+_A_SHARE_INDICES = frozenset({
+    "CSI300", "CSI500", "CSI1000", "CSIA500", "SSE", "SZSE",
+    "SH000001", "SH000300", "SZ399001", "SZ399006", "SH000688",
+})
+_HK_INDICES = frozenset({
+    "HSI", "HSTECH", "HSCEI", "HSCI", "HSAHP", "HKHSI", "HKHSTECH", "HKHSCEI",
+})
+_US_INDICES = frozenset({
+    "SPX", "NDX", "IXIC", "DJI", "RUT", "SOX", "SPXEW", "VIX", "SPY", "QQQ", "IWM", "DIA",
+})
+_NON_US_INDICES = frozenset({
+    "N225", "TOPX", "TOPIX", "GDAXI", "FCHI", "FTSE", "STOXX50E", "TWII", "KS11", "NSEI", "BSESN",
+})
+_RATES_SYMBOLS = frozenset({
+    "CN2Y", "CN10Y", "CN30Y", "US2Y", "US10Y", "US30Y", "DFII10", "T10YIE", "GC001", "DR001", "EFFR", "SOFR",
+})
+_NON_US_EQUITY_SHORT_TOKENS = frozenset({
+    "DXY", "BTC", "ETH", "OIL", "WTI", "BRENT", "CL", "HG", "NG", "SI", "XAG", "XPT", "XPD",
+})
+
+
+def _infer_market_from_asset(raw_asset: str) -> str | None:
+    asset = raw_asset.strip()
+    if not asset:
+        return None
+    if asset in KNOWN_MARKET_TAGS:
+        return asset
+    if is_gold_asset(asset):
+        return "gold"
+    if asset.startswith(("a-share:", "fund:a-share:")):
+        return "a_share"
+    if asset.startswith(("hk-stock:", "fund:hk-stock:")):
+        return "hk_stock"
+    if asset.startswith(("us-stock:", "fund:us-stock:")):
+        return "us_stock"
+    if asset.startswith(("rate_", "bond_")):
+        return "rates_bonds_core"
+    if asset.startswith(("fx_", "cmd_", "crypto_", "channel:")):
+        return None
+
+    core = _canonical_asset_core(asset)
+    if core.startswith("idx_"):
+        core = core[4:]
+    upper = core.upper()
+    if is_gold_asset(core):
+        return "gold"
+    if upper in _RATES_SYMBOLS:
+        return "rates_bonds_core"
+    if _HK_CODE_RE.fullmatch(upper) or upper in _HK_INDICES:
+        return "hk_stock"
+    if _A_SHARE_CODE_RE.fullmatch(upper) or upper in _A_SHARE_INDICES:
+        return "a_share"
+    if upper in _NON_US_INDICES or _NON_US_EXCHANGE_SUFFIX_RE.fullmatch(upper):
+        return "non_us_global_satellite"
+    if upper in _US_INDICES:
+        return "us_stock"
+    if _US_TICKER_RE.fullmatch(core) and upper not in _NON_US_EQUITY_SHORT_TOKENS:
+        return "us_stock"
+    return None
+
+
+def _infer_affected_markets(claim: Mapping[str, Any]) -> list[str]:
+    explicit = claim.get("affected_markets")
+    if isinstance(explicit, list) and explicit and all(isinstance(m, str) and m.strip() for m in explicit):
+        return [m.strip() for m in explicit]
+    markets: list[str] = []
+    candidates: list[str] = [
+        a for a in (claim.get("affected_assets") or ()) if isinstance(a, str) and a.strip()
+    ]
+    for exp in claim.get("exposures") or ():
+        if isinstance(exp, Mapping):
+            inst = exp.get("instrument_id")
+            if isinstance(inst, str) and inst.strip():
+                candidates.append(inst.strip())
+    for raw_asset in candidates:
+        tag = _infer_market_from_asset(raw_asset)
+        if tag and tag not in markets:
+            markets.append(tag)
+    return markets or ["global"]
+
+
+def _derive_default_effect(claim: Mapping[str, Any], pub_dt: datetime, exposures: list[dict[str, Any]]) -> dict[str, Any]:
+    mech = str(claim.get("mechanism_tag") or "").strip()
+    start_iso = pub_dt.isoformat(timespec="seconds") if pub_dt.microsecond == 0 else pub_dt.isoformat()
+    max_horizon = max((int(e["horizon_sessions"]) for e in exposures if isinstance(e.get("horizon_sessions"), int)), default=5)
+    if mech in ("monetary_policy", "fiscal_tax"):
+        return {"kind": "policy", "effective_at": start_iso, "expires_at": None}
+    if mech == "earnings_guidance":
+        days = min(max(max_horizon + 2, 5), 14)
+        return {"kind": "earnings_guidance", "effective_at": start_iso, "expires_at": (pub_dt + timedelta(days=days)).isoformat(timespec="seconds")}
+    if mech == "regulatory_index_rebalance":
+        days = min(max(max_horizon + 2, 5), 14)
+        return {"kind": "index_rebalance", "effective_at": start_iso, "expires_at": (pub_dt + timedelta(days=days)).isoformat(timespec="seconds")}
+    if mech in ("supply_shock_geopolitical", "credit_default_risk"):
+        days = min(max(max_horizon, 3), 7)
+        return {"kind": "shock", "effective_at": start_iso, "expires_at": (pub_dt + timedelta(days=days)).isoformat(timespec="seconds")}
+    days = min(max(max_horizon, 3), 7)
+    return {"kind": "macro_surprise", "effective_at": start_iso, "expires_at": (pub_dt + timedelta(days=days)).isoformat(timespec="seconds")}
+
+
+def _detect_material_schema_version(
+    claim: Mapping[str, Any],
+    receipt_sha: str,
+    *,
+    repo_root: Path | None = None,
+) -> int:
+    if repo_root is not None:
+        root = Path(repo_root).resolve()
+        if (root / EVENT_SOURCES_REL_DIR / receipt_sha[:2] / f"{receipt_sha}.json.gz").is_file():
+            return 2
+        if (root / EVENT_MATERIALS_REL_DIR / f"{receipt_sha}.json").is_file():
+            return 1
+    declared = claim.get("receipt_schema_version")
+    if type(declared) is int and declared in (1, 2):
+        return declared
+    if (REPO_ROOT / EVENT_SOURCES_REL_DIR / receipt_sha[:2] / f"{receipt_sha}.json.gz").is_file():
+        return 2
+    if (REPO_ROOT / EVENT_MATERIALS_REL_DIR / f"{receipt_sha}.json").is_file():
+        return 1
+    return 1
+
+
+def claim_to_event_record(
+    claim: Mapping[str, Any],
+    *,
+    cutoff_cst: str | datetime,
+    repo_root: Path | None = None,
+) -> dict[str, Any] | None:
+    """Project a verified L1 receipt-backed claim with explicit exposures/effect into a canonical
+    `policy_calendar.json:event_records[]` entry (`verification_mode="cross_lingual_v2"`).
+
+    Returns `None` when the claim is not eligible (non-L1, missing receipt, lacks explicit
+    exposures/effect, lookahead violation, or fails canonical event_record validation).
+    """
+    if not isinstance(claim, Mapping):
+        return None
+    if (
+        claim.get("source_tier") != "L1"
+        or claim.get("receipt_verified") is not True
+        or claim.get("verification_status") != "verified"
+    ):
+        return None
+
+    has_exposures = isinstance(claim.get("exposures"), list) and len(claim["exposures"]) > 0
+    has_effect = isinstance(claim.get("effect"), Mapping)
+    if not has_exposures and not has_effect:
+        return None
+
+    cutoff_dt = _parse_cutoff(cutoff_cst)
+    pub_dt = _parse_claim_timestamp(claim.get("published_at_cst"))
+    rec_dt = _parse_claim_timestamp(claim.get("received_at"))
+    if pub_dt is None or rec_dt is None or rec_dt < pub_dt or rec_dt > cutoff_dt:
+        return None
+
+    source_url = str(claim.get("source_url") or "").strip()
+    source_kind = _infer_event_source_kind(source_url, preferred=claim.get("source_kind"))
+    if source_kind is None:
+        return None
+
+    receipt_sha = str(
+        claim.get("receipt_packet_sha256")
+        or claim.get("receipt_sha256")
+        or claim.get("source_accession_sha256")
+        or ""
+    ).strip()
+    if not SHA256_HEX_RE.fullmatch(receipt_sha):
+        return None
+
+    quote = str(claim.get("verbatim_excerpt") or "").strip()
+    summary = str(claim.get("summary_zh") or "").strip()
+    claim_id = str(claim.get("claim_id") or "").strip()
+    if not claim_id or not summary or not _has_meaningful_excerpt(normalize_text_for_match(quote)):
+        return None
+
+    raw_headline = claim.get("headline")
+    headline = raw_headline.strip() if isinstance(raw_headline, str) and raw_headline.strip() else summary[:120]
+
+    clamped_assets = bool(claim.get("gold_mutex_clamped") or claim.get("crypto_readonly_clamped") or not claim.get("action_allowed", True))
+    exposures: list[dict[str, Any]] = []
+    if has_exposures:
+        for exp in claim["exposures"]:
+            if not isinstance(exp, Mapping):
+                return None
+            exp_copy = copy.deepcopy(dict(exp))
+            inst = str(exp_copy.get("instrument_id") or "")
+            if clamped_assets and exp_copy.get("direction") == "up" and (is_gold_asset(inst) or _is_crypto_asset(inst)):
+                exp_copy["direction"] = "uncertain"
+            exposures.append(exp_copy)
+
+    if has_effect:
+        effect = copy.deepcopy(dict(claim["effect"]))
+    else:
+        effect = _derive_default_effect(claim, pub_dt, exposures)
+    if news_materials.effect_error(effect):
+        return None
+
+    known_dt = _parse_claim_timestamp(claim.get("known_at")) or rec_dt
+    verified_dt = min(max(known_dt, rec_dt), cutoff_dt)
+    status_raw = str(claim.get("status") or "confirmed").strip().lower()
+    if status_raw not in ("confirmed", "effective"):
+        status_raw = "confirmed"
+    revision = claim.get("revision", 1)
+    if type(revision) is not int or revision < 1:
+        revision = 1
+
+    material_schema_version = _detect_material_schema_version(claim, receipt_sha, repo_root=repo_root)
+    record: dict[str, Any] = {
+        "event_id": claim_id,
+        "revision": revision,
+        "headline": headline,
+        "summary": summary,
+        "date_cst": pub_dt.astimezone(CST).date().isoformat(),
+        "status": status_raw,
+        "source_kind": source_kind,
+        "source_url": source_url,
+        "published_at": claim["published_at_cst"],
+        "received_at": claim["received_at"],
+        "affected_markets": _infer_affected_markets(claim),
+        "exposures": exposures,
+        "effect": effect,
+        "verification_mode": "cross_lingual_v2",
+        "material": {
+            "schema_version": material_schema_version,
+            "verified_at": verified_dt.isoformat(),
+            "documents": [
+                {
+                    "role": "primary",
+                    "receipt_sha256": receipt_sha,
+                    "quote": quote,
+                }
+            ],
+        },
+    }
+    record["material"]["binding_sha256"] = news_materials.binding_sha256(record, record["material"])
+    if gir_events.event_record_error(record):
+        return None
+    return record
+
+
 __all__ = [
     "ALLOWED_DIRECTIONS",
     "ALLOWED_MECHANISM_TAGS",
@@ -1389,6 +1667,7 @@ __all__ = [
     "KNOWN_MARKET_TAGS",
     "PRIMARY_SOURCE_DOMAINS",
     "REJECTION_REASONS",
+    "claim_to_event_record",
     "extract_source_text",
     "gold_buy_authorized",
     "is_gold_asset",

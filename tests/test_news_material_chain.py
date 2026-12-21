@@ -394,6 +394,130 @@ class NewsMaterialChainTest(unittest.TestCase):
         self.assertEqual(patch_state_dbs.apply_equity_patch(self.root)["policy_calendar"]["event_records_added"], 0)
         self.assertEqual(proof_file.read_bytes(), original_bytes)
 
+    def test_cross_lingual_v2_gz_cas_and_five_effect_classes(self):
+        en_html = (
+            b"<html><body><main><h1>FOMC Statement</h1>"
+            b"<p>The Committee decided to maintain the target range for the federal funds rate at 4.25 percent.</p>"
+            b"</main></body></html>"
+        )
+        url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261204a.htm"
+        received = "2026-12-04T06:00:19+08:00"
+        receipt = {
+            "url": url,
+            "received_at": received,
+            "byte_length": len(en_html),
+            "source_sha256": sha256(en_html).hexdigest(),
+        }
+        cas_rel, gz_bytes = news_materials.encode_material(en_html, receipt, media="html", schema_version=2)
+        self.assertTrue(cas_rel.as_posix().startswith("equity/state/event_sources/"))
+        self.assertTrue(cas_rel.name.endswith(".json.gz"))
+        target = self.root / cas_rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(gz_bytes)
+        packet_sha = cas_rel.name.removesuffix(".json.gz")
+
+        quote = "The Committee decided to maintain the target range for the federal funds rate at 4.25 percent."
+        v2_record = {
+            "event_id": "fed-hold-v2",
+            "revision": 1,
+            "headline": "美联储维持联邦基金利率目标区间不变",
+            "summary": "中文摘要不存在于英文原件字节中，跨语种 v2 仅逐字校验原文摘录。",
+            "date_cst": "2026-12-04",
+            "status": "confirmed",
+            "source_kind": "authority",
+            "source_url": url,
+            "published_at": "2026-12-04T03:00:00+08:00",
+            "received_at": received,
+            "affected_markets": ["us_stock"],
+            "effect": {
+                "kind": "macro_surprise",
+                "effective_at": "2026-12-04T03:00:00+08:00",
+                "expires_at": "2026-12-09T03:00:00+08:00",
+            },
+            "verification_mode": "cross_lingual_v2",
+            "material": {
+                "schema_version": 2,
+                "verified_at": "2026-12-04T06:00:25+08:00",
+                "documents": [{"role": "primary", "receipt_sha256": packet_sha, "quote": quote}],
+            },
+        }
+        v2_record["material"]["binding_sha256"] = news_materials.binding_sha256(v2_record, v2_record["material"])
+        self.assertEqual(news_materials.checked_material_roles(v2_record, self.read), frozenset({"primary"}))
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF}
+        self.assertEqual(patch_state_dbs._append_event_records(calendar, [v2_record], material_reader=self.read), 1)
+        self.assertEqual(news_materials.event_material_paths(calendar), [cas_rel])
+        [visible] = self.direction(calendar, CUTOFF)
+        self.assertEqual(visible["event_id"], "fed-hold-v2")
+
+        # Validate all 5 canonical effect classes
+        valid_effects = (
+            {"kind": "shock", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": "2026-12-10T03:00:00+08:00"},
+            {"kind": "policy", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": None},
+            {"kind": "earnings_guidance", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": "2026-12-18T03:00:00+08:00"},
+            {"kind": "macro_surprise", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": "2026-12-11T03:00:00+08:00"},
+            {"kind": "index_rebalance", "effective_at": "2026-12-04T03:00:00+08:00", "effective_session": "2026-12-18"},
+        )
+        for eff in valid_effects:
+            self.assertIsNone(news_materials.effect_error(eff), eff)
+        self.assertEqual(
+            news_materials.effect_state(valid_effects[-1], events.cutoff_time("2026-12-18T15:00:00+08:00")),
+            "active",
+        )
+        self.assertEqual(
+            news_materials.effect_state(valid_effects[-1], events.cutoff_time("2026-12-19T09:00:00+08:00")),
+            "expired",
+        )
+        for invalid_eff in (
+            {"kind": "earnings_guidance", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": None},
+            {"kind": "earnings_guidance", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": "2026-12-25T03:00:00+08:00"},
+            {"kind": "macro_surprise", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": None},
+            {"kind": "macro_surprise", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": "2026-12-20T03:00:00+08:00"},
+            {"kind": "index_rebalance", "effective_at": "2026-12-04T03:00:00+08:00", "expires_at": None},
+        ):
+            self.assertIsNotNone(news_materials.effect_error(invalid_eff), invalid_eff)
+
+    def test_nine_venue_event_trade_timing_and_confounding_events(self):
+        multi_record = {
+            "event_id": "global-policy-event",
+            "status": "confirmed",
+            "published_at": "2026-12-08T10:00:00+08:00",
+            "received_at": "2026-12-08T10:02:00+08:00",
+            "affected_markets": ["a_share", "jp_stock", "uk_stock", "in_stock"],
+            "exposures": [
+                {"instrument_id": "idx_GDAXI", "direction": "up", "mechanism": "m", "horizon_sessions": 2, "invalidation": "i"},
+                {"instrument_id": "idx_TWII", "direction": "up", "mechanism": "m", "horizon_sessions": 2, "invalidation": "i"},
+                {"instrument_id": "idx_KS11", "direction": "up", "mechanism": "m", "horizon_sessions": 2, "invalidation": "i"},
+            ],
+        }
+        confounders = [
+            {"event_id": "near-confounder", "published_at": "2026-12-08T10:15:00+08:00"},
+            {"event_id": "far-event", "published_at": "2026-12-08T12:00:00+08:00"},
+        ]
+        timing = edition_news_review.event_trade_timing(multi_record, other_events=confounders)
+        expected_venues = {"a-share", "jp-stock", "uk-stock", "in-stock", "de-stock", "tw-stock", "kr-stock"}
+        self.assertEqual(set(timing["regular_cash_windows"]), expected_venues)
+        self.assertEqual(timing["publication_session_phase"]["a-share"], "regular_session")
+        self.assertEqual(timing["publication_session_phase"]["jp-stock"], "regular_session")
+        self.assertEqual(timing["publication_session_phase"]["uk-stock"], "pre_market")
+        self.assertEqual(timing["publication_session_phase"]["in-stock"], "pre_market")
+        self.assertFalse(timing["overnight_gap_required"]["a-share"])
+        self.assertTrue(timing["overnight_gap_required"]["uk-stock"])
+        self.assertEqual(len(timing["confounding_events_within_30m"]), 1)
+        self.assertEqual(timing["confounding_events_within_30m"][0]["event_id"], "near-confounder")
+        self.assertEqual(timing["confounding_events_within_30m"][0]["delta_minutes"], 15.0)
+
+        # Day-precision confounders and day-precision targets must never cause false 30m matches
+        day_confounders = [
+            {"event_id": "day-only-midnight", "published_at": "2026-12-08T10:00:00+08:00", "source_publication_precision": "day"},
+            {"event_id": "exact-confounder", "published_at": "2026-12-08T10:10:00+08:00"},
+        ]
+        timing_skip_other = edition_news_review.event_trade_timing(multi_record, other_events=day_confounders)
+        self.assertEqual([m["event_id"] for m in timing_skip_other["confounding_events_within_30m"]], ["exact-confounder"])
+
+        day_target = {**multi_record, "source_publication_precision": "day"}
+        timing_day_target = edition_news_review.event_trade_timing(day_target, other_events=day_confounders)
+        self.assertEqual(timing_day_target["confounding_events_within_30m"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

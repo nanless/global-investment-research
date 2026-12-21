@@ -292,6 +292,9 @@ _PROMOTION_VERDICT_KEYS: frozenset[str] = frozenset({
     "promotion_tier",
     "gates",
     "failed_gates",
+    "vol_cone_promoted",
+    "vol_cone_gates",
+    "vol_cone_failed_gates",
 })
 _GOLD_LOCKED_TRACK_NAMES: frozenset[str] = frozenset({
     "gold",
@@ -684,9 +687,13 @@ def _audit_single_promotion_verdict(
     dir_auth_val = _require_optional_bool(
         verdict, "directional_signal_authorized", context=ctx, error_prefix="Promotion Gate violation"
     )
+    vol_cone_promoted_val = _require_optional_bool(
+        verdict, "vol_cone_promoted", context=ctx, error_prefix="Promotion Gate violation"
+    )
 
     promoted_flag = promoted_val is True
     dir_auth_flag = dir_auth_val is True
+    claims_vol_cone = vol_cone_promoted_val is True
 
     raw_dir_mode = verdict.get("direction_mode")
     if raw_dir_mode is not None and not isinstance(raw_dir_mode, str):
@@ -742,75 +749,108 @@ def _audit_single_promotion_verdict(
                 "promoted/directional authorization cannot unlock gold while 红灯停 is active."
             )
 
-    if not claims_directional:
+    if not claims_directional and not claims_vol_cone:
         return
 
-    if promoted_val is not True:
-        raise RuntimeError(
-            f"Promotion Gate violation on track '{track_name}': "
-            "directional authorization, non-vol_only direction_mode, or reader_promoted tier "
-            "requires promoted=True."
-        )
-
-    gates = verdict.get("gates")
-    if not isinstance(gates, dict) or len(gates) < 6:
-        got_len = len(gates) if isinstance(gates, dict) else 0
-        raise RuntimeError(
-            f"Promotion Gate violation on track '{track_name}': "
-            f"all 6 Anti-Goodhart gates must be present and individually passed (got {got_len})."
-        )
-
-    gate_keys = set(gates.keys())
-    canon_set = set(PROMOTION_GATE_CANONICAL_IDS)
-    spec_set = set(PROMOTION_GATE_SPEC_IDS)
-    if not (canon_set <= gate_keys or spec_set <= gate_keys):
-        if gate_keys & canon_set:
-            missing_canon = [g for g in PROMOTION_GATE_CANONICAL_IDS if g not in gate_keys]
-            detail = f"missing canonical gate(s): {', '.join(missing_canon)}"
-        elif gate_keys & spec_set:
-            missing_spec = [g for g in PROMOTION_GATE_SPEC_IDS if g not in gate_keys]
-            detail = f"missing required gate(s): {', '.join(missing_spec)}"
-        else:
-            detail = (
-                "unrecognized gate key schema; must supply all 6 canonical gates "
-                f"{PROMOTION_GATE_CANONICAL_IDS} or spec gates {PROMOTION_GATE_SPEC_IDS}"
+    if claims_directional:
+        if promoted_val is not True:
+            raise RuntimeError(
+                f"Promotion Gate violation on track '{track_name}': "
+                "directional authorization, non-vol_only direction_mode, or reader_promoted tier "
+                "requires promoted=True."
             )
-        raise RuntimeError(f"Promotion Gate violation on track '{track_name}': {detail}.")
 
-    failed_entries: list[str] = []
-    for gname, gval in gates.items():
-        if gval is True:
-            continue
-        if (
-            isinstance(gval, dict)
-            and gval.get("passed") is True
-            and (gval.get("has_nan_inf") is None or gval.get("has_nan_inf") is False)
+        gates = verdict.get("gates")
+        if not isinstance(gates, dict) or len(gates) < 6:
+            got_len = len(gates) if isinstance(gates, dict) else 0
+            raise RuntimeError(
+                f"Promotion Gate violation on track '{track_name}': "
+                f"all 6 Anti-Goodhart gates must be present and individually passed (got {got_len})."
+            )
+
+        gate_keys = set(gates.keys())
+        canon_set = set(PROMOTION_GATE_CANONICAL_IDS)
+        spec_set = set(PROMOTION_GATE_SPEC_IDS)
+        if not (canon_set <= gate_keys or spec_set <= gate_keys):
+            if gate_keys & canon_set:
+                missing_canon = [g for g in PROMOTION_GATE_CANONICAL_IDS if g not in gate_keys]
+                detail = f"missing canonical gate(s): {', '.join(missing_canon)}"
+            elif gate_keys & spec_set:
+                missing_spec = [g for g in PROMOTION_GATE_SPEC_IDS if g not in gate_keys]
+                detail = f"missing required gate(s): {', '.join(missing_spec)}"
+            else:
+                detail = (
+                    "unrecognized gate key schema; must supply all 6 canonical gates "
+                    f"{PROMOTION_GATE_CANONICAL_IDS} or spec gates {PROMOTION_GATE_SPEC_IDS}"
+                )
+            raise RuntimeError(f"Promotion Gate violation on track '{track_name}': {detail}.")
+
+        failed_entries: list[str] = []
+        for gname, gval in gates.items():
+            if gval is True:
+                continue
+            if (
+                isinstance(gval, dict)
+                and gval.get("passed") is True
+                and (gval.get("has_nan_inf") is None or gval.get("has_nan_inf") is False)
+            ):
+                continue
+            failed_entries.append(str(gname))
+        if failed_entries:
+            raise RuntimeError(
+                f"Promotion Gate violation on track '{track_name}': cannot authorize promotion or directional "
+                f"signals while gate(s) failed: {', '.join(failed_entries)}."
+            )
+
+        declared_failed = verdict.get("failed_gates")
+        if declared_failed is not None and not (
+            isinstance(declared_failed, (list, tuple)) and len(declared_failed) == 0
         ):
-            continue
-        failed_entries.append(str(gname))
-    if failed_entries:
-        raise RuntimeError(
-            f"Promotion Gate violation on track '{track_name}': cannot authorize promotion or directional "
-            f"signals while gate(s) failed: {', '.join(failed_entries)}."
-        )
+            raise RuntimeError(
+                f"Promotion Gate violation on track '{track_name}': "
+                f"invalid or non-empty failed_gates={declared_failed!r} conflicts with promoted/directional status."
+            )
 
-    declared_failed = verdict.get("failed_gates")
-    if declared_failed is not None and not (
-        isinstance(declared_failed, (list, tuple)) and len(declared_failed) == 0
-    ):
-        raise RuntimeError(
-            f"Promotion Gate violation on track '{track_name}': "
-            f"invalid or non-empty failed_gates={declared_failed!r} conflicts with promoted/directional status."
-        )
+    if claims_vol_cone:
+        vc_gates = verdict.get("vol_cone_gates")
+        if vc_gates is not None:
+            if not isinstance(vc_gates, dict) or not vc_gates:
+                raise RuntimeError(
+                    f"Promotion Gate violation on track '{track_name}': "
+                    "vol_cone_promoted=True requires valid passed vol_cone_gates."
+                )
+            vc_failed = [
+                str(gname)
+                for gname, gval in vc_gates.items()
+                if not (gval is True or (isinstance(gval, dict) and gval.get("passed") is True))
+            ]
+            if vc_failed:
+                raise RuntimeError(
+                    f"Promotion Gate violation on track '{track_name}': cannot authorize vol_cone_promoted "
+                    f"while vol_cone gate(s) failed: {', '.join(vc_failed)}."
+                )
+        declared_vc_failed = verdict.get("vol_cone_failed_gates")
+        if declared_vc_failed is not None and not (
+            isinstance(declared_vc_failed, (list, tuple)) and len(declared_vc_failed) == 0
+        ):
+            raise RuntimeError(
+                f"Promotion Gate violation on track '{track_name}': "
+                f"invalid or non-empty vol_cone_failed_gates={declared_vc_failed!r} conflicts with vol_cone_promoted=True."
+            )
 
     if promotion_gate_mod is None or not promotion_gate_mod.verified_verdict(track_name, verdict):
         raise RuntimeError(f"Promotion Gate violation on track '{track_name}': original candidate evidence required.")
     if isinstance(verdict.get("candidate_report"), dict) and promotion_gate_mod is not None:
         recheck = promotion_gate_mod.evaluate_promotion_gate(verdict["candidate_report"])
-        if recheck.get("promoted") is not True:
+        if claims_directional and recheck.get("promoted") is not True:
             raise RuntimeError(
                 f"Promotion Gate violation on track '{track_name}': candidate_report failed live 6-gate re-audit "
                 f"(failed_gates={recheck.get('failed_gates')!r})."
+            )
+        if claims_vol_cone and recheck.get("vol_cone_promoted") is not True:
+            raise RuntimeError(
+                f"Promotion Gate violation on track '{track_name}': candidate_report failed live vol-cone re-audit "
+                f"(vol_cone_failed_gates={recheck.get('vol_cone_failed_gates')!r})."
             )
 
 

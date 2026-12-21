@@ -27,7 +27,7 @@ Provides:
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date as _date
+from datetime import date as _date, datetime as _datetime
 import json
 import math
 from pathlib import Path
@@ -38,8 +38,28 @@ from . import http
 
 if __package__ and "." in __package__:
     from .. import equity_annual_evidence
+    from ..gir_core import http_transport
+    from ..gir_core.time_cst import CST, parse_iso_aware
 else:
     import equity_annual_evidence
+    from gir_core import http_transport
+    from gir_core.time_cst import CST, parse_iso_aware
+
+DEFAULT_ACCESSION_CAS_DIR = Path(__file__).resolve().parents[2] / "equity/state/accession_cas"
+
+# Multi-class US issuers where SEC CompanyFacts `dei:EntityCommonStockSharesOutstanding`
+# commonly flattens to a single share class rather than total economic shares.
+_MULTI_CLASS_US_TICKERS: frozenset[str] = frozenset(
+    {"BRK.B", "BRK.A", "GOOGL", "GOOG", "META", "V", "PLTR", "CRWD", "DELL", "MSTR", "COIN"}
+)
+
+# ADR ordinary-share conversion ratios (number of underlying ordinary shares represented by 1 US ADR).
+ADR_ORDINARY_SHARE_RATIOS: dict[str, float] = {
+    "TSM": 5.0,
+    "ASML": 1.0,
+    "NVO": 1.0,
+    "CCJ": 1.0,
+}
 
 # Routine non-dilutive structured-note / administrative SEC forms filtered as noise.
 # NOTE: `424B5` / `424B5/A` (ATM equity offerings & dilutive prospectus supplements)
@@ -699,6 +719,16 @@ def load_us_fundamentals_offline(
         if k:
             ave_by_key[k] = row
 
+    cas_dir = state_dir / "accession_cas"
+    cas_has_companyfacts = False
+    if companyfacts_by_ticker is None and cas_dir.is_dir():
+        try:
+            cas_has_companyfacts = any(
+                ":cf-" in k for k in http_transport.AccessionCAS(cas_dir).keys()
+            )
+        except (OSError, ValueError):
+            cas_has_companyfacts = False
+
     records: dict[str, dict[str, Any]] = {}
     for st in sc.get("stocks") or []:
         if st.get("market") != "us-stock":
@@ -818,10 +848,27 @@ def load_us_fundamentals_offline(
         elif concept_info.get("unit"):
             reporting_currency = _normalize_xbrl_currency(concept_info.get("unit"))
 
+        cf_payload: dict[str, Any] | None = None
         if companyfacts_by_ticker and ticker in companyfacts_by_ticker:
+            cf_payload = companyfacts_by_ticker[ticker]
+        elif companyfacts_by_ticker is None and cas_has_companyfacts and cik_int is not None:
+            try:
+                loaded_cf, _ = load_sec_companyfacts_from_cas(
+                    cik_int,
+                    cas_root=cas_dir,
+                    as_of=known_at,
+                )
+                if isinstance(loaded_cf, dict):
+                    cf_payload = loaded_cf
+            except (OSError, ValueError, KeyError, TypeError):
+                cf_payload = None
+
+        if cf_payload is not None:
             xbrl_extra_metrics = extract_xbrl_companyfacts_metrics(
-                companyfacts_by_ticker[ticker],
+                cf_payload,
                 as_of_date=cutoff_day_str,
+                close_px=close_px,
+                ticker=ticker,
             )
             xbrl_ttm_eps = xbrl_extra_metrics.get("xbrl_ttm_eps")
             xbrl_ttm_source = xbrl_extra_metrics.get("xbrl_ttm_eps_source")
@@ -1035,15 +1082,62 @@ def _latest_xbrl_instant_with_meta(
     return None, None, None, None
 
 
+def _latest_xbrl_period_shares_with_meta(
+    facts_root: dict[str, Any],
+    tag_candidates: tuple[tuple[str, str], ...],
+    *,
+    as_of_date: str | None = None,
+) -> tuple[float | None, str | None, str | None]:
+    """Extract the most recent valid weighted-average share count without summing across quarters."""
+    cutoff_day = _parse_iso_day(as_of_date) if as_of_date else None
+    for taxonomy, tag in tag_candidates:
+        node = ((facts_root.get(taxonomy) or {}).get(tag) or {}).get("units") or {}
+        if not node:
+            continue
+        _, raw_rows = _select_xbrl_unit(node, shares_only=True, as_of_date=as_of_date)
+        rows = []
+        for r in raw_rows:
+            if not isinstance(r, dict):
+                continue
+            val = _safe_float(r.get("val"))
+            if val is None or val <= 0:
+                continue
+            form = str(r.get("form") or "").upper().strip()
+            if form and form not in _FLOW_XBRL_FORMS:
+                continue
+            end_d = _parse_iso_day(r.get("end"))
+            if cutoff_day is not None:
+                if end_d is not None and end_d > cutoff_day:
+                    continue
+                if r.get("filed"):
+                    fd = _parse_iso_day(r.get("filed"))
+                    if fd is not None and fd > cutoff_day:
+                        continue
+            start_d = _parse_iso_day(r.get("start"))
+            span = (end_d - start_d).days if (start_d and end_d and end_d > start_d) else 0
+            # Prefer latest end date, then latest filing, then annual/longer reporting window on tie
+            rows.append((str(r.get("end") or ""), str(r.get("filed") or ""), span, val))
+        if rows:
+            rows.sort(key=lambda item: (item[0], item[1], item[2]))
+            latest_end, _, _, latest_val = rows[-1]
+            return float(latest_val), (latest_end[:10] or None), tag
+    return None, None, None
+
+
 def extract_xbrl_companyfacts_metrics(
     payload: dict[str, Any] | None,
     *,
     as_of_date: str | None = None,
+    close_px: float | None = None,
+    ticker: str | None = None,
 ) -> dict[str, Any]:
-    """Pure offline/live extractor for SEC EDGAR XBRL CompanyFacts JSON (`us-gaap` + `ifrs-full`).
+    """Pure offline/live extractor for SEC EDGAR XBRL CompanyFacts JSON (`us-gaap`/`dei` + `ifrs-full`).
 
-    Extracts duration-guarded TTM flows, balance-sheet working capital / debt / liquidity items,
-    diluted EPS TTM, and explicit ISO reporting currency metadata (never assuming USD for 20-F FPIs).
+    Extracts duration-guarded TTM flows, balance-sheet common equity (minus preferred), goodwill &
+    intangibles (`TBV` & `P/TBV`), diluted/basic shares (with ADR conversion ratio table),
+    `ROE`/`ROTCE`, `OCF`/`CapEx`/`SBC`/`FCF`/`SBC_Adj_FCF`, `EBITDA`/`EV-EBITDA` (avoiding debt
+    double-count), `DividendYield`, NAREIT FFO proxy, and explicit ISO reporting currency metadata
+    (never assuming USD for 20-F FPIs).
     """
     facts = (payload or {}).get("facts") or {}
     metric_currencies: dict[str, str] = {}
@@ -1126,6 +1220,7 @@ def extract_xbrl_companyfacts_metrics(
         "capex",
         (
             ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
+            ("us-gaap", "PaymentsToAcquireProductiveAssets"),
             ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
         ),
     )
@@ -1137,6 +1232,32 @@ def extract_xbrl_companyfacts_metrics(
             ("ifrs-full", "DepreciationAndAmortisationExpense"),
         ),
     )
+    re_da, _, re_da_ccy = _flow(
+        "real_estate_da",
+        (
+            ("us-gaap", "RealEstateDepreciationAndAmortization"),
+            ("us-gaap", "DepreciationAndAmortization"),
+            ("us-gaap", "DepreciationDepletionAndAmortization"),
+            ("ifrs-full", "DepreciationAndAmortisationExpense"),
+        ),
+    )
+    re_gain, _, re_gain_ccy = _flow(
+        "gain_on_sale_of_real_estate",
+        (
+            ("us-gaap", "GainsLossesOnSalesOfInvestmentRealEstate"),
+            ("us-gaap", "GainLossOnDispositionOfRealEstateDiscontinuedOperations"),
+            ("us-gaap", "GainLossOnSaleOfProperties"),
+            ("ifrs-full", "GainsLossesOnDisposalsOfInvestmentProperties"),
+        ),
+    )
+    re_impair, _, re_impair_ccy = _flow(
+        "real_estate_impairment",
+        (
+            ("us-gaap", "ImpairmentOfRealEstate"),
+            ("us-gaap", "AssetImpairmentCharges"),
+            ("ifrs-full", "ImpairmentLossRecognisedInProfitOrLoss"),
+        ),
+    )
     buybacks, _, _ = _flow(
         "buybacks",
         (
@@ -1144,22 +1265,75 @@ def extract_xbrl_companyfacts_metrics(
             ("ifrs-full", "PaymentsToAcquireOrRedeemEntitysShares"),
         ),
     )
-    equity, _, _, _ = _inst(
+    dps_ttm, _, dps_ccy = _flow(
+        "dividends_per_share_ttm",
+        (
+            ("us-gaap", "CommonStockDividendsPerShareDeclared"),
+            ("us-gaap", "CommonStockDividendsPerShareCashPaid"),
+            ("ifrs-full", "DividendsRecognisedAsDistributionsToOwnersPerShare"),
+        ),
+        per_share=True,
+    )
+    dividends_paid, _, div_paid_ccy = _flow(
+        "dividends_paid",
+        (
+            ("us-gaap", "PaymentsOfDividendsCommonStock"),
+            ("us-gaap", "PaymentsOfDividends"),
+            ("ifrs-full", "DividendsPaidClassifiedAsFinancingActivities"),
+            ("ifrs-full", "DividendsPaid"),
+        ),
+    )
+    equity, eq_end, eq_ccy, _ = _inst(
         "stockholders_equity",
         (
             ("us-gaap", "StockholdersEquity"),
+            ("ifrs-full", "EquityAttributableToOwnersOfParent"),
             ("ifrs-full", "Equity"),
         ),
     )
-    lt_debt, _, lt_ccy, lt_tag = _inst(
+    total_assets, total_assets_end, _, _ = _latest_xbrl_instant_with_meta(
+        facts,
+        (
+            ("us-gaap", "Assets"),
+            ("ifrs-full", "Assets"),
+        ),
+        as_of_date=as_of_date,
+    )
+    pref_equity, pref_end, pref_ccy, _ = _inst(
+        "preferred_stock_equity",
+        (
+            ("us-gaap", "PreferredStockValue"),
+            ("us-gaap", "PreferredStockValueOutstanding"),
+            ("us-gaap", "PreferredStockLiquidationPreferenceValue"),
+            ("ifrs-full", "PreferenceShares"),
+        ),
+    )
+    goodwill, gw_end, gw_ccy, _ = _inst(
+        "goodwill",
+        (
+            ("us-gaap", "Goodwill"),
+            ("ifrs-full", "Goodwill"),
+        ),
+    )
+    intangibles, int_end, int_ccy, _ = _inst(
+        "intangible_assets",
+        (
+            ("us-gaap", "IntangibleAssetsNetExcludingGoodwill"),
+            ("us-gaap", "FiniteLivedIntangibleAssetsNet"),
+            ("us-gaap", "OtherIntangibleAssetsNet"),
+            ("ifrs-full", "IntangibleAssetsOtherThanGoodwill"),
+        ),
+    )
+    lt_debt, lt_end, lt_ccy, lt_tag = _inst(
         "long_term_debt",
         (
             ("us-gaap", "LongTermDebtNoncurrent"),
             ("us-gaap", "LongTermDebt"),
+            ("us-gaap", "LongTermDebtAndCapitalLeaseObligations"),
             ("ifrs-full", "NoncurrentBorrowings"),
         ),
     )
-    st_debt, _, st_ccy, st_tag = _inst(
+    st_debt, st_end, st_ccy, st_tag = _inst(
         "short_term_debt",
         (
             ("us-gaap", "DebtCurrent"),
@@ -1170,14 +1344,14 @@ def extract_xbrl_companyfacts_metrics(
             ("ifrs-full", "ShorttermBorrowings"),
         ),
     )
-    cash, _, cash_ccy, _ = _inst(
+    cash, cash_end, cash_ccy, _ = _inst(
         "cash",
         (
             ("us-gaap", "CashAndCashEquivalentsAtCarryingValue"),
             ("ifrs-full", "CashAndCashEquivalents"),
         ),
     )
-    mkt_sec, _, mkt_ccy, _ = _inst(
+    mkt_sec, mkt_end, mkt_ccy, _ = _inst(
         "marketable_securities",
         (
             ("us-gaap", "MarketableSecuritiesCurrent"),
@@ -1202,14 +1376,67 @@ def extract_xbrl_companyfacts_metrics(
             ("ifrs-full", "Inventories"),
         ),
     )
-    shares, _, _, _ = _inst(
+    shares, shares_end, _, _ = _inst(
         "shares_outstanding",
         (
             ("dei", "EntityCommonStockSharesOutstanding"),
             ("us-gaap", "CommonStockSharesOutstanding"),
+            ("ifrs-full", "NumberOfSharesIssued"),
         ),
         shares_only=True,
     )
+    shares_diluted, _, _ = _latest_xbrl_period_shares_with_meta(
+        facts,
+        (
+            ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding"),
+            ("ifrs-full", "AdjustedWeightedAverageShares"),
+        ),
+        as_of_date=as_of_date,
+    )
+    shares_basic, _, _ = _latest_xbrl_period_shares_with_meta(
+        facts,
+        (
+            ("us-gaap", "WeightedAverageNumberOfSharesOutstandingBasic"),
+            ("ifrs-full", "WeightedAverageShares"),
+        ),
+        as_of_date=as_of_date,
+    )
+
+    # Guard against retired historical auxiliary balance-sheet tags (>400d older than primary anchor)
+    anchor_days = [
+        d for d in (_parse_iso_day(eq_end), _parse_iso_day(total_assets_end)) if d is not None
+    ]
+    bs_anchor_day = max(anchor_days) if anchor_days else None
+
+    def _is_stale_bs(end_s: str | None) -> bool:
+        if bs_anchor_day is None or not end_s:
+            return False
+        d = _parse_iso_day(end_s)
+        return d is not None and (bs_anchor_day - d).days > 400
+
+    if pref_equity is not None and _is_stale_bs(pref_end):
+        pref_equity, pref_ccy = None, None
+        metric_currencies.pop("preferred_stock_equity", None)
+    if goodwill is not None and _is_stale_bs(gw_end):
+        goodwill, gw_ccy = None, None
+        metric_currencies.pop("goodwill", None)
+    if intangibles is not None and _is_stale_bs(int_end):
+        intangibles, int_ccy = None, None
+        metric_currencies.pop("intangible_assets", None)
+    if lt_debt is not None and _is_stale_bs(lt_end):
+        lt_debt, lt_ccy, lt_tag = None, None, None
+        metric_currencies.pop("long_term_debt", None)
+    if st_debt is not None and _is_stale_bs(st_end):
+        st_debt, st_ccy, st_tag = None, None, None
+        metric_currencies.pop("short_term_debt", None)
+    if cash is not None and _is_stale_bs(cash_end):
+        cash, cash_ccy = None, None
+        metric_currencies.pop("cash", None)
+    if mkt_sec is not None and _is_stale_bs(mkt_end):
+        mkt_sec, mkt_ccy = None, None
+        metric_currencies.pop("marketable_securities", None)
+    if shares is not None and _is_stale_bs(shares_end):
+        shares = None
 
     # Determine canonical reporting currency across extracted monetary concepts
     ccy_counts = Counter(metric_currencies.values())
@@ -1220,14 +1447,74 @@ def extract_xbrl_companyfacts_metrics(
         present = {c for c in ccys if c}
         return len(present) <= 1
 
+    # Common Equity (minus Preferred) & Tangible Book Value (minus Goodwill & Intangibles)
+    common_equity: float | None = None
+    if equity is not None:
+        if pref_equity is not None and _same_ccy(eq_ccy, pref_ccy):
+            common_equity = equity - abs(pref_equity)
+        else:
+            common_equity = equity
+
+    tangible_book_value: float | None = None
+    if common_equity is not None:
+        gw_deduct = abs(goodwill) if (goodwill is not None and _same_ccy(eq_ccy, gw_ccy)) else 0.0
+        int_deduct = abs(intangibles) if (intangibles is not None and _same_ccy(eq_ccy, int_ccy)) else 0.0
+        tangible_book_value = common_equity - gw_deduct - int_deduct
+
+    # ADR conversion ratio & multi-class-safe effective share count:
+    # SEC CompanyFacts often flattens multi-class `dei:EntityCommonStockSharesOutstanding`
+    # into a single share class, so prefer `shares_diluted` for known multi-class issuers
+    # or whenever `shares_diluted > 1.05 * shares`.
+    norm_ticker = str(ticker or "").strip().upper()
+    adr_ratio = ADR_ORDINARY_SHARE_RATIOS.get(norm_ticker, 1.0)
+    if shares is not None and shares > 0 and shares_diluted is not None and shares_diluted > 0:
+        if norm_ticker in _MULTI_CLASS_US_TICKERS or shares_diluted > 1.05 * shares:
+            effective_shares: float | None = shares_diluted
+        else:
+            effective_shares = shares
+    else:
+        effective_shares = shares or shares_diluted or shares_basic
+    adr_equivalent_shares = (
+        round(effective_shares / adr_ratio, 2)
+        if (effective_shares is not None and effective_shares > 0 and adr_ratio > 0)
+        else None
+    )
+
+    bvps = (
+        round(common_equity / adr_equivalent_shares, 4)
+        if (common_equity is not None and adr_equivalent_shares and adr_equivalent_shares > 0)
+        else None
+    )
+    tbv_per_share = (
+        round(tangible_book_value / adr_equivalent_shares, 4)
+        if (tangible_book_value is not None and adr_equivalent_shares and adr_equivalent_shares > 0)
+        else None
+    )
+
+    roe_pct = (
+        round((net_inc / common_equity) * 100.0, 2)
+        if (net_inc is not None and common_equity is not None and common_equity > 0 and _same_ccy(ni_ccy, eq_ccy))
+        else None
+    )
+    rotce_pct = (
+        round((net_inc / tangible_book_value) * 100.0, 2)
+        if (
+            net_inc is not None
+            and tangible_book_value is not None
+            and tangible_book_value > 0
+            and _same_ccy(ni_ccy, eq_ccy)
+        )
+        else None
+    )
+
     fcf = (ocf - abs(capex)) if (ocf is not None and capex is not None and _same_ccy(ocf_ccy, capex_ccy)) else None
     sbc_adj_fcf = (fcf - abs(sbc)) if (fcf is not None and sbc is not None and _same_ccy(ocf_ccy, sbc_ccy)) else None
     ebitda = (op_inc + abs(da)) if (op_inc is not None and da is not None and _same_ccy(op_ccy, da_ccy)) else None
 
     total_debt: float | None = None
     if lt_debt is not None and st_debt is not None and _same_ccy(lt_ccy, st_ccy):
-        if lt_tag == "LongTermDebt":
-            # us-gaap:LongTermDebt already includes current maturities; do not double-count st_debt.
+        if lt_tag in ("LongTermDebt", "LongTermDebtAndCapitalLeaseObligations"):
+            # Combined debt tags already include current maturities; do not double-count st_debt.
             total_debt = lt_debt
         else:
             total_debt = lt_debt + st_debt
@@ -1251,6 +1538,62 @@ def extract_xbrl_companyfacts_metrics(
         if (total_debt is not None and _same_ccy(debt_ccy, liq_ccy))
         else None
     )
+
+    # NAREIT FFO proxy = Net Income + Real Estate D&A - Gain (or + Loss) on Real Estate Sales + Impairment
+    nareit_ffo_proxy: float | None = None
+    if net_inc is not None and re_da is not None and _same_ccy(ni_ccy, re_da_ccy):
+        gain_adj = re_gain if (re_gain is not None and _same_ccy(ni_ccy, re_gain_ccy)) else 0.0
+        imp_adj = abs(re_impair) if (re_impair is not None and _same_ccy(ni_ccy, re_impair_ccy)) else 0.0
+        nareit_ffo_proxy = round(net_inc + abs(re_da) - gain_adj + imp_adj, 2)
+    nareit_ffo_per_share = (
+        round(nareit_ffo_proxy / adr_equivalent_shares, 4)
+        if (nareit_ffo_proxy is not None and adr_equivalent_shares and adr_equivalent_shares > 0)
+        else None
+    )
+
+    # Price-dependent multiples (strictly guarded to USD reporters so USD close never divides non-USD per-share!)
+    valid_close = _safe_float(close_px)
+    if valid_close is not None and valid_close <= 0:
+        valid_close = None
+
+    market_cap_implied: float | None = None
+    p_b: float | None = None
+    p_tbv: float | None = None
+    enterprise_value: float | None = None
+    ev_ebitda: float | None = None
+    dividend_yield_pct: float | None = None
+    p_ffo: float | None = None
+    fcf_yield_pct: float | None = None
+    sbc_adj_fcf_yield_pct: float | None = None
+
+    if valid_close is not None and reporting_currency == "USD":
+        if adr_equivalent_shares and adr_equivalent_shares > 0:
+            market_cap_implied = round(valid_close * adr_equivalent_shares, 2)
+        if bvps is not None and bvps > 0 and _same_ccy("USD", eq_ccy):
+            p_b = round(valid_close / bvps, 3)
+        if tbv_per_share is not None and tbv_per_share > 0 and _same_ccy("USD", eq_ccy):
+            p_tbv = round(valid_close / tbv_per_share, 3)
+        if market_cap_implied is not None and net_debt is not None and _same_ccy("USD", debt_ccy, liq_ccy):
+            pref_add = abs(pref_equity) if (pref_equity is not None and _same_ccy("USD", pref_ccy)) else 0.0
+            enterprise_value = round(market_cap_implied + net_debt + pref_add, 2)
+            if ebitda is not None and ebitda > 0 and _same_ccy("USD", op_ccy, da_ccy):
+                ev_ebitda = round(enterprise_value / ebitda, 2)
+        if dps_ttm is not None and dps_ttm >= 0 and _same_ccy("USD", dps_ccy):
+            dividend_yield_pct = round(((dps_ttm * adr_ratio) / valid_close) * 100.0, 2)
+        elif (
+            dividends_paid is not None
+            and market_cap_implied
+            and market_cap_implied > 0
+            and _same_ccy("USD", div_paid_ccy)
+        ):
+            dividend_yield_pct = round((abs(dividends_paid) / market_cap_implied) * 100.0, 2)
+        if nareit_ffo_per_share is not None and nareit_ffo_per_share > 0 and _same_ccy("USD", ni_ccy):
+            p_ffo = round(valid_close / nareit_ffo_per_share, 2)
+        if market_cap_implied and market_cap_implied > 0:
+            if fcf is not None and _same_ccy("USD", ocf_ccy):
+                fcf_yield_pct = round((fcf / market_cap_implied) * 100.0, 2)
+            if sbc_adj_fcf is not None and _same_ccy("USD", ocf_ccy, sbc_ccy):
+                sbc_adj_fcf_yield_pct = round((sbc_adj_fcf / market_cap_implied) * 100.0, 2)
 
     fcf_margin_pct = (
         round(fcf / revenue * 100.0, 2)
@@ -1286,7 +1629,21 @@ def extract_xbrl_companyfacts_metrics(
         "sbc_adjusted_fcf": sbc_adj_fcf,
         "ebitda": ebitda,
         "buybacks": buybacks,
+        "dividends_per_share_ttm": dps_ttm,
+        "dividends_paid_ttm": dividends_paid,
+        "dividend_yield_pct": dividend_yield_pct,
         "stockholders_equity": equity,
+        "preferred_stock_equity": pref_equity,
+        "common_equity": common_equity,
+        "goodwill": goodwill,
+        "intangible_assets": intangibles,
+        "tangible_book_value": tangible_book_value,
+        "bvps": bvps,
+        "tbv_per_share": tbv_per_share,
+        "p_b": p_b,
+        "p_tbv": p_tbv,
+        "roe_pct": roe_pct,
+        "rotce_pct": rotce_pct,
         "long_term_debt": lt_debt,
         "long_term_debt_tag": lt_tag,
         "short_term_debt": st_debt,
@@ -1296,27 +1653,190 @@ def extract_xbrl_companyfacts_metrics(
         "marketable_securities": mkt_sec,
         "total_cash_and_marketable_securities": total_cash_and_mkt,
         "net_debt": net_debt,
+        "market_cap_implied": market_cap_implied,
+        "enterprise_value": enterprise_value,
+        "ev_ebitda": ev_ebitda,
+        "real_estate_da": re_da,
+        "gain_on_sale_of_real_estate": re_gain,
+        "real_estate_impairment": re_impair,
+        "nareit_ffo_proxy": nareit_ffo_proxy,
+        "nareit_ffo_per_share": nareit_ffo_per_share,
+        "p_ffo": p_ffo,
         "accounts_receivable": accounts_rec,
         "inventory": inventory,
         "shares_outstanding": shares,
+        "weighted_avg_shares_diluted": shares_diluted,
+        "weighted_avg_shares_basic": shares_basic,
+        "adr_ratio": adr_ratio,
+        "adr_equivalent_shares": adr_equivalent_shares,
         "fcf_margin_pct": fcf_margin_pct,
+        "fcf_yield_pct": fcf_yield_pct,
+        "sbc_adjusted_fcf_yield_pct": sbc_adj_fcf_yield_pct,
         "opm_pct": opm_pct,
         "net_margin_pct": net_margin_pct,
     }
 
 
-def fetch_sec_companyfacts_live(cik: int, *, timeout: int = 20) -> dict[str, Any]:
-    """Optional zero-key live SEC EDGAR XBRL multi-metric extractor (us-gaap + ifrs-full).
+def _latest_xbrl_accession(payload: dict[str, Any] | None) -> str | None:
+    """Find the freshest valid SEC accession number embedded in a CompanyFacts payload."""
+    facts = (payload or {}).get("facts") or {}
+    best_pair: tuple[str, str] | None = None
+    for tax_body in facts.values():
+        if not isinstance(tax_body, dict):
+            continue
+        for tag_body in tax_body.values():
+            units = (tag_body or {}).get("units") if isinstance(tag_body, dict) else None
+            if not isinstance(units, dict):
+                continue
+            for rows in units.values():
+                if not isinstance(rows, list):
+                    continue
+                for r in rows:
+                    if not isinstance(r, dict):
+                        continue
+                    accn = str(r.get("accn") or "").strip()
+                    filed = str(r.get("filed") or "").strip()[:10]
+                    if accn and re.fullmatch(r"[A-Za-z0-9._-]+", accn):
+                        cand = (filed, accn)
+                        if best_pair is None or cand > best_pair:
+                            best_pair = cand
+    return best_pair[1] if best_pair else None
 
-    Paced automatically by `providers.http.HostRateLimiter` (`0.25s` on `data.sec.gov`) with
-    compliant SEC User-Agent header. NEVER called when `include_live_fetch=False`.
+
+def _companyfacts_cas_key(cik: int, accession_number: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9._-]+", "-", str(accession_number).strip()).strip("-")
+    if not clean:
+        raise ValueError("Invalid accession_number for companyfacts CAS key")
+    suffix = clean if clean.startswith("cf-") else f"cf-{clean}"
+    return http_transport.sec_accession_key(int(cik), suffix)
+
+
+def _is_cas_overwrite_conflict(exc: ValueError) -> bool:
+    msg = str(exc)
+    return "Immutable accession" in msg or "refusing overwrite" in msg
+
+
+def load_sec_companyfacts_from_cas(
+    cik: int,
+    *,
+    accession_number: str | None = None,
+    cas_root: Path | str | None = None,
+    as_of: str | _datetime | None = None,
+) -> tuple[dict[str, Any], http_transport.AccessionRecord] | tuple[None, None]:
+    """Load a verified cached SEC CompanyFacts payload from `AccessionCAS` (offline, PIT-aware)."""
+    cutoff: _datetime | None = None
+    if as_of is not None:
+        cutoff = parse_iso_aware(as_of) if isinstance(as_of, str) else as_of
+        if cutoff.tzinfo is None:
+            raise ValueError(f"as_of must include explicit timezone: {as_of!r}")
+
+    cas = http_transport.AccessionCAS(cas_root if cas_root is not None else DEFAULT_ACCESSION_CAS_DIR)
+    if accession_number:
+        rec = cas.get(_companyfacts_cas_key(int(cik), accession_number))
+        if rec is None:
+            return None, None
+        if cutoff is not None and parse_iso_aware(rec.received_at_cst) > cutoff:
+            return None, None
+        return rec.as_json(), rec
+    prefix = f"sec:{int(cik):010d}:cf-"
+    matching = [k for k in cas.keys() if k.startswith(prefix)]
+    if not matching:
+        return None, None
+    # Load freshest by timezone-aware instant (`parse_iso_aware`), tie-breaking by accession key.
+    best_rec: http_transport.AccessionRecord | None = None
+    best_dt: _datetime | None = None
+    for key in matching:
+        rec = cas.get(key)
+        if rec is None:
+            continue
+        rec_dt = parse_iso_aware(rec.received_at_cst)
+        if cutoff is not None and rec_dt > cutoff:
+            continue
+        if best_rec is None or best_dt is None or (rec_dt, rec.accession_key) > (
+            best_dt,
+            best_rec.accession_key,
+        ):
+            best_rec = rec
+            best_dt = rec_dt
+    return (best_rec.as_json(), best_rec) if best_rec is not None else (None, None)
+
+
+def fetch_sec_companyfacts_live(
+    cik: int,
+    *,
+    timeout: int = 20,
+    cas_root: Path | str | bool | None = None,
+    accession_number: str | None = None,
+    close_px: float | None = None,
+    ticker: str | None = None,
+) -> dict[str, Any]:
+    """Zero-key SEC EDGAR XBRL multi-metric extractor (`us-gaap`/`dei` + `ifrs-full`) with `AccessionCAS`.
+
+    When `accession_number` matches an immutable entry in `AccessionCAS` (`equity/state/accession_cas/`),
+    reuses the verified on-disk payload without network I/O. Otherwise fetches via paced `http.fetch_json`
+    and archives the payload immutably into `AccessionCAS` (pass `cas_root=False` to disable archival).
     """
-    url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{int(cik):010d}.json"
+    cik_int = int(cik)
+    url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik_int:010d}.json"
+    cas: http_transport.AccessionCAS | None = None
+    if cas_root is not False:
+        cas = http_transport.AccessionCAS(
+            cas_root if isinstance(cas_root, (Path, str)) else DEFAULT_ACCESSION_CAS_DIR
+        )
+
+    if cas is not None and accession_number:
+        cached_key = _companyfacts_cas_key(cik_int, accession_number)
+        cached_rec = cas.get(cached_key)
+        if cached_rec is not None:
+            extracted = extract_xbrl_companyfacts_metrics(
+                cached_rec.as_json(),
+                close_px=close_px,
+                ticker=ticker,
+            )
+            return {
+                "provider": "sec_edgar_companyfacts_live",
+                "cik": cik_int,
+                "receipt": cached_rec.as_receipt().as_dict(),
+                "accession_key": cached_rec.accession_key,
+                "cached_from_cas": True,
+                **extracted,
+            }
+
     payload, receipt = http.fetch_json(url, timeout=timeout, retries=2)
-    extracted = extract_xbrl_companyfacts_metrics(payload)
+    accession_key: str | None = None
+    if cas is not None:
+        resolved_accn = accession_number or _latest_xbrl_accession(payload) or receipt.source_sha256[:16]
+        candidate_key = _companyfacts_cas_key(cik_int, resolved_accn)
+        received_cst = parse_iso_aware(receipt.received_at).astimezone(CST).isoformat()
+        try:
+            rec = cas.put_json(
+                candidate_key,
+                payload,
+                url=url,
+                received_at_cst=received_cst,
+                metadata={"kind": "companyfacts", "cik": cik_int, "latest_accession": resolved_accn},
+            )
+            accession_key = rec.accession_key
+        except ValueError as exc:
+            if not _is_cas_overwrite_conflict(exc):
+                raise
+            # If SEC refreshed rolling entity metadata under the same latest accession, suffix with digest
+            disambiguated = _companyfacts_cas_key(cik_int, f"{resolved_accn}-{receipt.source_sha256[:12]}")
+            rec = cas.put_json(
+                disambiguated,
+                payload,
+                url=url,
+                received_at_cst=received_cst,
+                metadata={"kind": "companyfacts", "cik": cik_int, "latest_accession": resolved_accn},
+            )
+            accession_key = rec.accession_key
+
+    extracted = extract_xbrl_companyfacts_metrics(payload, close_px=close_px, ticker=ticker)
     return {
         "provider": "sec_edgar_companyfacts_live",
-        "cik": int(cik),
+        "cik": cik_int,
         "receipt": receipt.as_dict(),
+        "accession_key": accession_key,
+        "cached_from_cas": False,
         **extracted,
     }

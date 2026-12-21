@@ -17,20 +17,53 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.http_transport import AccessionCAS, normalize_accession_key
     from .state_transaction import install_locked, state_read_lock, state_write_lock
     from .equity_valuation_check import encoded, read_snapshot
 else:
+    from gir_core.http_transport import AccessionCAS, normalize_accession_key
     from state_transaction import install_locked, state_read_lock, state_write_lock
     from equity_valuation_check import encoded, read_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = Path("equity/state/cn_annual_evidence")
+ACCESSION_CAS_DIR = Path("equity/state/accession_cas")
 CST = ZoneInfo("Asia/Shanghai")
 SEARCH = "https://www.cninfo.com.cn/new/hisAnnouncement/query"
 LIST = "https://www.cninfo.com.cn/new/data/szse_stock.json"
 NUM = r"[-−－]?\s*\d+(?:\.\d+)?"
+COMMA_NUM = r"[-−－]?\s*\d{1,3}(?:,\d{3})*(?:\.\d+)?|[-−－]?\s*\d+(?:\.\d+)?"
 HEADER = re.compile(r"2025\s*年(?:度|末)?[\s本报告期]*2024\s*年")
 DATE_2025 = "2025-12-31"
+
+
+def cninfo_accession_key(announcement_id: str) -> str:
+    """Build canonical `cninfo:<id>` accession key for immutable PDF archival."""
+    clean = re.sub(r"[^A-Za-z0-9._-]+", "-", str(announcement_id).strip()).strip("-")
+    if not clean:
+        raise ValueError("巨潮公告编号无效")
+    return normalize_accession_key(f"cninfo:{clean}")
+
+
+def archive_cninfo_pdf_to_cas(
+    root: Path | str,
+    announcement_id: str,
+    raw: bytes,
+    *,
+    url: str,
+    metadata: dict | None = None,
+) -> str:
+    """Archive a CNINFO annual report PDF immutably into `AccessionCAS` under `cninfo:<id>`."""
+    cas = AccessionCAS(Path(root) / ACCESSION_CAS_DIR)
+    key = cninfo_accession_key(announcement_id)
+    rec = cas.put_bytes(key, raw, url=url, metadata=metadata)
+    return rec.accession_key
+
+
+def load_cninfo_pdf_from_cas(root: Path | str, announcement_id: str) -> bytes | None:
+    """Load verified CNINFO PDF bytes offline from `AccessionCAS` by announcement ID."""
+    cas = AccessionCAS(Path(root) / ACCESSION_CAS_DIR)
+    return cas.get_bytes(cninfo_accession_key(announcement_id))
 
 
 def request(url, data=None):
@@ -71,6 +104,113 @@ def read_values(row):
     if item is None:
         return None
     return float(compact(item[1]).replace("−", "-"))
+
+
+def _parse_cn_number(raw: str) -> float | None:
+    cleaned = compact(raw).replace(",", "").replace("−", "-").replace("－", "-")
+    if not cleaned:
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+_CN_MONETARY_UNIT_SCALES: dict[str, float] = {
+    "百万元": 1e6,
+    "万元": 1e4,
+    "千元": 1e3,
+    "元": 1.0,
+}
+
+
+def _detect_cn_monetary_unit(norm_text: str) -> tuple[str, float]:
+    """Detect explicit CNINFO monetary unit (`元`/`千元`/`万元`/`百万元`) from header or line context."""
+    # Prefer explicit table/document header unit declaration (`单位：万元`, `单位: 人民币百万元`, etc.)
+    m_hdr = re.search(
+        r"单\s*位\s*[:：]\s*(?:人民币\s*)?(百万|万|千)?\s*元",
+        norm_text,
+    )
+    if m_hdr:
+        unit = f"{m_hdr.group(1) or ''}元"
+        return unit, _CN_MONETARY_UNIT_SCALES[unit]
+    # Fallback to parenthesized unit on primary monetary line items
+    m_line = re.search(
+        r"(?:营\s*业\s*(?:总\s*)?收\s*入|归\s*属\s*于\s*上\s*市\s*公\s*司\s*股\s*东\s*的\s*净\s*利\s*润|经\s*营\s*活\s*动\s*产\s*生\s*的\s*现\s*金\s*流\s*量\s*净\s*额)\s*\(\s*(?:人民币\s*)?(百万|万|千)?\s*元\s*\)",
+        norm_text,
+    )
+    if m_line:
+        unit = f"{m_line.group(1) or ''}元"
+        return unit, _CN_MONETARY_UNIT_SCALES[unit]
+    return "元", 1.0
+
+
+def extract_financial_metrics(text: str) -> dict[str, float | str]:
+    """Extract structured annual summary metrics (`revenue`, `net_income`, `ocf`, `roe_pct`, `bvps`, `dps`)
+    along with explicit `currency`, `monetary_unit` (`元`/`千元`/`万元`/`百万元`), and `unit_scale`.
+
+    Pure stdlib parser over CNINFO annual report summary text; strictly preserves missing items
+    (omits unverified fields rather than guessing).
+    """
+    norm = unicodedata.normalize("NFKC", text or "")
+    metrics: dict[str, float | str] = {}
+
+    def _first_after(pattern: str) -> float | None:
+        m = re.search(pattern, norm)
+        if not m:
+            return None
+        after = norm[m.end() :]
+        item = re.match(r"[\s:：]*(" + COMMA_NUM + r")(?=\s|%|$)", after)
+        return _parse_cn_number(item[1]) if item else None
+
+    rev = _first_after(r"营\s*业\s*(?:总\s*)?收\s*入(?:\s*\([^)]*\))?")
+    if rev is not None:
+        metrics["revenue"] = rev
+
+    ni = _first_after(r"归\s*属\s*于\s*上\s*市\s*公\s*司\s*股\s*东\s*的\s*净\s*利\s*润(?:\s*\([^)]*\))?")
+    if ni is not None:
+        metrics["net_income"] = ni
+
+    ocf = _first_after(r"经\s*营\s*活\s*动\s*产\s*生\s*的\s*现\s*金\s*流\s*量\s*净\s*额(?:\s*\([^)]*\))?")
+    if ocf is not None:
+        metrics["ocf"] = ocf
+
+    roe = _first_after(r"加\s*权\s*平\s*均\s*净\s*资\s*产\s*收\s*益\s*率(?:\s*\(\s*%\s*\))?")
+    if roe is not None:
+        metrics["roe_pct"] = roe
+
+    bvps = _first_after(
+        r"(?:归\s*属\s*于\s*上\s*市\s*公\s*司\s*股\s*东\s*的\s*)?每\s*股\s*净\s*资\s*产(?:\s*\(\s*(?:人民币)?元\s*/\s*股\s*\))?"
+    )
+    if bvps is not None:
+        metrics["bvps"] = bvps
+
+    # DPS: direct per-share cash dividend or per-10-shares dividend (divided by 10)
+    m_dps1 = re.search(
+        r"每\s*股\s*派\s*发\s*现\s*金\s*(?:红\s*利|股\s*利)\s*(?:人民币)?\s*(" + COMMA_NUM + r")\s*元",
+        norm,
+    )
+    if m_dps1:
+        val = _parse_cn_number(m_dps1[1])
+        if val is not None and val >= 0:
+            metrics["dps"] = round(val, 4)
+    else:
+        m_dps10 = re.search(
+            r"每\s*10\s*股\s*派\s*(?:发|现)?\s*(?:现\s*金)?\s*(?:红\s*利|股\s*利)?\s*(?:人民币)?\s*(" + COMMA_NUM + r")\s*元",
+            norm,
+        )
+        if m_dps10:
+            val = _parse_cn_number(m_dps10[1])
+            if val is not None and val >= 0:
+                metrics["dps"] = round(val / 10.0, 4)
+
+    if metrics:
+        monetary_unit, unit_scale = _detect_cn_monetary_unit(norm)
+        metrics["currency"] = "CNY"
+        metrics["monetary_unit"] = monetary_unit
+        metrics["unit_scale"] = unit_scale
+
+    return metrics
 
 
 def extract(raw, code):
@@ -131,13 +271,18 @@ def extract(raw, code):
             )
             if not cells or float(compact(cells[0][4]).replace("−", "-")) != value:
                 continue
-            return {
+            full_text = "\n".join(pages)
+            extra_metrics = extract_financial_metrics(full_text)
+            result = {
                 "page": i + 1,
                 "header": header,
                 "row": row,
                 "first_numeric_cell": cells[0][4],
                 "value": value,
             }
+            if extra_metrics:
+                result["financial_metrics"] = extra_metrics
+            return result
     raise ValueError("原件未找到顺序与版面相符的2025年稀释每股收益行")
 
 
@@ -196,8 +341,14 @@ def capture(root):
             if not re.fullmatch(r"finalpage/[\d-]+/\d+\.[pP][dD][fF]", path):
                 raise ValueError("原件路径无效")
             url = "https://static.cninfo.com.cn/" + path
+            ann_id = str(a.get("announcementId") or Path(path).stem)
             out.update(source_url=url, filed=filed, title=a["announcementTitle"])
-            raw = request(url)
+            raw = load_cninfo_pdf_from_cas(root, ann_id)
+            if raw is None:
+                raw = request(url)
+                archive_cninfo_pdf_to_cas(
+                    root, ann_id, raw, url=url, metadata={"code": code, "filed": filed}
+                )
             with pdf_lock:
                 table_row = extract(raw, code)
             out.update(table_row, document_sha256=sha256(raw).hexdigest())
@@ -251,13 +402,16 @@ def evaluate(data):
             )
         ):
             raise ValueError("年度稀释每股收益凭证无效")
-        result["a-share:" + code] = {
+        entry = {
             "value": r["value"],
             "currency": "CNY",
             "period_end": DATE_2025,
             "filed": r["filed"],
             "source_url": r["source_url"] + "#page=" + str(r["page"]),
         }
+        if isinstance(r.get("financial_metrics"), dict) and r["financial_metrics"]:
+            entry["financial_metrics"] = dict(r["financial_metrics"])
+        result["a-share:" + code] = entry
     return result
 
 

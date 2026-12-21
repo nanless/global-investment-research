@@ -48,6 +48,7 @@ from .scoring import (
     crps_from_quantiles,
     diebold_mariano,
     gaussian_quantile_score,
+    pit_cdf_from_quantiles,
 )
 
 # Unit-variance Student-t (df=6, scale=sqrt(4/6)) quantiles for small-effective-block prior shrinkage.
@@ -106,6 +107,7 @@ def apply_factor_to_cone(
     drift_pct: float,
     vol_mult: float,
     tail_skew: float,
+    direction_mode: str = "vol_only",
     drift_shrink: float = CANONICAL_DRIFT_SHRINK_20D,
     vol_shrink: float = CANONICAL_VOL_SHRINK,
     scale_mult: float = 1.0,
@@ -120,9 +122,10 @@ def apply_factor_to_cone(
 ) -> dict[str, Any] | None:
     """Canonical shared helper applying causal factor adjustments to a conformal risk cone.
 
-    Universally enforces zero 5-day directional alpha (`eff_drift = 0.0 if horizon <= 5`)
-    across all equity, global satellite, HK, and commodity valuation engines while preserving
-    monotone quantile ordering (`cvar05 <= p05 <= p10 <= p25 <= p50 <= p75 <= p90 <= p95`).
+    Fail-closed directional lock: enforces `eff_drift = 0.0` at ALL horizons unless
+    `direction_mode == "promoted_directional"` (default `"vol_only"`), and universally
+    enforces zero 5-day directional alpha (`horizon <= 5 -> eff_drift = 0.0`) while
+    preserving monotone quantile ordering (`cvar05 <= p05 <= p10 <= p25 <= p50 <= p75 <= p90 <= p95`).
     """
     if not isinstance(base_cone, dict):
         return None
@@ -155,8 +158,10 @@ def apply_factor_to_cone(
     d_sh = _safe_float(drift_shrink, CANONICAL_DRIFT_SHRINK_20D)
     v_sh = _safe_float(vol_shrink, CANONICAL_VOL_SHRINK)
 
-    # Universal hard rule: ZERO 5-day directional drift across all valuation engines!
-    eff_drift = 0.0 if h_int <= 5 else d_in * d_sh
+    # Fail-closed directional lock: ZERO drift at all horizons unless explicitly promoted_directional
+    # (and ALWAYS zero at horizon <= 5).
+    eff_mode = str(direction_mode or "vol_only").strip().lower()
+    eff_drift = (d_in * d_sh) if (eff_mode == "promoted_directional" and h_int > 5) else 0.0
     if cap_upside_drift_zero and eff_drift > 0.0:
         eff_drift = 0.0
 
@@ -226,6 +231,7 @@ def apply_factor_to_cone(
             "hi90_pct": round(adj_hi90, 2),
             "cvar_05_pct": round(adj_cvar05, 2),
             "p_up_pct": round(p_up * 100.0, 1),
+            "direction_mode": eff_mode,
             "eff_drift_pct": round(eff_drift, 2),
             "eff_vol_multiplier": round(eff_vol_mult, 3),
             "tail_skew": round(eff_skew, 3),
@@ -350,6 +356,133 @@ def symmetric_conformal_quantiles(
     cvar_rad = max(q_z[0.95], (w_emp * emp_cvar_rad + (1.0 - w_emp) * abs(_T6_UNIT_CVAR05)) * scale)
     cvar05_z = -cvar_rad
     return q_z, cvar05_z
+
+
+def _weighted_empirical_quantile(values: Sequence[float], weights: Sequence[float], q: float) -> float:
+    """Exact weighted empirical quantile on paired non-negative (values, weights)."""
+    pairs = sorted(
+        (float(v), max(0.0, float(w)))
+        for v, w in zip(values, weights)
+        if math.isfinite(float(v)) and math.isfinite(float(w)) and float(w) > 0.0
+    )
+    if not pairs:
+        return 0.0
+    if len(pairs) == 1:
+        return pairs[0][0]
+    total_w = sum(w for _, w in pairs)
+    if total_w <= 0.0:
+        return pairs[-1][0]
+    target = max(0.0, min(1.0, float(q))) * total_w
+    cum = 0.0
+    prev_val = pairs[0][0]
+    prev_cum = 0.0
+    for val, w in pairs:
+        cum += w
+        if cum >= target:
+            if cum <= prev_cum + 1e-15:
+                return val
+            frac = (target - prev_cum) / (cum - prev_cum)
+            return prev_val + frac * (val - prev_val)
+        prev_val = val
+        prev_cum = cum
+    return pairs[-1][0]
+
+
+def regime_weighted_conformal_quantiles(
+    window_z: Sequence[float],
+    *,
+    horizon: int,
+    aci_scale: float = 1.0,
+    vol_history: Sequence[float] | None = None,
+    current_vol: float | None = None,
+    decay: float = 0.985,
+    vol_bandwidth: float = 0.50,
+) -> tuple[dict[float, float], float]:
+    """Regime-Weighted Zero-Median Symmetric Conformal Quantiles (RWC).
+
+    Weights matured calibration residuals by exponential recency (`decay`) and causal
+    log-volatility proximity (`exp(-0.5 * ((log(vol_i) - log(current_vol)) / bw)^2)`),
+    using Kish effective sample size for finite-sample conformal and t_6 shrinkage.
+    """
+    scale = float(aci_scale)
+    if not window_z:
+        return (
+            {q: _T6_UNIT_QUANTILES[q] * scale for q in QUANTILE_LEVELS},
+            _T6_UNIT_CVAR05 * scale,
+        )
+
+    m = len(window_z)
+    abs_vals = [abs(float(z)) for z in window_z]
+    has_vol_kernel = (
+        vol_history is not None
+        and len(vol_history) == m
+        and current_vol is not None
+        and math.isfinite(float(current_vol))
+        and float(current_vol) > 0.0
+    )
+    log_curr = math.log(max(1e-10, float(current_vol))) if has_vol_kernel else 0.0
+    bw = max(0.10, float(vol_bandwidth))
+    dec = max(0.85, min(1.0, float(decay)))
+
+    weights: list[float] = []
+    for i in range(m):
+        w_rec = dec ** (m - 1 - i)
+        if has_vol_kernel and vol_history is not None:
+            vi = max(1e-10, float(vol_history[i]))
+            diff_lv = (math.log(vi) - log_curr) / bw
+            w_vol = math.exp(-0.5 * min(16.0, diff_lv * diff_lv))
+            weights.append(max(1e-6, w_rec * w_vol))
+        else:
+            weights.append(max(1e-6, w_rec))
+
+    sum_w = sum(weights)
+    sum_w2 = sum(w * w for w in weights)
+    m_eff = (sum_w * sum_w / sum_w2) if sum_w2 > 1e-18 else float(m)
+    eff_blocks = m_eff / max(1.0, float(horizon))
+    w_emp = eff_blocks / (eff_blocks + 4.0)
+
+    q_z: dict[float, float] = {0.50: 0.0}
+    prev_radius = 0.0
+    r_emp_90 = 0.0
+    for q_hi in (0.75, 0.90, 0.95):
+        central_cov = 2.0 * q_hi - 1.0
+        finite_level = min(1.0, central_cov * (m_eff + 1.0) / max(1.0, m_eff))
+        emp_rad = _weighted_empirical_quantile(abs_vals, weights, finite_level)
+        if q_hi == 0.95:
+            r_emp_90 = emp_rad
+        prior_rad = _T6_UNIT_QUANTILES[q_hi]
+        blended_rad = max(prev_radius, (w_emp * emp_rad + (1.0 - w_emp) * prior_rad) * scale)
+        prev_radius = blended_rad
+        q_z[q_hi] = blended_rad
+        q_z[round(1.0 - q_hi, 2)] = -blended_rad
+
+    tail_pairs = [(v, w) for v, w in zip(abs_vals, weights) if v >= r_emp_90]
+    tail_w = sum(w for _, w in tail_pairs)
+    emp_cvar_rad = max(
+        r_emp_90,
+        (sum(v * w for v, w in tail_pairs) / tail_w) if tail_w > 1e-12 else r_emp_90,
+    )
+    cvar_rad = max(q_z[0.95], (w_emp * emp_cvar_rad + (1.0 - w_emp) * abs(_T6_UNIT_CVAR05)) * scale)
+    return q_z, -cvar_rad
+
+
+def harq_quarticity_attenuation(r_sq_window: Sequence[float]) -> float:
+    """Bollerslev, Patton & Quaedvlieg (2016) causal HARQ realized-quarticity attenuation in (0.35, 1.0].
+
+    When single-day squared returns exhibit severe excess kurtosis (measurement-error spikes),
+    attenuates the short-term volatility surprise term to prevent post-spike over-reaction.
+    """
+    clean = [max(0.0, float(v)) for v in r_sq_window if math.isfinite(float(v))]
+    n = len(clean)
+    if n < 5:
+        return 1.0
+    m2 = sum(clean) / float(n)
+    if m2 <= 1e-18:
+        return 1.0
+    m4 = sum(v * v for v in clean) / float(n)
+    kurt_ratio = (m4 / (m2 * m2)) / 3.0
+    rq_ratio = min(3.0, math.sqrt(max(1.0, kurt_ratio)))
+    return max(0.35, min(1.0, 1.0 / (1.0 + 0.35 * max(0.0, rq_ratio - 1.0))))
 
 
 def _blended_conformal_quantiles(
@@ -492,11 +625,13 @@ def uniform_variance_operator(
     flat_bar_count = sum(1 for _, h, low, _ in prices if h == low)
 
     if burn_in_flats > 0:
+        daily_1d_var = [max(1e-10, v) for v in r_sq]
         return {
             "variance_mode": "uniform_close_ewma",
             "flat_bar_count": flat_bar_count,
             "log_rets": log_rets,
-            "daily_var": list(ewma_5_cc),
+            "daily_1d_var": daily_1d_var,
+            "daily_var": list(daily_1d_var),
             "var_5d": ewma_5_cc,
             "var_22d": ewma_22_cc,
             "ewma_94": ewma_94,
@@ -529,6 +664,7 @@ def uniform_variance_operator(
     var_5d: list[float] = []
     var_22d: list[float] = []
     realized_daily_var: list[float] = []
+    daily_1d_var: list[float] = []
     switched_to_ewma = False
     for i in range(n):
         _, h_curr, low_curr, _ = prices[i + 1]
@@ -538,16 +674,19 @@ def uniform_variance_operator(
             var_5d.append(ewma_5_cc[i])
             var_22d.append(ewma_22_cc[i])
             realized_daily_var.append(r_sq[i])
+            daily_1d_var.append(max(1e-10, r_sq[i]))
         else:
             var_5d.append(yz_5d[i])
             var_22d.append(yz_22d[i])
             realized_daily_var.append(yz_daily[i])
+            daily_1d_var.append(yz_daily[i])
 
     return {
         "variance_mode": "yang_zhang_to_close_ewma" if switched_to_ewma else "yang_zhang_ohlc",
         "flat_bar_count": flat_bar_count,
         "log_rets": log_rets,
-        "daily_var": list(var_5d),
+        "daily_1d_var": daily_1d_var,
+        "daily_var": list(daily_1d_var),
         "var_5d": var_5d,
         "var_22d": var_22d,
         "ewma_94": ewma_94,
@@ -557,11 +696,11 @@ def uniform_variance_operator(
 
 def _variance_and_returns(prices: Sequence[tuple[float, float, float, float]]) -> tuple[list[float], list[float]]:
     bundle = uniform_variance_operator(prices)
-    return bundle["daily_var"], bundle["log_rets"]
+    return bundle["daily_1d_var"], bundle["log_rets"]
 
 
 def rogers_satchell_daily_var(bars: Sequence[Sequence[Any]]) -> tuple[list[float], list[float]]:
-    """Compute uniform daily variance (rolling Yang-Zhang on true OHLC, uniform EWMA if any flat bars) and log returns."""
+    """Compute true single-day variance (`daily_1d_var`, never double-smoothed `var_5d`) and log returns."""
     _, prices = _validated_ohlc(bars)
     return _variance_and_returns(prices)
 
@@ -647,6 +786,10 @@ class _DtACIState:
             self.log_scales[idx] = max(_DTACI_LOG_MIN, min(_DTACI_LOG_MAX, updated))
 
 
+# Public alias for horizon-scaled DtACI/AgACI expert aggregation
+DtACIState = _DtACIState
+
+
 def _tier1_log_har_features(
     l5: Sequence[float],
     l22: Sequence[float],
@@ -657,19 +800,59 @@ def _tier1_log_har_features(
     *,
     lrm_anchor: float,
     l_iv: Sequence[float] | None = None,
+    asset_class: str = "equity",
+    daily_1d_var: Sequence[float] | None = None,
+    closes: Sequence[float] | None = None,
+    log_level_anchor: float = 0.0,
 ) -> list[float]:
-    """Standardized O(1) log-ratio HAR-EWMA(+PIT IV) feature vector (strictly causal at `idx`)."""
+    """Standardized O(1) log-ratio HARQ-SHAR-EWMA(+PIT IV) feature vector (strictly causal at `idx`).
+
+    Supports asset-class signed SHAR leverage (`equity`, `gold`, `commodity`, `rates`)
+    and HARQ quarticity attenuation on the short-term volatility component.
+    """
     lo5 = max(0, idx - 4)
     r5 = sum(rets[lo5 : idx + 1])
     sd5 = math.sqrt(max(1e-10, (idx - lo5 + 1) * var_22d[idx]))
     neg_lev = min(3.0, max(0.0, -r5 / sd5))
-    feats = [
-        1.0,
-        l5[idx] - lrm[idx],
-        l22[idx] - lrm[idx],
-        lrm[idx] - lrm_anchor,
-        neg_lev,
-    ]
+    pos_lev = min(3.0, max(0.0, r5 / sd5))
+
+    # HARQ quarticity attenuation on short-term (l5 - lrm) jump
+    att = (
+        harq_quarticity_attenuation(daily_1d_var[max(0, idx - 21) : idx + 1])
+        if daily_1d_var is not None
+        else 1.0
+    )
+    ac = str(asset_class or "equity").strip().lower()
+    if ac in ("gold", "commodity"):
+        # Signed SHAR dual-sided leverage: upside safe-haven/squeeze & downside liquidation both move vol
+        feats = [
+            1.0,
+            att * (l5[idx] - lrm[idx]),
+            l22[idx] - lrm[idx],
+            lrm[idx] - lrm_anchor,
+            neg_lev,
+            pos_lev,
+        ]
+    elif ac == "rates":
+        # CEV level-scaling + bidirectional rate shock
+        c_val = float(closes[idx]) if (closes is not None and idx < len(closes)) else 1.0
+        cev_lvl = max(-2.5, min(2.5, math.log(max(0.25, c_val)) - log_level_anchor))
+        feats = [
+            1.0,
+            att * (l5[idx] - lrm[idx]),
+            l22[idx] - lrm[idx],
+            lrm[idx] - lrm_anchor,
+            min(3.0, abs(r5) / sd5),
+            cev_lvl,
+        ]
+    else:
+        feats = [
+            1.0,
+            att * (l5[idx] - lrm[idx]),
+            l22[idx] - lrm[idx],
+            lrm[idx] - lrm_anchor,
+            neg_lev,
+        ]
     if l_iv is not None:
         feats.append(l_iv[idx] - lrm[idx])
     return feats
@@ -821,6 +1004,8 @@ def _build_risk_cone_core(
     session_days: Sequence[str] | None = None,
     minimum_bars: int = 0,
     prior_ann_vol_pct: float = 20.0,
+    asset_class: str = "equity",
+    use_rwc: bool = False,
     raise_on_insufficient: bool = False,
     allow_unvalidated_live_overlay: bool = False,
     origin_trace: list[tuple[str, int, float, float]] | None = None,
@@ -895,10 +1080,13 @@ def _build_risk_cone_core(
 
     # Tiers 1 & 2: strictly point-in-time walk-forward + Zero-Median Symmetric Conformal
     rets: list[float] = var_bundle["log_rets"]
+    daily_1d_var: list[float] = var_bundle["daily_1d_var"]
     var_5d: list[float] = var_bundle["var_5d"]
     var_22d: list[float] = var_bundle["var_22d"]
     ewma_94: list[float] = var_bundle["ewma_94"]
     realized_daily_var: list[float] = var_bundle["realized_daily_var"]
+    ret_closes: list[float] = [c for _, _, _, c in used_prices[1:]]
+    ac_norm = str(asset_class or "equity").strip().lower()
 
     h_rets: list[float | None] = [None] * n
     h_log_daily_vol: list[float | None] = [None] * n
@@ -929,8 +1117,10 @@ def _build_risk_cone_core(
     lrm: list[float] = []
     l_iv: list[float] | None = None
     lrm_anchor = 0.0
+    log_level_anchor = 0.0
     next_train_u = 22
     uses_pit_iv = False
+    base_n_feats = 6 if ac_norm in ("gold", "commodity", "rates") else 5
 
     if tier_level == 1:
         l5 = [0.5 * math.log(max(1e-10, v)) for v in var_5d]
@@ -940,7 +1130,8 @@ def _build_risk_cone_core(
         uses_pit_iv = bool(l_iv)
         # Fixed strictly-causal anchor computed solely on initial burn-in [0, start_idx).
         lrm_anchor = sum(lrm[:start_idx]) / float(start_idx)
-        n_feats = 6 if uses_pit_iv else 5
+        log_level_anchor = sum(math.log(max(0.25, c)) for c in ret_closes[:start_idx]) / float(start_idx)
+        n_feats = base_n_feats + (1 if uses_pit_iv else 0)
         gram = IncrementalGramRidge(
             n_feats,
             alpha=15.0,
@@ -950,10 +1141,12 @@ def _build_risk_cone_core(
 
     dtaci = _DtACIState(horizon=horizon, target_alpha=_DTACI_ALPHA_TARGET)
     realized_residuals: list[float] = []
-    # Strictly causal maturity queue: (settle_idx, z_val, r80_base_or_none, expert_scales_or_none)
-    pending_maturity: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
+    realized_vol_history: list[float] = []
+    # Strictly causal maturity queue: (settle_idx, z_val, sigma_origin, r80_base_or_none, expert_scales_or_none)
+    pending_maturity: list[tuple[int, float, float, float | None, tuple[float, ...] | None]] = []
     crps_model_list: list[float] = []
     crps_bench_list: list[float] = []
+    pit_u_values: list[float] = []
     cov80_hits = 0
     cov90_hits = 0
     eval_count = 0
@@ -972,10 +1165,11 @@ def _build_risk_cone_core(
             origin_tier = 3
         # 1. Flush ONLY observations whose full `horizon`-session outcome finished on or before `t`.
         if pending_maturity:
-            still_pending: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
-            for settle_idx, z_val, r80_base, issued_scales in pending_maturity:
+            still_pending: list[tuple[int, float, float, float | None, tuple[float, ...] | None]] = []
+            for settle_idx, z_val, sig_orig, r80_base, issued_scales in pending_maturity:
                 if settle_idx <= t:
                     realized_residuals.append(z_val)
+                    realized_vol_history.append(sig_orig)
                     # Consistent calibration-window effective blocks across L777, L833, and L866!
                     eff_blocks_now = min(len(realized_residuals), calib_window) / max(1.0, float(horizon))
                     allow_dtaci = (origin_tier == 1) or (eff_blocks_now >= 15.0)
@@ -983,7 +1177,7 @@ def _build_risk_cone_core(
                         dtaci.update(abs(z_val), r80_base, issued_scales)
                         dtaci_updates += 1
                 else:
-                    still_pending.append((settle_idx, z_val, r80_base, issued_scales))
+                    still_pending.append((settle_idx, z_val, sig_orig, r80_base, issued_scales))
             pending_maturity = still_pending
 
         rm_sigma_h = math.sqrt(horizon * max(1e-10, ewma_94[t]))
@@ -991,15 +1185,18 @@ def _build_risk_cone_core(
         # 2. Forecast horizon volatility strictly PIT
         if origin_tier == 1 and gram is not None:
             if l_iv is not None and t >= len(l_iv):
-                # Refit the five-feature model on mature observations only.
+                # Refit the base-feature model on mature observations only.
                 l_iv = None
                 uses_pit_iv = False
-                gram = IncrementalGramRidge(5, alpha=15.0, penalize_intercept=False, track_history=False)
+                gram = IncrementalGramRidge(base_n_feats, alpha=15.0, penalize_intercept=False, track_history=False)
                 next_train_u = 22
             train_end = t - horizon
             while next_train_u <= train_end:
                 x_u = _tier1_log_har_features(
-                    l5, l22, lrm, rets, var_22d, next_train_u, lrm_anchor=lrm_anchor, l_iv=l_iv
+                    l5, l22, lrm, rets, var_22d, next_train_u,
+                    lrm_anchor=lrm_anchor, l_iv=l_iv,
+                    asset_class=ac_norm, daily_1d_var=daily_1d_var,
+                    closes=ret_closes, log_level_anchor=log_level_anchor,
                 )
                 delta_y_u = float(h_log_daily_vol[next_train_u]) - lrm[next_train_u]
                 gram.add(x_u, delta_y_u)
@@ -1007,7 +1204,10 @@ def _build_risk_cone_core(
             if gram.n_obs >= 25:
                 latest_weights = gram.solve()
                 feats_t = _tier1_log_har_features(
-                    l5, l22, lrm, rets, var_22d, t, lrm_anchor=lrm_anchor, l_iv=l_iv
+                    l5, l22, lrm, rets, var_22d, t,
+                    lrm_anchor=lrm_anchor, l_iv=l_iv,
+                    asset_class=ac_norm, daily_1d_var=daily_1d_var,
+                    closes=ret_closes, log_level_anchor=log_level_anchor,
                 )
                 delta_pred = sum(w * x for w, x in zip(latest_weights, feats_t))
                 pred_daily_vol = math.exp(max(-12.0, min(2.0, lrm[t] + delta_pred)))
@@ -1052,13 +1252,23 @@ def _build_risk_cone_core(
                     use_aci = (origin_tier == 1) or (eff_blocks_now >= 15.0)
                     active_scale = dtaci.aci_scale if use_aci else 1.0
                     # Base (aci_scale=1.0) 80% radius needed for exact DtACI pinball update
-                    base_qz, _ = symmetric_conformal_quantiles(window_z, horizon=horizon, aci_scale=1.0)
+                    if use_rwc:
+                        base_qz, _ = regime_weighted_conformal_quantiles(
+                            window_z,
+                            horizon=horizon,
+                            aci_scale=1.0,
+                            vol_history=realized_vol_history[-calib_window:],
+                            current_vol=sigma_hat,
+                        )
+                    else:
+                        base_qz, _ = symmetric_conformal_quantiles(window_z, horizon=horizon, aci_scale=1.0)
                     r80_base_for_queue = base_qz[0.90]
                     scales_for_queue = dtaci.snapshot_log_scales()
 
                     q_z = {q: base_qz[q] * active_scale for q in QUANTILE_LEVELS}
                 q_map = {q: q_z[q] * sigma_hat for q in QUANTILE_LEVELS}
                 crps_m = crps_from_quantiles(realized_r, q_map)
+                pit_u_values.append(round(pit_cdf_from_quantiles(realized_r, q_map), 6))
 
                 past_20 = rets[max(0, t - 19) : t + 1]
                 mu_20 = sum(past_20) / len(past_20)
@@ -1079,7 +1289,7 @@ def _build_risk_cone_core(
             # Queue winsorized residual for release ONLY at `t + horizon` (zero overlap leak & no post-halt overflow!)
             if sigma_hat > 1e-8:
                 z_pushed = _winsorize_z(realized_r / sigma_hat)
-                pending_maturity.append((t + horizon, z_pushed, r80_base_for_queue, scales_for_queue))
+                pending_maturity.append((t + horizon, z_pushed, sigma_hat, r80_base_for_queue, scales_for_queue))
 
     # Final live Zero-Median Symmetric Conformal Risk Cone using ONLY fully-matured residuals
     calib_z = realized_residuals[-calib_window:]
@@ -1089,7 +1299,16 @@ def _build_risk_cone_core(
     adaptive_enabled = (tier_level == 1) or (eff_blocks >= 15.0)
     final_aci_scale = dtaci.aci_scale if adaptive_enabled else 1.0
 
-    live_qz, cvar05_z = symmetric_conformal_quantiles(calib_z, horizon=horizon, aci_scale=final_aci_scale)
+    if use_rwc:
+        live_qz, cvar05_z = regime_weighted_conformal_quantiles(
+            calib_z,
+            horizon=horizon,
+            aci_scale=final_aci_scale,
+            vol_history=realized_vol_history[-calib_window:],
+            current_vol=latest_sigma_hat,
+        )
+    else:
+        live_qz, cvar05_z = symmetric_conformal_quantiles(calib_z, horizon=horizon, aci_scale=final_aci_scale)
     live_quantiles_pct = {
         f"p{int(q * 100):02d}": _clamped_expm1_pct(live_qz[q] * latest_sigma_hat)
         for q in QUANTILE_LEVELS
@@ -1170,6 +1389,8 @@ def _build_risk_cone_core(
         "evaluation": {
             "method": QUANTILE_SCORE_VERSION,
             "cone_tier": cone_tier,
+            "asset_class": ac_norm,
+            "rwc_enabled": bool(use_rwc),
             "forecast": forecast_label,
             "benchmark": "zero_drift_trailing_20_return_vol",
             "samples": eval_count,
@@ -1186,6 +1407,7 @@ def _build_risk_cone_core(
             "mean_crps_bench": round(sum(crps_bench_list) / eval_count, 6) if eval_count else None,
             "coverage_80_pct": round(100.0 * cov80_hits / eval_count, 2) if eval_count else None,
             "coverage_90_pct": round(100.0 * cov90_hits / eval_count, 2) if eval_count else None,
+            "pit_u_values": pit_u_values,
             "diebold_mariano": dm,
         },
     }
@@ -1206,6 +1428,8 @@ def build_risk_cone(
     session_days: Sequence[str] | None = None,
     minimum_bars: int = 0,
     prior_ann_vol_pct: float = 20.0,
+    asset_class: str = "equity",
+    use_rwc: bool = False,
 ) -> dict[str, Any]:
     """Build a 4-tier graceful risk cone (never crashes on short N < 30; never blends unvalidated last-bar IV)."""
     return _build_risk_cone_core(
@@ -1218,6 +1442,8 @@ def build_risk_cone(
         session_days=session_days,
         minimum_bars=minimum_bars,
         prior_ann_vol_pct=prior_ann_vol_pct,
+        asset_class=asset_class,
+        use_rwc=use_rwc,
         raise_on_insufficient=False,
         allow_unvalidated_live_overlay=False,
     )
@@ -1234,6 +1460,8 @@ def walkforward_conformal_risk_cone(
     session_days: Sequence[str] | None = None,
     minimum_bars: int = 0,
     prior_ann_vol_pct: float = 20.0,
+    asset_class: str = "equity",
+    use_rwc: bool = False,
 ) -> dict[str, Any]:
     """Fit 4-tier uniform-variance PIT risk cone and score live accuracy via continuous CRPS.
 
@@ -1252,6 +1480,8 @@ def walkforward_conformal_risk_cone(
         session_days=session_days,
         minimum_bars=minimum_bars,
         prior_ann_vol_pct=prior_ann_vol_pct,
+        asset_class=asset_class,
+        use_rwc=use_rwc,
         raise_on_insufficient=True,
         allow_unvalidated_live_overlay=True,
     )

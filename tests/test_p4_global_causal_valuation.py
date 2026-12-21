@@ -124,10 +124,14 @@ class PhaseP4GlobalCausalValuationTests(unittest.TestCase):
         self.assertEqual(cov["onshore_etfs"], 116)
         self.assertEqual(cov["a_share_stocks"], 76)
 
-        # All 12 indices have live 5d & 20d cones
+        # All 12 indices have live 5d & 20d cones locked to vol_only (zero unpromoted directional drift)
         for idx in res["indices_12"]:
             self.assertIsNotNone(idx["cone_5d"])
             self.assertIsNotNone(idx["cone_20d"])
+            self.assertEqual(idx["cone_5d"]["factor_adjusted"]["direction_mode"], "vol_only")
+            self.assertEqual(idx["cone_5d"]["factor_adjusted"]["eff_drift_pct"], 0.0)
+            self.assertEqual(idx["cone_20d"]["factor_adjusted"]["direction_mode"], "vol_only")
+            self.assertEqual(idx["cone_20d"]["factor_adjusted"]["eff_drift_pct"], 0.0)
 
         # Exact 3-leg additive bridge across ALL 235 objects
         for group in ("indices_12", "sectors_31", "onshore_etfs_116", "a_share_stocks_76"):
@@ -184,6 +188,13 @@ class PhaseP4GlobalCausalValuationTests(unittest.TestCase):
             st_map["601398"]["adjusted_mispricing_pct"],
             st_map["600118"]["adjusted_mispricing_pct"],
         )
+        # Unified SSOT paradigm, confidence & maturity attached on all 76 A-share Layer-D stock rows
+        for st in res["a_share_stocks_76"]:
+            self.assertIn("ssot_paradigm", st)
+            self.assertIn("ssot_confidence", st)
+            self.assertIn("ssot_paradigm_maturity", st)
+        self.assertEqual(st_map["601398"]["ssot_paradigm"], "banks_pb_rotce")
+        self.assertEqual(st_map["601919"]["ssot_paradigm"], "cyclical_mid_cycle")
 
         # South Korea Stabilization Fund counterfactual quantitatively lifts 513310, 300750, 600150, 600030
         kr_news = [

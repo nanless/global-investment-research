@@ -2783,6 +2783,139 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
             self.assertNotEqual(rc2, 0)
             self.assertIn("non-empty string 'event_id'", err2.getvalue())
 
+    def test_rsi_playbook_auto_sync_cli_and_linter_parity_gate(self):
+        from gold import lint_readability as gold_lint
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "gold" / "daily").mkdir(parents=True)
+            (root / "equity" / "state").mkdir(parents=True)
+
+            gold_pb = root / "gold/daily/RSI_PLAYBOOK.md"
+            eq_pb = root / "equity/state/RSI_PLAYBOOK.md"
+            gold_rsi = root / "gold/daily/rsi_metrics.json"
+            eq_rsi = root / "equity/state/rsi_metrics.json"
+
+            gold_pb.write_text(
+                "# 黄金 RSI\nTier B / Tier C\n\n"
+                "## 二、研究与发布核对（截至第 1 次复核 `2026-11-27_0730` · 新周期 1 / 10）\n\n"
+                "- *（截至 `2026-11-27_0730` 累计 **1** 次独立复核，当前位于新周期 `1 / 10`，下次 Meta-RSI 总复盘触发点为第 10 刊。）*\n",
+                encoding="utf-8",
+            )
+            eq_pb.write_text(
+                "# 权益 RSI\nTier B / Tier C\n\n"
+                "## 二、研究与发布核对（截至第 1 次复核 `2026-11-27_0730` · 新周期 1 / 10）\n\n"
+                "> *Meta-RSI 跨周期总复盘计数：截至 `2026-11-27_0730` 累计 **1** 次独立复核（新周期 1 / 10，下次总复盘触发点为第 10 刊）。*\n",
+                encoding="utf-8",
+            )
+            seed_run = {
+                "run_id": "2026-11-27_0730",
+                "scores": {k: 5 for k in psd.RSI_REQUIRED_SCORE_KEYS},
+                "total_score": 30,
+                "max_score": 30,
+            }
+            seed_doc = {
+                "schema_version": "1.0",
+                "meta_review_interval_runs": 10,
+                "score_dimensions": list(psd.RSI_REQUIRED_SCORE_KEYS),
+                "runs": [seed_run],
+            }
+            gold_rsi.write_text(json.dumps(seed_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            eq_rsi.write_text(json.dumps(seed_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+            # Appending gold RSI atomically syncs gold/daily/RSI_PLAYBOOK.md H2 + Section IV footer
+            entry = {
+                "run_id": "2026-11-27_1800",
+                "scores": {k: 5 for k in psd.RSI_REQUIRED_SCORE_KEYS},
+                "total_score": 30,
+                "max_score": 30,
+                "review_closure": {
+                    "reviewer_completed": True,
+                    "findings": [
+                        {
+                            "status": "resolved",
+                            "description": "核对 RSI 手册计数同步。",
+                            "evidence": "已核验自动化同步计数。",
+                        }
+                    ],
+                },
+            }
+            (root / "gold/daily/_rsi_patch.json").write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+            res = psd.append_gold_rsi(root)
+            self.assertTrue(res["playbook_synced"])
+            pb_after = gold_pb.read_text(encoding="utf-8")
+            self.assertIn("截至第 2 次复核 `2026-11-27_1800` · 新周期 2 / 10", pb_after)
+            self.assertIn("截至 `2026-11-27_1800` 累计 **2** 次独立复核", pb_after)
+
+            # Appending equity RSI also syncs equity/state/RSI_PLAYBOOK.md atomically
+            (root / "equity/state/_rsi_patch.json").write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+            eq_res = psd.append_equity_rsi(root)
+            self.assertTrue(eq_res["playbook_synced"])
+            self.assertIn("截至第 2 次复核 `2026-11-27_1800` · 新周期 2 / 10", eq_pb.read_text(encoding="utf-8"))
+            self.assertIn("截至 `2026-11-27_1800` 累计 **2** 次独立复核", eq_pb.read_text(encoding="utf-8"))
+
+            # Gold linter passes when synced, fails when playbook counter drifts
+            with patch.multiple(gold_lint, RSI_PLAYBOOK_PATH=gold_pb, RSI_METRICS_PATH=gold_rsi):
+                errs, warns = [], []
+                gold_lint.check_rsi_artifacts(errs, warns)
+                self.assertEqual(errs, [])
+
+                drifted = pb_after.replace("截至第 2 次复核", "截至第 1 次复核")
+                gold_pb.write_text(drifted, encoding="utf-8")
+                errs2, warns2 = [], []
+                gold_lint.check_rsi_artifacts(errs2, warns2)
+                self.assertTrue(any("RSI 手册计数失配" in e for e in errs2), errs2)
+
+            # --sync-rsi-playbooks repairs drift atomically
+            out = StringIO()
+            with patch.object(psd, "REPO_ROOT", root), redirect_stdout(out):
+                rc = psd.main(["--sync-rsi-playbooks"])
+            self.assertEqual(rc, 0)
+            self.assertIn("截至第 2 次复核 `2026-11-27_1800` · 新周期 2 / 10", gold_pb.read_text(encoding="utf-8"))
+            with patch.multiple(gold_lint, RSI_PLAYBOOK_PATH=gold_pb, RSI_METRICS_PATH=gold_rsi):
+                errs3, warns3 = [], []
+                gold_lint.check_rsi_artifacts(errs3, warns3)
+                self.assertEqual(errs3, [])
+
+            # Footer cycle / next_meta drift fails gold linter
+            drifted_footer = gold_pb.read_text(encoding="utf-8").replace("触发点为第 10 刊", "触发点为第 20 刊")
+            gold_pb.write_text(drifted_footer, encoding="utf-8")
+            with patch.multiple(gold_lint, RSI_PLAYBOOK_PATH=gold_pb, RSI_METRICS_PATH=gold_rsi):
+                errs_f, _ = [], []
+                gold_lint.check_rsi_artifacts(errs_f, [])
+                self.assertTrue(any("RSI 手册尾注失配" in e for e in errs_f), errs_f)
+
+            # Real playbook missing counter line fails closed
+            missing_counter = "# 黄金 RSI 动态经验手册\nTier B / Tier C\n\n## 二、研究与发布核对\n"
+            gold_pb.write_text(missing_counter, encoding="utf-8")
+            with patch.multiple(gold_lint, RSI_PLAYBOOK_PATH=gold_pb, RSI_METRICS_PATH=gold_rsi):
+                errs_mc, _ = [], []
+                gold_lint.check_rsi_artifacts(errs_mc, [])
+                self.assertTrue(any("RSI 手册计数缺失" in e for e in errs_mc), errs_mc)
+
+            # Non-int / negative / zero meta_review_interval_runs fails gracefully instead of crashing
+            gold_pb.write_text(pb_after, encoding="utf-8")
+            for bad_int in (0, -5, "bad"):
+                bad_doc = json.loads(gold_rsi.read_text(encoding="utf-8"))
+                bad_doc["meta_review_interval_runs"] = bad_int
+                gold_rsi.write_text(json.dumps(bad_doc, ensure_ascii=False), encoding="utf-8")
+                with patch.multiple(gold_lint, RSI_PLAYBOOK_PATH=gold_pb, RSI_METRICS_PATH=gold_rsi):
+                    errs_bi, _ = [], []
+                    gold_lint.check_rsi_artifacts(errs_bi, [])
+                    self.assertTrue(any("RSI 周期非法" in e for e in errs_bi), (bad_int, errs_bi))
+
+            # append_rsi_metrics syncs when ONLY footer matches (without H2 counter)
+            gold_rsi.write_text(json.dumps(seed_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            gold_pb.write_text(
+                "# 黄金手册\nTier B / Tier C\n\n"
+                "- *（截至 `2026-11-27_0730` 累计 **1** 次独立复核，当前位于新周期 `1 / 10`，下次 Meta-RSI 总复盘触发点为第 10 刊。）*\n",
+                encoding="utf-8",
+            )
+            (root / "gold/daily/_rsi_patch.json").write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+            res_footer_only = psd.append_gold_rsi(root)
+            self.assertTrue(res_footer_only["playbook_synced"])
+            self.assertIn("截至 `2026-11-27_1800` 累计 **2** 次独立复核，当前位于新周期 `2 / 10`", gold_pb.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
