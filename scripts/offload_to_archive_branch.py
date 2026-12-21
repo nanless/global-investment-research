@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import gzip
 from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -33,27 +34,41 @@ from zoneinfo import ZoneInfo
 
 try:
     from . import gc_state_inputs as gc
+    from .gir_core import cas
+    from .gir_core.git_env import clean_git_env
+    from .gir_core.time_cst import EDITION_REVISION_PATTERN
     from .state_transaction import install_locked, state_write_lock
 except ImportError:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gc_state_inputs as gc
+    from gir_core import cas
+    from gir_core.git_env import clean_git_env
+    from gir_core.time_cst import EDITION_REVISION_PATTERN
     from state_transaction import install_locked, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ARCHIVE_BRANCH = "archive/editions"
 DEFAULT_AGE_DAYS = 14
+DEFAULT_KEEP_RECENT_EDITIONS = 5
+ARCHIVE_STUB_FILENAME = "archive_stub.json"
+TEST_PINNED_EDITIONS: frozenset[str] = frozenset({
+    "2026-12-03_1800",  # Pinned by test_edition_seal_recovery.py & replay tests
+})
 CST = ZoneInfo("Asia/Shanghai")
 SKIP_TOP_DIRS: frozenset[str] = frozenset({".git", "_site", ".venv", "__pycache__"})
 
 COMPACT_UTC_RE = re.compile(r"(20\d{6}T\d{6}(?:\d{6})?Z)")
 ISO_DATE_RE = re.compile(r"(20\d{2}-\d{2}-\d{2})")
+EDITION_ID_RE = re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}}){EDITION_REVISION_PATTERN}$")
 TIMESTAMP_FIELDS = ("captured_at", "frozen_at", "retrieved_at", "archived_at_cst", "as_of_cst")
 
 HISTORICAL_CAPTURE_GLOBS: tuple[str, ...] = (
     "equity/state/frozen_research/editions/*.json",
     "equity/state/frozen_research/captures/*.json",
     "equity/state/frozen_research/model_versions/*.json",
-    "equity/state/frozen_research/*_versions/*.json",
+    "equity/state/frozen_research/*_versions*/*.json",
+    "equity/state/*_versions*/*.json",
+    "equity/state/market_challenger_versions/*.json",
     "equity/state/market_observations_history/*.json",
     "equity/state/edition_research/*/*",
     "equity/state/edition_inventory/*/*",
@@ -118,18 +133,8 @@ def _mib(num_bytes: int) -> float:
     return round(num_bytes / (1024 * 1024), 2)
 
 
-_STRIPPED_GIT_ENV_VARS: tuple[str, ...] = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-)
-
-
 def _git_env() -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in _STRIPPED_GIT_ENV_VARS}
+    env = clean_git_env()
     env.setdefault("GIT_AUTHOR_NAME", "GIR Archive Offload")
     env.setdefault("GIT_AUTHOR_EMAIL", "archive-offload@global-investment-research.local")
     env.setdefault("GIT_COMMITTER_NAME", env["GIT_AUTHOR_NAME"])
@@ -332,7 +337,21 @@ def _scan_footprint_and_duplicates(
                 logical_digest = exact_digest
                 if fname.endswith(".gz"):
                     try:
-                        logical_digest = sha256(gzip.decompress(raw)).hexdigest()
+                        with gzip.GzipFile(fileobj=BytesIO(raw), mode="rb") as gz:
+                            h = sha256()
+                            total_uncompressed = 0
+                            exceeded = False
+                            while True:
+                                chunk = gz.read(65536)
+                                if not chunk:
+                                    break
+                                total_uncompressed += len(chunk)
+                                if total_uncompressed > cas.DEFAULT_MAX_CAS_BYTES:
+                                    exceeded = True
+                                    break
+                                h.update(chunk)
+                        if not exceeded:
+                            logical_digest = h.hexdigest()
                     except (OSError, EOFError, ValueError):
                         logical_digest = exact_digest
                 logical_grouped[logical_digest].append((rel_posix, disk_size))
@@ -378,8 +397,38 @@ def _record_ref_path(repo: Path, anchor_dir: Path, raw_ref: str, protected_paths
         protected_paths.add(rel.as_posix())
 
 
-def _collect_active_protections(repo: Path) -> tuple[set[str], set[str], set[str]]:
-    """Collect active edition_ids, protected rel_paths, and protected SHA-256 digests."""
+def _edition_sort_key(edition_id: str) -> tuple[int, str, int, int, str]:
+    match = EDITION_ID_RE.fullmatch(edition_id)
+    if not match:
+        return (0, "", 0, 0, edition_id)
+    return (1, match.group(1), int(match.group(2)), int(match.group(3) or 1), edition_id)
+
+
+def _edition_slot(edition_id: str) -> str | None:
+    match = EDITION_ID_RE.fullmatch(edition_id)
+    return f"{match.group(1)}_{match.group(2)}" if match else None
+
+
+def _collect_active_protections(
+    repo: Path,
+    *,
+    keep_recent_editions: int = DEFAULT_KEEP_RECENT_EDITIONS,
+    pinned_editions: frozenset[str] = TEST_PINNED_EDITIONS,
+    protect_snapshots: bool = False,
+) -> tuple[set[str], set[str], set[str]]:
+    """Collect tiered active edition_ids, protected rel_paths, and protected SHA-256 digests.
+
+    Tiered protection policy:
+      1. Live `market_state.json` and `gold/data_snapshot.json` editions + all `latest.json` pointers.
+      2. Explicit `TEST_PINNED_EDITIONS` (e.g. `2026-12-03_1800`) when sealed on disk.
+      3. Most recent `keep_recent_editions` non-superseded sealed editions under
+         `equity/state/edition_research/*/evidence.json` (aged/superseded editions outside this
+         window become eligible for archive offload with a verifiable `archive_stub.json`).
+      4. Aged `research/snapshots/*` bundles (such as `2026-12-01-midday`) are eligible for
+         offload unless `protect_snapshots=True` or tied to a protected active edition.
+      5. Versioned replay stores (`*_versions*`, including `*_versions_v2`, `*_versions_v3`,
+         and `market_challenger_versions`) and chronological observation histories remain protected.
+    """
     active_edition_ids: set[str] = set()
     protected_rel_paths: set[str] = set()
     protected_shas: set[str] = set()
@@ -444,18 +493,64 @@ def _collect_active_protections(repo: Path) -> tuple[set[str], set[str], set[str
             )
             if "latest.json" in filenames:
                 _scan_pointer_file(dir_obj / "latest.json")
+            if ARCHIVE_STUB_FILENAME in filenames:
+                stub = dir_obj / ARCHIVE_STUB_FILENAME
+                if stub.is_file() and not stub.is_symlink():
+                    rel_stub = stub.relative_to(repo)
+                    if not _has_symlink_prefix(repo, rel_stub):
+                        protected_rel_paths.add(rel_stub.as_posix())
 
-    # Old seals are immutable replay roots, including superseded editions.
-    # Preserve the full edition directory, not just its evidence.json pointer.
-    for seal in (repo / "equity/state/edition_research").glob("*/evidence.json"):
-        active_edition_ids.add(seal.parent.name)
-        _scan_pointer_file(seal)
-    for bundle in (repo / "research/snapshots").glob("*/snapshot.json"):
-        manifest = _scan_pointer_file(bundle)
-        if manifest and manifest.get("files"):
-            protected_rel_paths.update(p.relative_to(repo).as_posix() for p in bundle.parent.rglob("*") if p.is_file())
-        else:
-            protected_rel_paths.discard(bundle.relative_to(repo).as_posix())
+    # Tiered protection for sealed editions: keep live editions, explicit TEST_PINNED_EDITIONS,
+    # and the most recent `keep_recent_editions` non-superseded editions.
+    sealed_by_id: dict[str, Path] = {}
+    for seal in sorted((repo / "equity/state/edition_research").glob("*/evidence.json")):
+        if seal.is_file() and not seal.is_symlink() and not _has_symlink_prefix(repo, seal.relative_to(repo)):
+            sealed_by_id[seal.parent.name] = seal
+
+    slot_heads: dict[str, str] = {}
+    for ed in sorted(sealed_by_id, key=_edition_sort_key):
+        slot = _edition_slot(ed) or ed
+        slot_heads[slot] = ed
+
+    head_editions = sorted(set(slot_heads.values()), key=_edition_sort_key, reverse=True)
+    protected_seals: set[str] = set()
+    for ed in active_edition_ids:
+        if ed in sealed_by_id:
+            protected_seals.add(ed)
+    for ed in pinned_editions:
+        if ed in sealed_by_id:
+            protected_seals.add(ed)
+    if keep_recent_editions > 0:
+        recent_heads = head_editions[:keep_recent_editions]
+        protected_seals.update(recent_heads)
+        if len(recent_heads) < keep_recent_editions:
+            remaining = [ed for ed in sorted(sealed_by_id, key=_edition_sort_key, reverse=True) if ed not in protected_seals]
+            protected_seals.update(remaining[: keep_recent_editions - len(recent_heads)])
+
+    for ed in sorted(protected_seals):
+        active_edition_ids.add(ed)
+        _scan_pointer_file(sealed_by_id[ed])
+
+    # Snapshot bundles: offloadable by default once aged (verified archive_stub.json supported);
+    # protect only when tied to a protected active edition or when protect_snapshots=True.
+    for bundle in sorted((repo / "research/snapshots").glob("*/snapshot.json")):
+        if not bundle.is_file() or bundle.is_symlink() or _has_symlink_prefix(repo, bundle.relative_to(repo)):
+            continue
+        try:
+            manifest = json.loads(bundle.read_bytes())
+        except (OSError, ValueError):
+            manifest = None
+        if not isinstance(manifest, dict) or not manifest.get("files"):
+            continue
+        bundle_ed = str(manifest.get("edition", "")).strip()
+        if protect_snapshots or (bundle_ed and bundle_ed in active_edition_ids):
+            _scan_pointer_file(bundle)
+            protected_rel_paths.update(
+                p.relative_to(repo).as_posix()
+                for p in bundle.parent.rglob("*")
+                if p.is_file() and not p.is_symlink()
+            )
+
     # Regression tests and historical replays read observation files by both
     # filename and chronological listing. Keep the series intact.
     for parent in ("equity/state/market_observations_history", "equity/state/frozen_research/editions"):
@@ -466,8 +561,12 @@ def _collect_active_protections(repo: Path) -> tuple[set[str], set[str], set[str
         # known_capture() searches all historical groups as of a supplied cutoff.
         if "groups" in json.loads(capture.read_bytes()):
             protected_rel_paths.add(capture.relative_to(repo).as_posix())
-    for folder in (repo / "equity/state/frozen_research").glob("*_versions"):
-        protected_rel_paths.update(p.relative_to(repo).as_posix() for p in folder.glob("*.json"))
+    for base in (repo / "equity/state/frozen_research", repo / "equity/state"):
+        if not base.is_dir():
+            continue
+        for folder in base.glob("*_versions*"):
+            if folder.is_dir() and not folder.is_symlink():
+                protected_rel_paths.update(p.relative_to(repo).as_posix() for p in folder.glob("*.json"))
     return active_edition_ids, protected_rel_paths, protected_shas
 
 
@@ -502,6 +601,9 @@ def audit_repository_bloat(
     include_old_frozen: bool = True,
     include_cas_orphans: bool = True,
     explicit_paths: tuple[str, ...] = (),
+    keep_recent_editions: int = DEFAULT_KEEP_RECENT_EDITIONS,
+    pinned_editions: frozenset[str] = TEST_PINNED_EDITIONS,
+    protect_snapshots: bool = False,
 ) -> BloatAudit:
     """Audit `equity/state/` and `research/` bloat and compute exact offloadable candidates."""
     repo = root.resolve()
@@ -517,7 +619,12 @@ def audit_repository_bloat(
     exact_sha_by_rel = scan["exact_sha_by_rel"]
     logical_sha_by_rel = scan["logical_sha_by_rel"]
 
-    active_edition_ids, protected_rel_paths, protected_shas = _collect_active_protections(repo)
+    active_edition_ids, protected_rel_paths, protected_shas = _collect_active_protections(
+        repo,
+        keep_recent_editions=keep_recent_editions,
+        pinned_editions=pinned_editions,
+        protect_snapshots=protect_snapshots,
+    )
 
     # 1. Dated site snapshots under research/snapshots/
     snapshots: list[OffloadCandidate] = []
@@ -866,6 +973,8 @@ def verify_archive_manifest(
         expected_sha = record["sha256"]
         expected_bytes = record["bytes"]
         expected_oid = record.get("git_blob_oid")
+        if not isinstance(expected_bytes, int) or isinstance(expected_bytes, bool) or expected_bytes < 0:
+            raise ValueError(f"Invalid byte count in {manifest_path}: {source_rel}")
 
         oid_res = _git(repo, "rev-parse", "--verify", "--quiet", f"{pinned_oid}:{archive_path}", check=False)
         if oid_res.returncode != 0:
@@ -946,12 +1055,246 @@ def verify_all_archive_manifests(root: Path, *, branch: str = DEFAULT_ARCHIVE_BR
     return verified
 
 
+_STUB_ROOT_PREFIXES: tuple[tuple[str, int], ...] = (
+    ("research/snapshots", 3),
+    ("equity/state/edition_research", 4),
+    ("equity/state/edition_inventory", 4),
+    ("equity/state/edition_disclosures", 4),
+)
+
+
+def _stub_directory_for(rel_path: str) -> str | None:
+    parts = Path(rel_path).parts
+    for prefix, depth in _STUB_ROOT_PREFIXES:
+        prefix_parts = Path(prefix).parts
+        if len(parts) > depth and parts[: len(prefix_parts)] == prefix_parts:
+            return "/".join(parts[:depth])
+    return None
+
+
+def build_archive_stub(
+    directory_rel: str,
+    *,
+    branch: str,
+    commit_oid: str,
+    manifest_path: str,
+    manifest_sha256: str,
+    file_records: dict[str, dict[str, Any]],
+    created_at_utc: str | None = None,
+) -> dict[str, Any]:
+    """Build a verifiable `archive_stub.json` payload for an offloaded directory."""
+    prefix = directory_rel.rstrip("/") + "/"
+    rel_files: dict[str, dict[str, Any]] = {}
+    total_bytes = 0
+    for source_rel in sorted(file_records):
+        rec = file_records[source_rel]
+        sub_rel = source_rel[len(prefix):] if source_rel.startswith(prefix) else source_rel
+        rel_files[sub_rel] = {
+            "source_path": source_rel,
+            "archive_path": rec["archive_path"],
+            "sha256": rec["sha256"],
+            "bytes": int(rec["bytes"]),
+            "git_blob_oid": rec.get("git_blob_oid"),
+        }
+        total_bytes += int(rec["bytes"])
+    return {
+        "schema_version": 1,
+        "kind": "archive_stub",
+        "directory": directory_rel.rstrip("/"),
+        "archive_branch": branch,
+        "commit_oid": commit_oid,
+        "manifest_path": manifest_path,
+        "manifest_sha256": manifest_sha256,
+        "created_at_utc": created_at_utc or datetime.now(timezone.utc).isoformat(),
+        "file_count": len(rel_files),
+        "total_bytes": total_bytes,
+        "files": rel_files,
+    }
+
+
+def verify_archive_stub(root: Path, stub_path: Path | str) -> dict[str, Any]:
+    """Cryptographically verify an `archive_stub.json` against its pinned git archive commit."""
+    repo = root.resolve()
+    raw_stub = Path(stub_path)
+    if raw_stub.is_absolute():
+        try:
+            raw_stub_rel = raw_stub.relative_to(root)
+        except ValueError:
+            try:
+                raw_stub_rel = raw_stub.relative_to(repo)
+            except ValueError as exc:
+                raise ValueError(f"Archive stub path escapes repository: {stub_path}") from exc
+    else:
+        raw_stub_rel = raw_stub
+    abs_stub = _safe_in_repo_path(repo, raw_stub_rel)
+    if not abs_stub.is_file():
+        raise FileNotFoundError(f"Archive stub not found: {raw_stub_rel}")
+    stub = json.loads(abs_stub.read_bytes())
+    if (
+        not isinstance(stub, dict)
+        or stub.get("schema_version") != 1
+        or stub.get("kind") != "archive_stub"
+        or not isinstance(stub.get("files"), dict)
+        or not stub["files"]
+    ):
+        raise ValueError(f"Invalid archive stub structure: {raw_stub_rel}")
+
+    expected_dir = raw_stub_rel.parent.as_posix()
+    stub_dir = stub.get("directory")
+    if not isinstance(stub_dir, str) or stub_dir != expected_dir:
+        raise ValueError(
+            f"Archive stub directory mismatch in {raw_stub_rel}: expected {expected_dir!r}, got {stub_dir!r}"
+        )
+
+    expected_file_count = stub.get("file_count")
+    expected_total_bytes = stub.get("total_bytes")
+    if (
+        not isinstance(expected_file_count, int)
+        or isinstance(expected_file_count, bool)
+        or expected_file_count < 1
+        or not isinstance(expected_total_bytes, int)
+        or isinstance(expected_total_bytes, bool)
+        or expected_total_bytes < 0
+    ):
+        raise ValueError(f"Archive stub file_count or total_bytes invalid: {raw_stub_rel}")
+
+    branch = str(stub.get("archive_branch", "")).strip()
+    commit_oid = str(stub.get("commit_oid", "")).strip()
+    manifest_path = str(stub.get("manifest_path", "")).strip()
+    expected_manifest_sha = str(stub.get("manifest_sha256", "")).strip()
+    if not branch or not re.fullmatch(r"[0-9a-f]{40}", commit_oid) or not manifest_path:
+        raise ValueError(f"Archive stub missing branch, commit_oid, or manifest_path: {raw_stub_rel}")
+    if not _branch_head(repo, branch):
+        raise ValueError(f"Archive branch does not exist: {branch}")
+
+    manifest_cache: dict[tuple[str, str, str], dict[str, Any]] = {}
+
+    def _load_verified_manifest(c_oid: str, m_path: str, m_sha: str) -> dict[str, Any]:
+        key = (c_oid, m_path, m_sha)
+        if key in manifest_cache:
+            return manifest_cache[key]
+        if not re.fullmatch(r"[0-9a-f]{40}", c_oid) or not m_path or not cas.SHA256_HEX_RE.fullmatch(m_sha):
+            raise ValueError(f"Archive stub has invalid commit/manifest metadata in {raw_stub_rel}")
+        anc = _git(repo, "merge-base", "--is-ancestor", c_oid, f"refs/heads/{branch}", check=False)
+        if anc.returncode != 0:
+            raise ValueError(f"Archive stub commit {c_oid[:12]} is not reachable from refs/heads/{branch}")
+        m_res = _git(repo, "cat-file", "blob", f"{c_oid}:{m_path}", check=False)
+        if m_res.returncode != 0:
+            raise ValueError(f"Archive stub manifest missing at {c_oid[:12]}:{m_path}")
+        if sha256(m_res.stdout).hexdigest() != m_sha:
+            raise ValueError(f"Archive stub manifest SHA-256 mismatch: {m_path}")
+        parsed = json.loads(m_res.stdout)
+        m_files = parsed.get("files") if isinstance(parsed, dict) else None
+        if not isinstance(m_files, dict) or not m_files:
+            raise ValueError(f"Invalid or empty archive manifest: {m_path}")
+        manifest_cache[key] = m_files
+        return m_files
+
+    _load_verified_manifest(commit_oid, manifest_path, expected_manifest_sha)
+
+    verified_files = 0
+    verified_bytes = 0
+    for sub_rel, rec in sorted(stub["files"].items()):
+        if not isinstance(rec, dict):
+            raise ValueError(f"Archive stub entry invalid for {sub_rel} in {raw_stub_rel}")
+        source_path = rec.get("source_path")
+        archive_path = rec.get("archive_path")
+        expected_sha = rec.get("sha256")
+        expected_bytes = rec.get("bytes")
+        expected_oid = rec.get("git_blob_oid")
+        if (
+            not isinstance(source_path, str)
+            or not source_path
+            or source_path != f"{expected_dir}/{sub_rel}"
+            or not isinstance(archive_path, str)
+            or not archive_path
+            or not isinstance(expected_sha, str)
+            or not cas.SHA256_HEX_RE.fullmatch(expected_sha)
+            or not isinstance(expected_bytes, int)
+            or isinstance(expected_bytes, bool)
+            or expected_bytes < 0
+        ):
+            raise ValueError(f"Archive stub entry invalid for {sub_rel} in {raw_stub_rel}")
+
+        rec_commit = str(rec.get("commit_oid", commit_oid)).strip()
+        rec_mpath = str(rec.get("manifest_path", manifest_path)).strip()
+        rec_msha = str(rec.get("manifest_sha256", expected_manifest_sha)).strip()
+        manifest_files = _load_verified_manifest(rec_commit, rec_mpath, rec_msha)
+        mrec = manifest_files.get(source_path)
+        if not isinstance(mrec, dict):
+            raise ValueError(f"Archive stub entry {source_path!r} missing from manifest {rec_mpath}")
+        if mrec.get("sha256") != expected_sha:
+            raise ValueError(f"Archive stub SHA-256 mismatch against manifest: {archive_path}")
+        m_bytes = mrec.get("bytes")
+        if (
+            mrec.get("archive_path") != archive_path
+            or not isinstance(m_bytes, int)
+            or isinstance(m_bytes, bool)
+            or m_bytes != expected_bytes
+            or (expected_oid is not None and mrec.get("git_blob_oid") != expected_oid)
+        ):
+            raise ValueError(f"Archive stub metadata mismatch against manifest for {sub_rel} in {raw_stub_rel}")
+
+        oid_res = _git(repo, "rev-parse", "--verify", "--quiet", f"{rec_commit}:{archive_path}", check=False)
+        if oid_res.returncode != 0:
+            raise ValueError(f"Archive stub blob missing: {rec_commit[:12]}:{archive_path}")
+        actual_oid = oid_res.stdout.decode().strip()
+        if expected_oid and actual_oid != expected_oid:
+            raise ValueError(f"Archive stub blob oid mismatch: {archive_path}")
+        blob_res = _git(repo, "cat-file", "blob", actual_oid, check=False)
+        if blob_res.returncode != 0:
+            raise ValueError(f"Archive stub blob unreadable: {archive_path}")
+        blob = blob_res.stdout
+        if len(blob) != expected_bytes or sha256(blob).hexdigest() != expected_sha:
+            raise ValueError(f"Archive stub SHA-256 mismatch: {archive_path}")
+        verified_files += 1
+        verified_bytes += len(blob)
+
+    if verified_files != expected_file_count:
+        raise ValueError(
+            f"Archive stub file_count mismatch in {raw_stub_rel}: expected {expected_file_count}, got {verified_files}"
+        )
+    if verified_bytes != expected_total_bytes:
+        raise ValueError(
+            f"Archive stub total_bytes mismatch in {raw_stub_rel}: expected {expected_total_bytes}, got {verified_bytes}"
+        )
+
+    return {
+        "verified": True,
+        "stub_path": raw_stub_rel.as_posix(),
+        "directory": stub_dir,
+        "archive_branch": branch,
+        "commit_oid": commit_oid,
+        "manifest_path": manifest_path,
+        "verified_files": verified_files,
+        "verified_bytes": verified_bytes,
+    }
+
+
+def verify_all_archive_stubs(root: Path) -> list[dict[str, Any]]:
+    """Verify every `archive_stub.json` found under `research/snapshots` and `equity/state`."""
+    repo = root.resolve()
+    results: list[dict[str, Any]] = []
+    for base_rel in ("research/snapshots", "equity/state"):
+        base = repo / base_rel
+        if not base.is_dir() or base.is_symlink():
+            continue
+        for stub in sorted(base.rglob(ARCHIVE_STUB_FILENAME)):
+            if stub.is_file() and not stub.is_symlink():
+                results.append(verify_archive_stub(repo, stub.relative_to(repo)))
+    return results
+
+
 def prune_verified_files(
     root: Path,
     *,
     branch: str = DEFAULT_ARCHIVE_BRANCH,
     manifest_path: str,
     commit_oid: str | None = None,
+    emit_stubs: bool = False,
+    keep_recent_editions: int = DEFAULT_KEEP_RECENT_EDITIONS,
+    age_days: int = DEFAULT_AGE_DAYS,
+    reference_time: datetime | None = None,
 ) -> dict[str, Any]:
     """Delete local working-tree files ONLY AFTER full pinned archive + local SHA-256 parity passes."""
     repo = root.resolve()
@@ -962,7 +1305,9 @@ def prune_verified_files(
     manifest_res = _git(repo, "cat-file", "blob", f"{pinned_oid}:{manifest_path}", check=False)
     if manifest_res.returncode != 0:
         raise ValueError(f"Manifest not found on {branch} ({pinned_oid[:12]}): {manifest_path}")
-    manifest = json.loads(manifest_res.stdout)
+    manifest_raw = manifest_res.stdout
+    manifest = json.loads(manifest_raw)
+    manifest_sha = sha256(manifest_raw).hexdigest()
     files = manifest.get("files")
     if not isinstance(files, dict) or not files:
         raise ValueError(f"Invalid or empty offload manifest: {manifest_path}")
@@ -986,7 +1331,15 @@ def prune_verified_files(
 
         # Re-evaluate after taking the writer lock. A new citation can appear
         # between the initial dry run and the final parity check.
-        allowed = {x.rel_path for x in audit_repository_bloat(repo).offload_candidates}
+        allowed = {
+            x.rel_path
+            for x in audit_repository_bloat(
+                repo,
+                age_days=age_days,
+                reference_time=reference_time,
+                keep_recent_editions=keep_recent_editions,
+            ).offload_candidates
+        }
         for rel, _ in validated_targets:
             if rel not in allowed:
                 raise ValueError(f"Not currently eligible for pruning: {rel}")
@@ -998,7 +1351,54 @@ def prune_verified_files(
             removed_paths.append(source_rel)
             parent_dirs.add(target.parent)
 
-        install_locked(repo, [(target, None) for _, target in validated_targets])
+        updates: list[tuple[Path, bytes | None]] = [(target, None) for _, target in validated_targets]
+        emitted_stubs: list[str] = []
+        if emit_stubs:
+            grouped: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+            for source_rel in removed_paths:
+                stub_dir = _stub_directory_for(source_rel)
+                if stub_dir:
+                    grouped[stub_dir][source_rel] = files[source_rel]
+            for stub_dir, records in sorted(grouped.items()):
+                stub_rel = f"{stub_dir}/{ARCHIVE_STUB_FILENAME}"
+                stub_abs = _safe_in_repo_path(repo, stub_rel)
+                stub_doc = build_archive_stub(
+                    stub_dir,
+                    branch=branch,
+                    commit_oid=pinned_oid,
+                    manifest_path=manifest_path,
+                    manifest_sha256=manifest_sha,
+                    file_records=records,
+                )
+                if stub_abs.is_file():
+                    verify_archive_stub(repo, stub_rel)
+                    prior_stub = json.loads(stub_abs.read_bytes())
+                    if prior_stub.get("archive_branch") != branch:
+                        raise ValueError(
+                            f"Cannot merge archive stub across branches: "
+                            f"{prior_stub.get('archive_branch')!r} vs {branch!r}"
+                        )
+                    merged_files: dict[str, dict[str, Any]] = {}
+                    for sub_rel, prev_rec in prior_stub["files"].items():
+                        carried = dict(prev_rec)
+                        prev_commit = carried.get("commit_oid", prior_stub["commit_oid"])
+                        prev_mpath = carried.get("manifest_path", prior_stub["manifest_path"])
+                        prev_msha = carried.get("manifest_sha256", prior_stub["manifest_sha256"])
+                        if (prev_commit, prev_mpath, prev_msha) != (pinned_oid, manifest_path, manifest_sha):
+                            carried["commit_oid"] = prev_commit
+                            carried["manifest_path"] = prev_mpath
+                            carried["manifest_sha256"] = prev_msha
+                        merged_files[sub_rel] = carried
+                    merged_files.update(stub_doc["files"])
+                    ordered_files = {k: merged_files[k] for k in sorted(merged_files)}
+                    stub_doc["files"] = ordered_files
+                    stub_doc["file_count"] = len(ordered_files)
+                    stub_doc["total_bytes"] = sum(int(r["bytes"]) for r in ordered_files.values())
+                stub_bytes = (json.dumps(stub_doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+                updates.append((stub_abs, stub_bytes))
+                emitted_stubs.append(stub_rel)
+
+        install_locked(repo, updates)
 
         # Remove empty leaf directories inside repo (never removing repo root or top-level dirs)
         for folder in sorted(parent_dirs, key=lambda p: len(p.parts), reverse=True):
@@ -1020,6 +1420,7 @@ def prune_verified_files(
         "pruned_bytes": removed_bytes,
         "verification": verification,
         "paths": removed_paths,
+        "emitted_stubs": emitted_stubs,
     }
 
 
@@ -1094,10 +1495,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=REPO_ROOT, help="Repository root path")
     parser.add_argument("--branch", default=DEFAULT_ARCHIVE_BRANCH, help="Target orphan archive branch")
     parser.add_argument("--age-days", type=int, default=DEFAULT_AGE_DAYS, help="Age cutoff in days for historical frozen captures")
+    parser.add_argument("--keep-recent-editions", type=int, default=DEFAULT_KEEP_RECENT_EDITIONS, help="Number of recent non-superseded sealed editions to keep protected")
     parser.add_argument("--reference-date", default=None, help="Optional UTC reference date YYYY-MM-DD (default: now)")
     parser.add_argument("--dry-run", action="store_true", help="Audit and plan without mutating git refs or files (default)")
     parser.add_argument("--apply", action="store_true", help="Stage offload candidates onto archive branch via git plumbing")
     parser.add_argument("--prune", action="store_true", help="Delete local copies ONLY AFTER archive SHA-256 parity passes (requires --apply)")
+    parser.add_argument("--emit-stubs", action="store_true", help="Emit verifiable archive_stub.json files when pruning offloaded snapshot/edition directories")
     parser.add_argument("--verify-only", action="store_true", help="Verify existing offload manifests on the archive branch")
     parser.add_argument("--manifest", default=None, help="Specific manifest path on archive branch for --verify-only")
     parser.add_argument("--paths", nargs="*", default=None, help="Explicit repo-relative file/dir paths to offload")
@@ -1117,11 +1520,25 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--manifest requires --verify-only or --prune")
     if args.age_days < 0:
         parser.error("--age-days must be nonnegative")
+    if args.keep_recent_editions < 0:
+        parser.error("--keep-recent-editions must be nonnegative")
 
     repo = args.root.resolve()
     try:
+        ref_time = None
+        if args.reference_date:
+            ref_time = datetime.strptime(args.reference_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+
         if args.prune:
-            result = prune_verified_files(repo, branch=args.branch, manifest_path=args.manifest)
+            result = prune_verified_files(
+                repo,
+                branch=args.branch,
+                manifest_path=args.manifest,
+                emit_stubs=args.emit_stubs,
+                keep_recent_editions=args.keep_recent_editions,
+                age_days=args.age_days,
+                reference_time=ref_time,
+            )
             print(json.dumps(result, ensure_ascii=False))
             return 0
         if args.verify_only:
@@ -1131,16 +1548,13 @@ def main(argv: list[str] | None = None) -> int:
                 result = {
                     "branch": args.branch,
                     "manifests": verify_all_archive_manifests(repo, branch=args.branch),
+                    "stubs": verify_all_archive_stubs(repo),
                 }
             if args.json:
                 print(json.dumps(result, indent=2, ensure_ascii=False))
             else:
                 print(f"[offload_to_archive_branch] verified branch={args.branch}: {json.dumps(result, ensure_ascii=False)}")
             return 0
-
-        ref_time = None
-        if args.reference_date:
-            ref_time = datetime.strptime(args.reference_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
 
         audit = audit_repository_bloat(
             repo,
@@ -1150,6 +1564,7 @@ def main(argv: list[str] | None = None) -> int:
             include_old_frozen=not args.no_old_frozen,
             include_cas_orphans=not args.no_cas_orphans,
             explicit_paths=tuple(args.paths or ()),
+            keep_recent_editions=args.keep_recent_editions,
         )
         summary = _audit_to_dict(audit)
         summary["mode"] = "apply" if args.apply else "dry-run"

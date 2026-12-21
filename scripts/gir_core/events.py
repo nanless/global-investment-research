@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 from . import news_materials
+from .time_cst import EDITION_ID_RE, EDITION_REVISION_PATTERN
 
 if __package__ and "." in __package__:
     from ..source_links import is_policy_event_source
@@ -25,7 +26,7 @@ INACTIVE_STATES = frozenset({"denied", "withdrawn", "superseded", "cancelled", "
 EVENT_STATES = NON_DIRECTIONAL_STATES | INACTIVE_STATES | {"confirmed", "effective"}
 MAX_NEWS_AGE_DAYS = 45
 _EVIDENCE_CLOCKS = ("published_at", "available_at", "received_at", "retrieved_at", "known_at", "verified_at")
-_EDITION_ID_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(0730|1130|1800)(?:_r\d+)?$")
+_EDITION_ID_RE = re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(0730|1130|1800){EDITION_REVISION_PATTERN}$")
 _GOLD_TO_EQUITY_LAG_MAX = timedelta(hours=6)
 _EDITION_PRE_WINDOW = timedelta(minutes=5)
 _AUTHORITY_DOMAINS = ("gov", "gov.cn", "gov.hk", "gov.uk", "gov.au", "gov.sg", "govt.nz", "go.jp", "go.kr",
@@ -112,7 +113,7 @@ def _edition_slot_start(calendar: dict) -> datetime | None:
     match = _EDITION_ID_RE.fullmatch(edition_id.strip())
     if not match:
         return None
-    day_part, hhmm = match.groups()
+    day_part, hhmm = match.group(1), match.group(2)
     try:
         return datetime.combine(
             date.fromisoformat(day_part),
@@ -173,7 +174,7 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
         read = lambda path: news_materials.read_material(evidence_root, path)
     version = calendar.get("edition_id")
     restore_legacy = (legacy_replay is True and isinstance(version, str)
-                      and re.fullmatch(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r\d+)?", version)
+                      and EDITION_ID_RE.fullmatch(version)
                       and version[:15] < news_materials.FIRST_EDITION)
     instant = cutoff_time(cutoff)
     oldest = instant.date() - timedelta(days=max_age_days) if max_age_days is not None else date.min

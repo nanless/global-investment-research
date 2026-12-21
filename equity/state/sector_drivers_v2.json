@@ -1,0 +1,1527 @@
+{
+  "schema_version": 2,
+  "cutover_edition": "2026-12-17_0000",
+  "total_sectors": 65,
+  "classifications": {
+    "a-share": {
+      "name": "申万一级行业（2021）",
+      "source_url": "https://www.swsresearch.com/institute_sw/allIndex/downloadCenter/industryType"
+    },
+    "csi": {
+      "name": "中证全指一级行业",
+      "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf"
+    },
+    "hk-stock": {
+      "name": "恒生综合行业",
+      "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/index/methodologies/en_hk/industry/IM_industry.pdf"
+    },
+    "us-stock": {
+      "name": "全球行业分类标准（GICS）",
+      "source_url": "https://www.spglobal.com/spdji/en/documents/methodologies/methodology-gics.pdf"
+    }
+  },
+  "industries": [
+    {
+      "market": "a-share",
+      "industry": "农林牧渔",
+      "indicators": "能繁母猪、仔猪与饲料价格、出栏体重、作物天气、种子审批",
+      "interpretation": "猪价减养殖成本的变化、区域疫病与套保；种植、育种和养殖周期不同",
+      "cross_market_and_news": "芝加哥农产品期货、南美天气、农产品进口关税调整及惠农补贴落地",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "能繁母猪存栏与玉米豆粕价格变动",
+          "mechanism": "存栏变化滞后影响生猪供给，饲料成本同步改变养殖头均盈利",
+          "watch_indicator": "农业农村部存栏公报与芝加哥农产品期货"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "农产品进口关税或惠农补贴调整",
+          "mechanism": "改变国内粮食与种业价格竞争格局及补贴兑现节奏",
+          "watch_indicator": "财政补贴公告与海关农产品进口数据"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "基础化工",
+      "indicators": "分品种产品减原料的价差、库存、开工率、新产能及出口",
+      "interpretation": "具有成本优势的上游与加工企业可能反向；检修停产区分供给与需求",
+      "cross_market_and_news": "欧洲天然气库存与化工产能替代、国际油价、贸易裁定与环保停限产",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "国际油气价格与欧洲能源成本波动",
+          "mechanism": "抬升海外高成本化工装置边际成本，拉大煤化工及低成本产能价差",
+          "watch_indicator": "布伦特原油、欧洲天然气库存与重点化工品价差"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "环保停限产与贸易反倾销裁定",
+          "mechanism": "阶段性收缩供给或重塑出口流向，影响装置开工率与库存去化",
+          "watch_indicator": "行业开工率与商务部贸易裁定公告"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "钢铁",
+      "indicators": "钢价减矿石、焦炭及能源成本，产量、建筑/机械用钢订单、库存",
+      "interpretation": "普钢与特钢订单周期不同，低库存企业与高价库存企业利润反应有时差",
+      "cross_market_and_news": "澳洲巴西铁矿发运、海外钢材贸易税率、国内粗钢产量调控与专项债开工进度",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "澳巴铁矿发运变化与焦煤价格波动",
+          "mechanism": "炉料成本与成材报价剪刀差直接决定吨钢毛利",
+          "watch_indicator": "港口铁矿库存与螺纹热卷现货价差"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "专项债发行开工与粗钢产量调控",
+          "mechanism": "基建与制造用钢订单叠加供给自律决定社会库存拐点",
+          "watch_indicator": "专项债发行进度与中钢协旬度粗钢产量"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "有色金属",
+      "indicators": "铜铝等金属价、矿品位与销量、冶炼加工费、电价及套保",
+      "interpretation": "矿山与冶炼厂方向可异；分长协和现货、库存损益与经营利润",
+      "cross_market_and_news": "伦敦金属交易所17:00官收与仓单、美债真实利率（暂停新买黄金与金矿股红灯锁约束）、矿端供给扰动",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "矿端供给扰动与冶炼加工费变动",
+          "mechanism": "精矿偏紧推升矿企利润同时压缩冶炼厂加工费，上下游分化",
+          "watch_indicator": "伦敦金属交易所官收、仓单及铜精矿加工费"
+        },
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "美元真实利率与避险需求变动",
+          "mechanism": "影响贵金属与工业金属金融属性定价，金矿股仍受黄金红灯规则约束",
+          "watch_indicator": "十年期美债实际收益率与美元指数"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "电子",
+      "indicators": "存储价格库存、设计客户出货、设备订单验收、封测稼动率",
+      "interpretation": "按客户、产品节点、许可、国产替代与外币采购拆分，不把整条产业链合为一笔",
+      "cross_market_and_news": "区分韩国股市稳定基金救市反弹与韩国前10/20日芯片出口及DDR5/NAND合约价真实分化、台积电月营收、出口许可",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "全球晶圆代工月营收与存储合约价变动",
+          "mechanism": "直接验证终端补库与算力需求强弱，区分高带宽存储与消费级存储分化",
+          "watch_indicator": "台积电月度合并营收与韩国前二十日芯片出口"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "半导体出口许可与国产设备验证进展",
+          "mechanism": "改变海外设备及芯片可得性，加速本土晶圆厂设备国产替代订单",
+          "watch_indicator": "出口许可清单与本土设备商验收订单公告"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "家用电器",
+      "indicators": "零售量价、出口、地产竣工、铜塑成本、以旧换新执行额",
+      "interpretation": "白电、厨电、小家电渠道不同；区分补贴刺激与提前透支",
+      "cross_market_and_news": "欧美与新兴市场关税税率、海运集装箱运价、伦铜成本、以旧换新财政拨付额度",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "以旧换新财政拨付额度与地产竣工节奏",
+          "mechanism": "补贴直接拉动白电厨电内销更新，须区分短期透支与真实换机",
+          "watch_indicator": "社零家电零售额与财政补贴执行进度"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "欧美关税税率与远洋海运运价变化",
+          "mechanism": "影响出口订单毛利率与海外产能本地化布局优势",
+          "watch_indicator": "上海出口集装箱运价指数与海关家电出口额"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "食品饮料",
+      "indicators": "白酒批发价与渠道库存、回款、乳品和原材料价格、终端动销",
+      "interpretation": "高低价带、区域渠道和折扣政策不同；公司出货和终端销售要分别看",
+      "cross_market_and_news": "原奶与包材价格、商务消费景气、促消费补贴政策、龙头分红率承诺",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "商务宴请景气与促消费政策落地",
+          "mechanism": "直接影响高端白酒批价、渠道库存去化速度与终端真实开瓶率",
+          "watch_indicator": "重点单品批发参考价与经销商回款进度"
+        },
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "原奶、原糖与包材成本波动",
+          "mechanism": "通过成本端弹性改善大众品毛利率并增强龙头分红能力",
+          "watch_indicator": "生鲜乳主产区均价与龙头分红派息公告"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "纺织服饰",
+      "indicators": "品牌库存、折扣、同店销售；代工看海外客户补单、棉价与汇率",
+      "interpretation": "品牌与代工的成本和议价权不同，按生产和销售地区拆分",
+      "cross_market_and_news": "欧美运动品牌库存指引、东南亚代工基地关税差异、人民币汇率与季节天气",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "欧美运动品牌去库与补单指引变化",
+          "mechanism": "决定上游代工厂订单排产与产能利用率恢复节奏",
+          "watch_indicator": "国际品牌季报库存天数与东南亚关税差异"
+        },
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "人民币汇率与棉花化纤原料价格波动",
+          "mechanism": "影响出口型纺企汇兑损益及品牌商毛利空间",
+          "watch_indicator": "在岸人民币汇率与内外棉价差"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "轻工制造",
+      "indicators": "纸浆与纸价差、家具订单与地产交付、出口零售库存",
+      "interpretation": "原料涨价可能利好浆厂却压制包装厂；合同能否向下游调价",
+      "cross_market_and_news": "南美阔叶浆外盘报价、美国成屋销售与家居补库、地产交付与家装补贴",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "南美阔叶浆外盘报价变动",
+          "mechanism": "原料涨价利好林浆一体龙头但短期压制中游包装纸企毛利",
+          "watch_indicator": "阔叶浆外盘报价与文化纸包装纸价差"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "国内地产交付与美国成屋销售补库",
+          "mechanism": "分别驱动国内定制家居交付与出口家居海外补库订单",
+          "watch_indicator": "住宅竣工面积与美国成屋销售年化折数"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "医药生物",
+      "indicators": "药品临床里程碑、审批/医保、集采中标、器械招标、医院诊疗量",
+      "interpretation": "仿制药看降价与放量，创新药看商业化概率、授权里程碑与现金跑道",
+      "cross_market_and_news": "海外药企对外授权首付款、监管审评进展、国家目录调整与集采续约规则",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "国家医保目录调整与集采续约规则发布",
+          "mechanism": "仿制药与高值耗材面临降价换量，创新药则凭医保纳入加快放量",
+          "watch_indicator": "国家医保局目录公告与集采中标降幅"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "创新药临床终点读出与海外对外授权签约",
+          "mechanism": "首付款与里程碑验证研发管线商业化价值并补充现金跑道",
+          "watch_indicator": "药监审评公示与跨国药企授权公告"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "公用事业",
+      "indicators": "煤价与上网电价、水电来水、利用小时、核电机组投运、天然气气源",
+      "interpretation": "火电价差、水电水文和受规管管网收费分别计算",
+      "cross_market_and_news": "国际液化天然气现货价、长端中债收益率（红利估值锚）、来水公报与容量电价核定",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "动力煤价与国际液化天然气现货变动",
+          "mechanism": "煤价下行扩大火电点火价差，气价波动影响城燃顺价盈利",
+          "watch_indicator": "秦皇岛动力煤价与重点流域来水公报"
+        },
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "长端中债收益率与容量电价核定变动",
+          "mechanism": "无风险利率下行提升水电核电高股息估值吸引力，容量电价稳定现金流",
+          "watch_indicator": "中国十年期国债收益率与电网电价核定文件"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "交通运输",
+      "indicators": "集运与干散运价、装载率、机场吞吐、航空客座率/票价/航油、快递件量",
+      "interpretation": "货主、船东、航空与机场受同一油价影响不同，长协与现货需分开",
+      "cross_market_and_news": "国际航道运力与保费、布伦特油价、欧线集运结算指数与免签客流",
+      "event_mechanism_links": [
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "国际关键航道运力受限与保费飙升",
+          "mechanism": "绕航拉长航距推升即期集运与油运运价，同时增加燃油与保险支出",
+          "watch_indicator": "欧线集运结算指数与波罗的海干散货指数"
+        },
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "国际航油价格与免签出入境客流变化",
+          "mechanism": "航油决定航司核心成本，免签政策与客座率驱动机场及航空票价弹性",
+          "watch_indicator": "布伦特油价与民航月度客座率吞吐量"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "房地产",
+      "indicators": "签约销售、回款、土地成本、竣工、库存、债务到期和融资成本",
+      "interpretation": "开发商城市分布与债务结构有别；销售领先回款，回款领先收入确认",
+      "cross_market_and_news": "5年期以上LPR调整、专项债收储存量房与土地落地额、重点城市高频网签与债务展期",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "五年期以上贷款市场报价利率与收储政策落地",
+          "mechanism": "降低按揭融资成本并缓释库存压力，央国企与高杠杆房企信用分化加剧",
+          "watch_indicator": "重点城市高频网签面积与专项债收储落地额"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "公开债到期兑付与融资展期进展",
+          "mechanism": "直接决定房企流动性安全边际与存货减值计提压力",
+          "watch_indicator": "房企公开债兑付公告与销售回款率"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "商贸零售",
+      "indicators": "客流、客单价、同店销售、黄金珠宝金价/工费、存货周转",
+      "interpretation": "直营、加盟、电商以及经销毛利结构不同；渠道补库不等于终端消费",
+      "cross_market_and_news": "上海金基准价波动（金价急涨常抑制饰品克重动销）、离境退税与免税店客单、跨境电商税制",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "上海金基准价剧烈波动",
+          "mechanism": "金价急涨常短期抑制黄金珠宝克重动销并改变加盟商补库节奏",
+          "watch_indicator": "上海黄金交易所基准价与珠宝龙头同店数据"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "离境退税优化与跨境电商税制调整",
+          "mechanism": "改变免税店客单价与跨境零售平台获客及履约成本",
+          "watch_indicator": "海关免税销售月报与跨境税收新规"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "社会服务",
+      "indicators": "酒店入住率与平均房价、旅游客流与客单、人服招聘、教育监管",
+      "interpretation": "淡旺季和节假日按可比日期处理，客流回升可能伴随降价",
+      "cross_market_and_news": "法定节假日安排、出入境航线恢复率、企业招聘景气指数与职业技能培训政策",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "法定节假日安排与出入境航线恢复率",
+          "mechanism": "直接拉动酒店入住率、景区客流与人均客单价，须按可比日期核对",
+          "watch_indicator": "文旅部节假日客流收入公报与酒店平均房价"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "企业用工景气与职业教育监管政策",
+          "mechanism": "影响人力资源服务招聘订单与教育机构合规扩张节奏",
+          "watch_indicator": "城镇调查失业率与人服龙头灵活用工规模"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "综合",
+      "indicators": "用各业务收入、利润与资本占用拆分，另看控股折价、资产处置",
+      "interpretation": "缺乏可比较主业时用分部估值；一次性资产交易不能外推为经营增长",
+      "cross_market_and_news": "并购重组审核节奏、国资资产整合预案、退市新规营收与审计红线排查",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "并购重组审核节奏与国资整合预案",
+          "mechanism": "资产注入或剥离重塑分部估值，但一次性处置收益不可外推为经常性盈利",
+          "watch_indicator": "交易所并购重组审核公告与国资整合方案"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "退市营收与审计意见红线核查",
+          "mechanism": "决定低主业辨识度综合企业是否触发风险警示与流动性折价",
+          "watch_indicator": "年报扣除后营收与审计机构意见"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "建筑材料",
+      "indicators": "水泥熟料价差、玻璃库存与燃料、消费建材回款、开工竣工",
+      "interpretation": "区域价格和客户结构重要；新开工与竣工对应不同产品",
+      "cross_market_and_news": "错峰生产与碳排放配额纳管、纯碱与动力煤成本、城市更新及水利工程开工",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "水泥错峰生产与碳排放配额纳管",
+          "mechanism": "压降高耗能尾部产能，支撑区域熟料价格与盈利底部",
+          "watch_indicator": "全国水泥库容比与碳排放配额清缴通知"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "城市更新与水利工程开工及煤炭纯碱成本",
+          "mechanism": "实物工作量决定出货，能源与纯碱价格决定水泥玻璃毛利剪刀差",
+          "watch_indicator": "重点省份开工项目额与动力煤纯碱现货价"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "建筑装饰",
+      "indicators": "基建预算、专项债及资金到位、订单开工、合同资产与应收回款",
+      "interpretation": "中标额不等于收入现金流；工程商、设计院、装修商付款纪律不同",
+      "cross_market_and_news": "超长期特别国债与专项债发行进度、海外工程签约与汇率折算、央企市值管理考核",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "超长期特别国债与专项债资金拨付进度",
+          "mechanism": "决定中标工程能否转化为实际开工、收入确认与现金回款",
+          "watch_indicator": "财政部债券发行进度与建筑央企新签合同及现金流"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "央企市值管理考核与海外工程汇率折算",
+          "mechanism": "考核分红回购改善破净估值，海外项目受签约币种汇率波动影响",
+          "watch_indicator": "国资委市值管理指引与企业合同资产周转"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "电力设备",
+      "indicators": "电网招标与交付；电池装机、锂价和利用率；光伏硅料/组件价差、并网消纳",
+      "interpretation": "订单金额需拆价格与数量，需求增长遇产能过剩时利润仍可下降",
+      "cross_market_and_news": "国家电网特高压批次中标公示、欧美变压器缺口与本地化门槛、碳酸锂期货仓单及退税率调整",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "国家电网特高压批次中标与海外变压器缺口",
+          "mechanism": "电网投资与海外电力更新支撑高毛利设备交付，须核对本地化门槛",
+          "watch_indicator": "国网招标公示与海关变压器出口数据"
+        },
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "碳酸锂与光伏硅料价格及出口退税率调整",
+          "mechanism": "产能过剩阶段价格与退税调整加速行业出清，单看装机量易误判利润",
+          "watch_indicator": "广期所碳酸锂仓单、多晶硅报价与电池产能利用率"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "国防军工",
+      "indicators": "公开采购预算、中标公告、合同负债、交付验收及回款",
+      "interpretation": "订单可见度和保密程度差别大，未公开部分留空；分主机、配套与材料",
+      "cross_market_and_news": "公开装备采购预算增速、主机厂重大合同公告、商业航天发射排期与中期订单调整",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "公开装备采购预算与主机厂重大合同公告",
+          "mechanism": "订单下达经合同负债传导至交付验收，主机厂与上游配套节奏存在时滞",
+          "watch_indicator": "年度国防预算增速与上市公司合同负债变动"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "商业航天发射排期与中期订单调整",
+          "mechanism": "新兴方向贡献估值弹性，但盈利兑现仍取决于交付验收与回款",
+          "watch_indicator": "商业发射任务记录与应收账款周转天数"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "计算机",
+      "indicators": "软件订单、合同负债、续约率、交付收入、研发与算力开支",
+      "interpretation": "政企回款、软件订阅与硬件渠道盈利迥异，区分试点和付费部署",
+      "cross_market_and_news": "北美企业级软件付费率对照、国产基础软硬件招投标、地方化债改善政企回款",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "地方化债资金落地与政企信息化招投标",
+          "mechanism": "改善政府与国企客户支付能力，缩短软件交付后的应收账款回款周期",
+          "watch_indicator": "财政化债规模与重点软件公司经营现金流"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "北美企业级软件付费率与国产基础软硬件采购",
+          "mechanism": "映射人工智能应用商业化变现进度，须区分试点与实际付费续约",
+          "watch_indicator": "软件合同负债增速与云订阅续约率"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "传媒",
+      "indicators": "游戏版号/流水、广告展示与单价、影视排期与票房、分账比例",
+      "interpretation": "版号与上线有时滞；流量可能靠高投放换来，须看实际变现",
+      "cross_market_and_news": "月度版号发放节奏、应用商店分成费率、多模态推理算力成本下降",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "月度游戏版号发放节奏与应用商店分成调整",
+          "mechanism": "版号决定新游上线排期，渠道分成下降直接增厚游戏研发商毛利率",
+          "watch_indicator": "新闻出版署版号公示与重点产品流水追踪"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "多模态推理算力成本下降与广告投放景气",
+          "mechanism": "降低内容制作成本并影响平台广告单价，但高买量投放可能侵蚀净利",
+          "watch_indicator": "头部应用买量单价与档期票房分账数据"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "通信",
+      "indicators": "运营商用户/客单、云网投资；光模块客户资本开支、出货、良率",
+      "interpretation": "运营商支出是设备商收入来源，终端运营商和出口厂商驱动可相反",
+      "cross_market_and_news": "北美四大云厂商季度资本开支指引、台积电先进封装排期、海外光模块工厂关税豁免核查",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "北美四大云厂商季度资本开支指引上修或下修",
+          "mechanism": "直接传导至高速光模块、交换机与服务器代工订单及良率爬坡",
+          "watch_indicator": "北美云厂资本开支指引与台积电先进封装排期"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "海外光模块工厂关税豁免核查与国内运营商资本开支收缩",
+          "mechanism": "出口链受关税豁免与海外产能影响，国内运营商资本开支见顶则释放自由现金流",
+          "watch_indicator": "三大运营商年度资本开支计划与海关光模块出口"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "银行",
+      "indicators": "贷款和存款重定价、净息差、信用成本、不良生成、拨备及资本约束",
+      "interpretation": "按地区、行业贷款、零售/对公和负债来源；相同降息对各行净息差不同",
+      "cross_market_and_news": "中央汇金增持与特别国债注资国有大行、存款挂牌利率与LPR非对称调整、A/H银行税后股息比价",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "存款挂牌利率与贷款市场报价利率非对称调整",
+          "mechanism": "负债重定价快于资产时缓释净息差下行压力，反之压制利息净收入",
+          "watch_indicator": "央行利率公告、银行业净息差与不良生成率"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "特别国债注资国有大行与中央汇金增持",
+          "mechanism": "补充核心一级资本支撑稳健分红，A与H银行税后股息比价引导配置资金",
+          "watch_indicator": "大行资本充足率季报与港股通税后股息率差"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "非银金融",
+      "indicators": "券商股基成交、两融、投行和自营；寿险新业务价值、退保、久期和投资收益",
+      "interpretation": "成交放量的受益路径与长债利率变化不同，区分保费收入和价值增长",
+      "cross_market_and_news": "央行互换便利（SFISF）操作规模、证监会风控指标与衍生品新规、10年期国债收益率对险资久期影响",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "央行互换便利操作规模与市场股基成交额变化",
+          "mechanism": "成交放量与两融扩张直接增厚券商经纪自营收入，权益上涨增厚险企投资收益",
+          "watch_indicator": "沪深日均成交额、两融余额与央行公开市场操作"
+        },
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "十年期国债收益率变动与证监会风控指标调整",
+          "mechanism": "长债利率决定寿险准备金折现与利差损压力，风控优化影响券商杠杆空间",
+          "watch_indicator": "中债十年期收益率与上市险企新业务价值增速"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "汽车",
+      "indicators": "终端交付、出口、售价折扣、订单转化、单车毛利、零件配套份额",
+      "interpretation": "整车价格战可能提升部分零件销量并压报价，分品牌、地区与客户",
+      "cross_market_and_news": "车企每月1日交付快报、欧盟电动汽车关税谈判、汽车以旧换新补贴延续情况",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "车企每月一日交付快报与以旧换新补贴延续",
+          "mechanism": "交付量与终端折扣共同决定单车毛利，价格战下整车与零部件利润分化",
+          "watch_indicator": "中汽协月度批发零售数据与单车均价折扣"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "欧盟电动汽车关税谈判与海外建厂进展",
+          "mechanism": "决定中国车企出口欧洲单车盈利与海外销量增长上限",
+          "watch_indicator": "海关新能源车出口量与欧盟反补贴磋商公告"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "机械设备",
+      "indicators": "工程机械开工和销量、通用设备产能周期、客户资本开支、设备存量更新",
+      "interpretation": "内需与出口、整机与耗材收入结构不同；订单验收存在时滞",
+      "cross_market_and_news": "海外矿山与基建资本开支、日本机床订单先行指标、大规模设备更新贴息再贷款落地",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "大规模设备更新贴息再贷款与日本机床订单变动",
+          "mechanism": "内需贴息与海外制造业补库共同驱动通用自动化与工程机械订单拐点",
+          "watch_indicator": "挖掘机开工小时数与日本机床工业会月度订单"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "海外矿山基建资本开支与整机耗材收入结构变化",
+          "mechanism": "出口占比高且耗材后市场大的龙头更具盈利韧性，订单验收存在时滞",
+          "watch_indicator": "工程机械出口销量与企业应收及存货周转"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "煤炭",
+      "indicators": "动力煤与焦煤价格、产量、库存、长协兑现和铁路港口发运",
+      "interpretation": "动力煤长协与焦煤现货敏感度不同，短期报价与实际销售价格分开",
+      "cross_market_and_news": "纽卡斯尔与印尼煤进口倒挂价差、产地安监核查、年度电煤长协签约基准价与水电出力替代",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "纽卡斯尔与印尼煤进口倒挂价差及水电出力变化",
+          "mechanism": "进口煤性价比与水电丰枯直接调节沿海电煤现货需求与港口库存",
+          "watch_indicator": "秦皇岛港煤价库存、进口煤到岸价与水电发电量"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "产地安监核查与年度电煤长协基准价签约",
+          "mechanism": "安监收紧约束煤炭供给，高长协占比平滑动力煤企业现金流与分红",
+          "watch_indicator": "原煤月度产量增速与长协兑现率"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "石油石化",
+      "indicators": "原油实现价、产量和成本；炼化裂解价差、加工量、库存损益",
+      "interpretation": "油价上行时上游和炼化未必同向，成品批零与进口原料也受汇率影响",
+      "cross_market_and_news": "欧佩克+部长级会议配额决议、美国能源信息署商业库存、航运溢价与成品油出口配额",
+      "event_mechanism_links": [
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "欧佩克加部长级会议配额决议与国际航运溢价",
+          "mechanism": "油价上行增厚上游油气开采利润但短期压制中游炼化裂解价差",
+          "watch_indicator": "布伦特原油期货、美国商业原油库存与裂解价差"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "成品油出口配额下发与人民币汇率变动",
+          "mechanism": "配额决定炼厂外销弹性，汇率变动影响进口原油采购成本与汇兑损益",
+          "watch_indicator": "商务部成品油出口配额与上游桶油完全成本"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "环保",
+      "indicators": "水处理量/单价、垃圾焚烧上网电量、特许协议、地方财政与应收款",
+      "interpretation": "运营和工程业务收入确认不同，项目获得与现金到账的时间要分记",
+      "cross_market_and_news": "地方化债专项资金清欠、绿证与碳交易并网价格、公用事业水价气价顺价机制",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "地方化债专项资金清欠企业应收账款",
+          "mechanism": "直接改善水务固废运营企业现金流与减值冲回，工程与运营估值逻辑分离",
+          "watch_indicator": "地方化债清欠进度与环保龙头应收账款天数"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "公用事业水价气价顺价与绿证碳交易定价",
+          "mechanism": "特许经营提价和绿证收益提升存量垃圾焚烧与水务项目回报率",
+          "watch_indicator": "重点城市水价调价听证与垃圾焚烧上网电量"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "美容护理",
+      "indicators": "分品牌动销、获客投放、复购、经销库存、医美产品注册与终端价格",
+      "interpretation": "销量增长若依赖投放或折扣，利润和现金流的方向可不同",
+      "cross_market_and_news": "国际日化集团亚太区财报定价策略、新品获批进度、电商大促退货率与投放费率",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "电商大促成交、退货率与投放费率变化",
+          "mechanism": "高投放与高退货可令表面营收增长而净利与现金流承压",
+          "watch_indicator": "大促渠道动销数据与上市公司销售费用率"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "医美三类器械新品获批与国际日化集团定价策略",
+          "mechanism": "新品注册决定产品周期高度，国际品牌让价或提价改变国货竞争格局",
+          "watch_indicator": "药监局医疗器械注册公示与复购率指标"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "能源业",
+      "indicators": "煤油气实现价、产量、长协、炼化价差、外币成本和分红能力",
+      "interpretation": "同一资源股在 A/H 的价格差还受汇率、流通盘与投资者结构影响",
+      "cross_market_and_news": "布伦特油价、欧佩克+减产执行率、南向港股通20%至28%股息红利税后真实利差",
+      "event_mechanism_links": [
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "布伦特油价与欧佩克加减产执行率变动",
+          "mechanism": "直接决定上游油气与煤炭企业自由现金流与派息能力",
+          "watch_indicator": "布伦特现货价与公司油气当量产量指引"
+        },
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "南向港股通股息红利税后真实利差变化",
+          "mechanism": "港股通二十至二十八个百分点红利税与A和H折价共同决定内地资金配置吸引力",
+          "watch_indicator": "港股通持股比例与税后股息率对比"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "原材料业",
+      "indicators": "金属价格、矿产产量、加工费、建材开工、能源成本",
+      "interpretation": "矿山、冶炼和水泥地区分布不同，分销售币种与支出币种",
+      "cross_market_and_news": "伦铜与伦敦金定盘价、海外矿山特许权费率变更、美元指数（暂停新买黄金与金矿股红灯锁）",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "伦铜与伦敦金定盘价及海外矿山特许权费率变更",
+          "mechanism": "金属价格与当地税费共同决定矿企吨盈利，金矿股同时受黄金红灯规则限制",
+          "watch_indicator": "伦敦金属交易所铜铝价与矿山产量成本公告"
+        },
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "美元指数与资源国货币汇率波动",
+          "mechanism": "改变美元计价收入与本币采掘成本之间的汇兑剪刀差",
+          "watch_indicator": "美元指数与资源国汇率走势"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "工业",
+      "indicators": "航运分航线运价/装载率、制造及基建订单、航空油价与载客",
+      "interpretation": "绕航有利运价但增加成本；区分长协与即期敞口",
+      "cross_market_and_news": "波罗的海与上海出口集装箱运价指数、港口关税政策、出口龙头北美地产工具补库",
+      "event_mechanism_links": [
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "国际航运运价指数与港口关税政策变动",
+          "mechanism": "即期运价飙升增厚航运利润但绕航抬升燃料成本，长协与即期敞口差异显著",
+          "watch_indicator": "波罗的海指数与上海出口集装箱运价指数"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "北美地产工具补库与全球基建制造订单变化",
+          "mechanism": "驱动港股出口制造与机械龙头海外收入增长与库存周转",
+          "watch_indicator": "北美零售商工具库存与制造龙头在手订单"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "非必需性消费",
+      "indicators": "整车交付、折扣、酒店客流、零售同店、平台补贴",
+      "interpretation": "分内地消费、香港本地与海外，区分成交总额、收入、变现率和利润",
+      "cross_market_and_news": "造车新势力月度交付快报、本地生活补贴竞争烈度、港元汇率强弱导致的跨境消费分流",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "造车新势力月度交付快报与本地生活补贴竞争",
+          "mechanism": "交付与单车毛利、平台成交与补贴力度共同决定盈利拐点",
+          "watch_indicator": "月度交付公告与本地生活竞争补贴率"
+        },
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "港元汇率强弱导致的跨境消费分流",
+          "mechanism": "港元偏强削弱香港本地零售客单并分流消费，需区分内地与香港分部",
+          "watch_indicator": "香港零售业总销货价值与赴港旅客人次"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "必需性消费",
+      "indicators": "食品饮料量价、原料、经销库存、乳肉加工价差、同店增长",
+      "interpretation": "折扣与汇率影响毛利，销量增速与利润未必同向",
+      "cross_market_and_news": "原糖棕榈油与大麦进口成本、内地餐饮供应链复苏节奏、高派息消费龙头除净日资金流",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "原糖、棕榈油与大麦等进口原料成本变动",
+          "mechanism": "原料价格回落结合产品结构升级决定毛利率修复幅度",
+          "watch_indicator": "国际原糖大麦报价与啤酒乳品吨价增速"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "内地餐饮供应链复苏与高派息消费股除净资金流",
+          "mechanism": "餐饮动销驱动调味品与饮料出货，除净日前后影响南向配置节奏",
+          "watch_indicator": "社零餐饮收入增速与公司派息除净日历"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "医疗保健业",
+      "indicators": "未商业化生科试验终点、审批、现金跑道与配售；成熟药企销量及医保",
+      "interpretation": "一次临床读出与可持续经营收入有不同期限；18A 公司融资稀释特别重要",
+      "cross_market_and_news": "美债利率与海外研发融资温度、跨国药企海外权益合作公告、盘前闪电配售折价摊薄",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "美债利率波动与盘前闪电配售折价摊薄",
+          "mechanism": "未盈利生物科技公司高度敏感于美元贴现率与股权融资稀释",
+          "watch_indicator": "十年期美债收益率、港交所配售公告与现金跑道"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "核心临床终点读出与跨国药企海外权益合作",
+          "mechanism": "对外授权首付款验证研发实力并降低再融资摊薄风险",
+          "watch_indicator": "联交所临床进展与海外授权公告"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "金融业",
+      "indicators": "香港银行负债成本/HIBOR、内地银行人民币息差；保险新业务与投资；交易所成交及上市业务",
+      "interpretation": "按贷款地域、存款结构及资产久期分组；交易所与商业银行不可共用利率打分",
+      "cross_market_and_news": "香港金管局银行总结余与11:15港元拆息、美联储利率路径、新股大型招股冻资与南向净流入",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "香港金管局银行总结余与港元拆息及美联储利率路径",
+          "mechanism": "拆息决定香港本地银行净息差，交投活跃度与新股冻资决定港交所业绩",
+          "watch_indicator": "金管局每日总结余、一个月港元拆息与港股日均成交"
+        },
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "南向净流入与内地银行息差及险资投资表现",
+          "mechanism": "内地金融股盈利以人民币计价而股价以港元计价，受汇率与红利税双重影响",
+          "watch_indicator": "南向每日净买入与离岸人民币汇率"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "资讯科技业",
+      "indicators": "互联网游戏、广告量价、云利用率、平台补贴、半导体订单和消费硬件",
+      "interpretation": "同一集团内各业务反应不同；监管政策、出口和资本开支按分部拆",
+      "cross_market_and_news": "中概预托证券隔夜表现、韩国存储芯片涨价对硬件毛利与晶圆代工的双向分化、股份回购注销进度",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "中概预托证券隔夜表现与互联网龙头股份回购注销",
+          "mechanism": "回购注销提升每股收益并提供下行缓冲，云与广告增速驱动估值重估",
+          "watch_indicator": "联交所翌日披露报表与季度云广告营收增速"
+        },
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "存储芯片涨价与全球消费电子出货变化",
+          "mechanism": "存储涨价利好晶圆代工上游但挤压消费硬件厂商毛利率，子行业双向分化",
+          "watch_indicator": "存储合约价与智能终端出货量"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "电讯业",
+      "indicators": "各地用户、每户收入、资本开支、自由现金流、派息及汇率",
+      "interpretation": "内地运营商人民币营业额和港元股价分开，业务结构与资本支出节奏区分",
+      "cross_market_and_news": "资本开支占收比下降拐点、人民币兑港元汇率折算、中美债利差与南向红利税后绝对收益",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "运营商资本开支占收比下降拐点与派息率上调",
+          "mechanism": "资本开支收缩直接释放自由现金流并支撑高股息稳步提升",
+          "watch_indicator": "年度资本开支指引与派息比率公告"
+        },
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "人民币兑港元汇率折算与中美利差变化",
+          "mechanism": "影响港元折算股息回报及南向高息配置资金相对债券的吸引力",
+          "watch_indicator": "人民币兑港元汇率与南向红利税后收益率"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "公用事业",
+      "indicators": "受规管资产与准许回报、电价传导、燃料成本、水文和资本开支",
+      "interpretation": "本地受规管发电与内地独立电厂区分，按恒综或恒指分类注明范围",
+      "cross_market_and_news": "香港利润管制协议准许回报复核、英国与澳洲海外电网受规管通胀挂钩调价、英镑澳元汇率",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "香港利润管制协议准许回报复核与海外受规管电网调价",
+          "mechanism": "准许回报率与通胀挂钩调价机制锁定长期稳定现金流",
+          "watch_indicator": "香港政府电费管制核准公告与海外监管调价文件"
+        },
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "英镑澳元汇率与长端美债收益率变动",
+          "mechanism": "海外电力资产占比高的龙头受汇率折算及类债估值贴现率双重影响",
+          "watch_indicator": "英镑澳元兑港元汇率与十年期美债收益率"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "地产建筑业",
+      "indicators": "香港房托租金续约、入住率、融资到期；内房签约回款、项目与到期债；建筑订单",
+      "interpretation": "高出租率与负续租租金可并存，内地和香港租售周期不同",
+      "cross_market_and_news": "一个月港元拆息对香港商业地产房托利息覆盖倍数的冲击、香港差饷物业估价署楼价租金指数",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "一个月港元拆息变动对房托与香港发展商利息覆盖冲击",
+          "mechanism": "拆息高企抬升再融资利息成本并压制商业地产资本化率与派息",
+          "watch_indicator": "一个月港元拆息与香港差饷物业估价署楼价租金指数"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "内房签约回款及香港写字楼续租租金变化",
+          "mechanism": "高出租率与负续租租金可并存，须将香港本地物业与内地开发敞口彻底分开",
+          "watch_indicator": "香港甲级写字楼空置率与内房月度合同销售"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "industry": "综合企业",
+      "indicators": "分部估值、各地港口/零售/基建现金流、净债务与控股折价",
+      "interpretation": "同集团有多币种现金流；按分部和股权结构拆，不用单一港股利率解释",
+      "cross_market_and_news": "欧洲与英国零售同店及电讯合并审批、全球港口吞吐与航运监管、集团资产出售特别息",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "集团资产出售特别息与欧洲电讯零售合并审批",
+          "mechanism": "资产变现与分拆释放控股折价，但须按多币种分部现金流逐项核对",
+          "watch_indicator": "联交所重大交易公告与监管合并审批进展"
+        },
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "全球港口吞吐量与航运监管变化",
+          "mechanism": "直接影响综合集团旗下港口基建分部吞吐与长期特许权价值",
+          "watch_indicator": "主要枢纽港口月度吞吐量与监管声明"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "信息技术",
+      "indicators": "云资本开支、半导体库存与产能、软件续约与现金流、出口许可",
+      "interpretation": "芯片设备、设计、代工客户与软件订阅分别估计，亦控制大盘科技估值",
+      "cross_market_and_news": "台积电月度合并营收与韩国前20日芯片出口实物验证、国会出口许可听证会、日元套息平仓降杠杆冲击",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "云巨头资本开支指引与芯片代工及存储出口实物验证",
+          "mechanism": "硬件算力与企业软件订阅盈利周期不同，实物出货验证高估值预期差",
+          "watch_indicator": "台积电月度营收、韩国芯片出口与云厂资本开支"
+        },
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "国会出口许可听证与日元套息平仓降杠杆冲击",
+          "mechanism": "出口限制改变海外营收敞口，套息平仓引发高拥挤科技股流动性波动",
+          "watch_indicator": "美元兑日元三日跌幅与美国商务部出口管制公告"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "通信服务",
+      "indicators": "数字广告量价、流媒体留存、订阅提价、运营商客单/流失及频谱",
+      "interpretation": "平台广告同时受经济周期和市场份额影响，电讯运营商另看债务久期",
+      "cross_market_and_news": "数字市场反垄断裁决、跨境电商平台广告投放增减、智能搜索流量分流",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "数字市场反垄断裁决与智能搜索流量分流",
+          "mechanism": "影响平台默认入口分成、广告定价权与长期商业模式稳定性",
+          "watch_indicator": "司法部反垄断进展与数字广告单价增速"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "跨境电商平台广告投放增减与流媒体提价留存",
+          "mechanism": "广告需求具顺周期弹性，电讯运营商则更受债务久期与利率压制",
+          "watch_indicator": "头部平台广告展示增速与流媒体净增订户"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "非必需消费",
+      "indicators": "实际收入、消费信贷利率、零售库存与折扣、汽车交付",
+      "interpretation": "高端和大众消费、直营和平台业务对经济和促销的反应不同",
+      "cross_market_and_news": "进口关税税率转嫁弹性、消费信贷拖欠率、新能源车税收抵免调整与16周零售财季可比口径",
+      "event_mechanism_links": [
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "美国进口关税税率变动与新能源车税收抵免调整",
+          "mechanism": "决定零售与车企成本转嫁弹性及终端需求价格敏感度",
+          "watch_indicator": "联邦贸易关税公告、汽车交付量与零售商毛利率"
+        },
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "消费信贷拖欠率与实际工资增速变化",
+          "mechanism": "高利率下中低收入群体消费分化，高端与大众零售同店表现拉大",
+          "watch_indicator": "纽约联储家庭债务拖欠报告与零售同店增速"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "必需消费",
+      "indicators": "销量与提价、包装和农产品成本、汇率、零售商议价权",
+      "interpretation": "提价可掩盖销量下滑，海外收入与外币成本要同时计入",
+      "cross_market_and_news": "美元指数走强对跨国快消海外收入的汇兑折损、消费结构变迁对包装食品销量的影响、农产品成本",
+      "event_mechanism_links": [
+        {
+          "event_type": "fx_cross_border",
+          "trigger": "美元指数走强对跨国快消海外收入汇兑折损",
+          "mechanism": "强美元压低以美元计价的海外利润折算，提价掩盖销量下滑时易引发估值回调",
+          "watch_indicator": "美元指数与跨国消费品量价拆分披露"
+        },
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "农产品及包装原料成本与零售商议价权变化",
+          "mechanism": "决定快消品毛利率弹性与终端促销折扣压力",
+          "watch_indicator": "芝加哥农产品期货与零售商库存天数"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "能源",
+      "indicators": "油气实现价与产量、钻井资本纪律、炼厂裂解价差和利用率",
+      "interpretation": "管道长协、炼油和上游开采具有不同油价敏感度",
+      "cross_market_and_news": "欧佩克+产量决议、国际航运溢价、战略石油储备回补及液化天然气出口终端审批",
+      "event_mechanism_links": [
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "欧佩克加产量决议、战略石油储备回补与航运溢价",
+          "mechanism": "原油供需与地缘风险溢价直接主导上游勘探与自由现金流回购分红",
+          "watch_indicator": "美国能源信息署周度库存与欧佩克加配额声明"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "液化天然气出口终端审批与炼厂裂解价差变动",
+          "mechanism": "出口许可打开中游与气企成长空间，炼化与管道长协对油价敏感度迥异",
+          "watch_indicator": "美国能源部出口审批与成品油裂解价差"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "金融",
+      "indicators": "收益率曲线、存款成本、贷款损失和资本要求、投行业务与保险承保周期",
+      "interpretation": "银行、信用卡、券商、保险分别计量，关注净息差和信用损失是否抵销",
+      "cross_market_and_news": "美联储资本监管证词、2Y与10Y美债期限利差陡峭化、纽约联储常备回购工具用量",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "两年与十年期美债期限利差陡峭化及纽约联储回购用量",
+          "mechanism": "曲线陡峭化改善银行净息差预期，银行间流动性紧张则抬升资金成本",
+          "watch_indicator": "美债期限利差、纽约联储常备回购余额与贷款拨备率"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "美联储资本监管证词与并购投行活动回暖",
+          "mechanism": "巴塞尔资本要求调整释放大行回购空间，投行与保险承保周期独立演变",
+          "watch_indicator": "美联储压力测试结果与投行并购承销额"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "医疗保健",
+      "indicators": "FDA 审批、专利到期、医保支付；保险医疗成本率、手术量与器械利用",
+      "interpretation": "药厂和赔付方对同一药价政策可能反向，区分批准与商业渗透",
+      "cross_market_and_news": "商业保险费率核定、公共目录价格谈判、重磅管线读出与院内设备利用率",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "公共医保目录价格谈判与商业保险费率核定",
+          "mechanism": "药价谈判压制成熟药企利润但可缓释赔付方成本，药企与险企方向常相反",
+          "watch_indicator": "联邦医保中心费率公告与险企医疗赔付率"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "食品药品监督管理局重磅管线审批与院内手术量",
+          "mechanism": "新药获批与商业渗透率决定创新药放量，手术量决定医疗器械利用率",
+          "watch_indicator": "药监审批日程与医院手术量季报"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "工业",
+      "indicators": "设备订单和积压、航空交付、货运量、国防预算与合同执行",
+      "interpretation": "成本超支、订单取消改变利润；按区域与客户行业区分",
+      "cross_market_and_news": "美国供应管理协会（ISM）制造业新订单、数据中心燃气轮机积压订单、基础设施拨款",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "美国供应管理协会制造业新订单与数据中心燃气轮机积压",
+          "mechanism": "制造业周期与电网算力电力基建共同决定工业设备积压订单与盈利能见度",
+          "watch_indicator": "美国制造业新订单分项与电力设备积压订单"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "航空交付延误、国防预算拨款与项目成本超支",
+          "mechanism": "供应链瓶颈和固定价合同超支会显著侵蚀看似充裕的在手订单利润",
+          "watch_indicator": "国防授权法案拨款额与航空月度交付量"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "原材料",
+      "indicators": "金属及化工价差、能源成本、建筑制造需求、海外收入与美元",
+      "interpretation": "品种、矿山与加工商相反暴露，分套保、库存损益及供给扰动",
+      "cross_market_and_news": "中国制造业采购经理指数与基建实物工作量、伦敦铜铝库存、关键矿产关税与补贴",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "中国制造业采购经理指数与全球基建实物工作量",
+          "mechanism": "中国需求节奏与欧美补库共同决定铜铝化工等大宗商品价格弹性",
+          "watch_indicator": "中国制造业采购经理指数与伦敦铜铝库存"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "关键矿产关税补贴与能源电力成本变动",
+          "mechanism": "关税改变本土加工商溢价，矿山与加工商对同一原料价格常呈相反暴露",
+          "watch_indicator": "美国关键矿产政策清单与工业金属现货价"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "房地产",
+      "indicators": "不同类型 REIT 的出租率、同店净经营收入、FFO、利息与融资到期",
+      "interpretation": "办公、数据中心、住宅、物流的空置率和新增供给分别跟踪",
+      "cross_market_and_news": "10年期美债收益率与按揭利率直接决定商业地产资本化率，数据中心房托另受云厂商算力电力签约拉动",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "十年期美债收益率与商业按揭利率变动",
+          "mechanism": "直接决定商业地产资本化率、再融资利差与房地产信托基金股息估值锚",
+          "watch_indicator": "十年期美债收益率与房地产信托营运现金流"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "数据中心算力电力签约与办公楼空置率分化",
+          "mechanism": "算力电力紧缺推升数据中心房托租金，传统办公楼仍受空置与到期债压制",
+          "watch_indicator": "数据中心签约兆瓦数与商业办公空置率"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "industry": "公用事业",
+      "indicators": "受监管费率批准、可回收资本开支、利率负担；竞价电厂电气价差和负荷",
+      "interpretation": "独立发电与受监管电网收费机制不同，各州监管和用电客户结构影响兑现",
+      "cross_market_and_news": "人工智能数据中心直供电长协审批、长端美债收益率对类债分红估值压制、电网升级资本开支",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "人工智能数据中心直供电长协审批与电网资本开支",
+          "mechanism": "数据中心用电负荷拉动独立电厂电价与受监管电网可回收资产基数扩张",
+          "watch_indicator": "联邦能源监管委员会审批与电力负荷预测"
+        },
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "长端美债收益率与各州费率核准变动",
+          "mechanism": "长端利率上行压制公用事业类债分红估值，各州监管费率决定资本开支回收",
+          "watch_indicator": "十年期美债收益率与各州公用事业费率裁定"
+        }
+      ]
+    }
+  ],
+  "csi_industries": [
+    {
+      "market": "a-share",
+      "industry": "能源",
+      "indicators": "原油与动力煤实现价、年度长协兑现率、产量及勘探资本开支",
+      "interpretation": "油气开采、炼化及动力煤焦煤对现货波幅敏感度迥异，须核查高分红自由现金流覆盖率",
+      "cross_market_and_news": "欧佩克+配额、布伦特油价、进口煤倒挂价差与央企分红考核",
+      "legacy_indicators": "核对原油、动力煤现货与期货价格，比较产量变化和成本。",
+      "event_mechanism_links": [
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "欧佩克加配额决议与国际煤油价格波动",
+          "mechanism": "油气与煤炭实现价直接决定高分红能源央企自由现金流覆盖率",
+          "watch_indicator": "布伦特原油、秦皇岛动力煤价与央企分红率"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "年度电煤长协签约与进口煤倒挂价差",
+          "mechanism": "长协比例平滑盈利波幅，进口煤价差调节国内煤价顶部压力",
+          "watch_indicator": "进口煤到岸价差与原煤月度产量"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "原材料",
+      "indicators": "铜铝化工钢材建材价差、社会库存、冶炼加工费与矿山品位",
+      "interpretation": "上游资源矿企与中游冶炼加工利润常呈剪刀差，高能耗品种受环保与电价刚性约束",
+      "cross_market_and_news": "伦敦金属交易所官收、欧洲气价成本替代、暂停新买黄金与金矿股红灯锁及国内粗钢能效调控",
+      "legacy_indicators": "核对铜、铝、钢材与化工品价格，再看库存和用料企业订单。",
+      "event_mechanism_links": [
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "伦敦金属交易所官收与欧洲气价化工替代",
+          "mechanism": "上游矿企与中游冶炼化工利润呈剪刀差，金矿股同时受黄金红灯规则约束",
+          "watch_indicator": "伦铜铝价、社会库存与重点化工品价差"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "国内粗钢能效调控与环保电价约束",
+          "mechanism": "压降高能耗供给过剩产能，支撑龙头开工率与单位盈利",
+          "watch_indicator": "中钢协粗钢产量与水泥化工开工率"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "工业",
+      "indicators": "电网与轨交招标、工程机械开工率、电池光伏组件价差、航运集运运价与应收周转",
+      "interpretation": "涵盖高端装备、新能源制造与交运基建，订单增长必须核对产能利用率与实际现金回款",
+      "cross_market_and_news": "国家电网特高压招标、海外电网与机械补库、欧美新能源关税及远洋集运运价",
+      "legacy_indicators": "比较设备订单、运价、产能利用率及企业应收账款周转。",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "国家电网特高压招标与欧美新能源关税变化",
+          "mechanism": "国内电网与海外补库支撑装备订单，新能源制造须核对产能利用率与退税政策",
+          "watch_indicator": "国网批次中标公示与海关装备出口额"
+        },
+        {
+          "event_type": "geopolitical_shipping",
+          "trigger": "远洋集运运价波动与工程机械海外补库",
+          "mechanism": "分别驱动交运盈利弹性与高端制造出海订单，须跟踪现金回款质量",
+          "watch_indicator": "上海出口集装箱运价指数与应收账款周转"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "可选消费",
+      "indicators": "乘用车终端交付与出口、白电排产、社零耐用品折扣率及酒店旅游客单",
+      "interpretation": "整车价格战与零部件出海利润分化，家电与汽车须区分国补拉动与渠道库存积压",
+      "cross_market_and_news": "月度车企交付快报、以旧换新补贴额度、欧盟汽车关税谈判及海运与铜铝原材料成本",
+      "legacy_indicators": "分别看汽车和家电销量、实际折扣、耐用品补贴以及渠道库存。",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "以旧换新补贴额度与月度车企交付快报",
+          "mechanism": "补贴刺激汽车家电终端销量，但整车价格战与渠道库存分化显著",
+          "watch_indicator": "社零耐用品增速、车企交付与白电排产"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "欧盟汽车关税谈判与海运铜铝原材料成本",
+          "mechanism": "决定耐用品出海盈利空间与零部件配套份额",
+          "watch_indicator": "海关汽车家电出口额与伦铜运价走势"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "主要消费",
+      "indicators": "白酒批价与回款进度、生猪出栏成本差、乳品软饮终端动销与经销商库存天数",
+      "interpretation": "必选食品抗周期但受原粮包材影响，高端白酒须区分酒厂控货挺价与终端真实开瓶率",
+      "cross_market_and_news": "国际大宗农产品价格、促消费政策、龙头现金分红比例提升与商超渠道调改",
+      "legacy_indicators": "跟踪食品与日用品销量、零售价格、原料成本及经销商库存。",
+      "event_mechanism_links": [
+        {
+          "event_type": "macro_demand_cycle",
+          "trigger": "促消费政策与龙头现金分红比例提升",
+          "mechanism": "高端白酒需核对批价与开瓶率，大众品则以稳定现金流与分红提升估值",
+          "watch_indicator": "白酒批价、经销商库存天数与分红公告"
+        },
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "国际大宗农产品价格与生猪出栏成本差",
+          "mechanism": "决定畜牧养殖周期盈利及乳品食品成本端毛利弹性",
+          "watch_indicator": "猪粮比价与大宗农产品期货价格"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "医药卫生",
+      "indicators": "新药研发进展与海外授权、集采续约降幅、院内诊疗量及设备更新",
+      "interpretation": "创新品种看全球商业化分成与现金流转正节点，成熟品种与流通看集约份额",
+      "cross_market_and_news": "跨国药企授权交易首付款、海外监管审批、目录调整与设备招投标恢复",
+      "legacy_indicators": "区分药品集采价格、新药批准、医保支付和医疗服务量。",
+      "event_mechanism_links": [
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "国家目录调整、集采续约与医疗设备招投标恢复",
+          "mechanism": "成熟仿制药受集采降幅约束，创新药与院内设备看政策支持与招采放量",
+          "watch_indicator": "医保局集采中标结果与医院设备招采额"
+        },
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "跨国药企对外授权首付款与海外监管审批",
+          "mechanism": "验证创新管线全球商业化价值并加速研发企业现金流转正",
+          "watch_indicator": "海外授权公告与药监审批进度"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "金融",
+      "indicators": "银行净息差与不良生成率、险资长债久期与新业务价值、券商两融及日均股基成交",
+      "interpretation": "银行重资产质量与分红可持续性，寿险受长债利率与权益弹性双向驱动，券商高度敏感于换手率",
+      "cross_market_and_news": "央行降准降息与互换便利（SFISF）、中央汇金增持宽基及大行注资、证监会风控松绑与长端中债利率",
+      "legacy_indicators": "分别查银行净息差、贷款质量、险资投资收益和券商交易收入。",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "央行降准降息、互换便利操作与长端中债利率变化",
+          "mechanism": "影响银行净息差、险资久期利差与券商两融成交活跃度",
+          "watch_indicator": "中债十年期收益率、日均股基成交额与银行净息差"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "中央汇金增持宽基、大行注资与证监会风控优化",
+          "mechanism": "稳定国有大行资本充足率与估值底线，提升券商资本使用效率",
+          "watch_indicator": "汇金增持公告与上市险企新业务价值"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "房地产",
+      "indicators": "重点城市新房与二手房网签、房企经营性物业现金流、拿地强度及公开债兑付",
+      "interpretation": "信用分层显著，核心一二线央国企开发商与高杠杆房企估值逻辑完全隔离",
+      "cross_market_and_news": "存量房贷与LPR下调、专项债收储闲置土地与商品房进度、一线城市限购税费优化",
+      "legacy_indicators": "核对商品房成交、开发商回款、融资成本和到期债务。",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "存量房贷利率与五年期以上贷款市场报价利率下调",
+          "mechanism": "降低购房月供成本并改善核心一二线城市网签，央国企与民企信用分层",
+          "watch_indicator": "重点城市新房二手房网签面积与融资成本"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "专项债收储闲置土地商品房与一线城市税费优化",
+          "mechanism": "缓解库存积压与房企现金流压力，须重点核对经营性物业现金流与公开债兑付",
+          "watch_indicator": "专项债收储落地额与房企公开债兑付记录"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "信息技术",
+      "indicators": "晶圆厂稼动率、国产半导体设备验证订单、存储模组价格、政企软件合同负债",
+      "interpretation": "芯片制造设备重订单确认，存储封测跟全球价格周期，应用软件须核验真实付费续约率",
+      "cross_market_and_news": "韩国股市稳定基金与韩国前20日芯片出口及DDR5/NAND价格分化辨析、台积电月营收、出口许可清单",
+      "legacy_indicators": "核对半导体订单、设备交付、软件合同与资本开支。",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "晶圆厂稼动率、台积电月营收与韩国芯片出口分化",
+          "mechanism": "高带宽存储与成熟消费芯片周期分化，本土设备看验证订单转确认节奏",
+          "watch_indicator": "台积电月度营收、韩国芯片出口与设备订单"
+        },
+        {
+          "event_type": "trade_tariff_export",
+          "trigger": "半导体出口许可清单与政企软件合同负债变动",
+          "mechanism": "外部限制加速国产替代验证，应用软件则须核验真实付费续约率",
+          "watch_indicator": "出口许可清单与软件合同负债及现金流"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "通信服务",
+      "indicators": "三大运营商移动与云网客单、高速光模块出货良率、数字内容流水与广告单价",
+      "interpretation": "高股息电信运营商与高弹性海外算力光模块同属该分类，驱动因子分别为国内利率与北美云开支",
+      "cross_market_and_news": "北美云巨头资本开支财报、月度版号发放、运营商资本开支收缩带来的自由现金流释放",
+      "legacy_indicators": "区分运营商用户收入、算力网络投资和内容广告收入。",
+      "event_mechanism_links": [
+        {
+          "event_type": "earnings_capex_guidance",
+          "trigger": "北美云巨头资本开支财报与国内运营商资本开支收缩",
+          "mechanism": "海外算力光模块跟随云开支高弹性波动，国内运营商则凭自由现金流释放提供高股息",
+          "watch_indicator": "北美云厂商资本开支与运营商派息率"
+        },
+        {
+          "event_type": "regulatory_procurement",
+          "trigger": "月度游戏版号发放与数字内容流水变化",
+          "mechanism": "版号供应节奏决定内容上线周期与广告游戏变现效率",
+          "watch_indicator": "月度版号公示与头部内容产品流水"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "industry": "公用事业",
+      "indicators": "全社会分产业用电量、动力煤长协履约价、流域水库蓄水来水及核电绿电装机",
+      "interpretation": "火电盈利取决于煤电点火价差与容量电价，水电核电具备类长久期债券属性",
+      "cross_market_and_news": "10年期国债收益率比价、煤价与国际气价波动、电力现货市场改革及绿电消纳新规",
+      "legacy_indicators": "核对用电量、电价及燃料成本，区分发电方式和地区。",
+      "event_mechanism_links": [
+        {
+          "event_type": "policy_rate_liquidity",
+          "trigger": "十年期国债收益率变动与电力现货市场改革",
+          "mechanism": "水电核电随无风险利率下行获估值支撑，电力现货与容量电价重塑火电盈利",
+          "watch_indicator": "中债十年期收益率与全社会分产业用电量"
+        },
+        {
+          "event_type": "commodity_supply_price",
+          "trigger": "动力煤长协履约价、国际气价与流域蓄水来水",
+          "mechanism": "燃料成本与来水丰枯直接决定火电点火价差及水电利用小时数",
+          "watch_indicator": "动力煤长协价、水库来水公报与核电绿电装机"
+        }
+      ]
+    }
+  ],
+  "factor_families": [
+    {
+      "name": "估值与贴现率",
+      "inputs": "行业自身历史的市盈率、市净率、现金流收益率、ROE、股息兑现率及中债收益率。周期股盈利在峰值时可能显得便宜；亏损或初创企业需另选口径。",
+      "differences": "港股区分人民币盈利与港元/美元资金成本；美国增添实际利率、期限溢价与美元。数月到数年检验估值，次日模型另做增量检验。",
+      "coverage": "已采申万行业市盈率、市净率及股息率；历史排名已和价格强弱对照。"
+    },
+    {
+      "name": "盈利、资产质量与预期差",
+      "inputs": "收入拆量、价、结构；跟踪毛利、资本开支、回款、自由现金流、一次性收益、存货和应收。先冻结公布前的预期，再计算偏差。",
+      "differences": "港股盈利预警、配售和人民币报表，美国公司指引、分部披露、财报盘后时点尤其重要。上年低基数会放大利润增幅。",
+      "coverage": "部分证券已核查经营指标原件；历史一致预期及其每次修订仍待积累。"
+    },
+    {
+      "name": "宏观需求、财政与信用",
+      "inputs": "订单和 PMI、地产销售/开工、工业利润、出口、通胀、社融的结构、财政发行与实际支出。用首次公布值、季节性、基数和修订版本。",
+      "differences": "美国就业、通胀与意外利率路径；香港要拆内地业务及香港本地租赁、来港消费。需求改善也可能推高贴现率。",
+      "coverage": "事件有预告和公布版本；历史经济数据修订、市场一致预期仍待接入。"
+    },
+    {
+      "name": "钱的价格、数量与可达性",
+      "inputs": "逆回购到期和投放分别记，DR007、国债曲线、信用利差、人民币在岸/离岸；区分银行间资金、股票可用资金、特定企业融资。",
+      "differences": "港汇、HIBOR、金管局总结余、南向；美国回购、国债清算、美元信用。资金价格下降不保证贷款或股票买盘形成。",
+      "coverage": "沿用报告的利率、央行操作与香港流动性观察；尚未建立全期限同口径预测序列。"
+    },
+    {
+      "name": "投资者、资金流和持仓",
+      "inputs": "宽基/行业 ETF 份额变化、两融余额与融资买入偿还、公募和机构持仓、保险与养老金等披露、股东增减持、限售解禁、质押压力。",
+      "differences": "北向与南向数据权限随制度变动；美国监管持仓表有申报滞后。分开持仓存量、申购赎回、二级成交和买方身份。",
+      "coverage": "区分正式披露与成交代理；逐日交易方身份通常无法直接观察。"
+    },
+    {
+      "name": "量、换手与流动性",
+      "inputs": "全市场和行业成交额、自由流通换手、集合竞价成交、同分钟历史分位、量价背离、块状交易，按盘口可得性量价差与深度。",
+      "differences": "美股盘前/盘后和现金盘分开，港股收市竞价与月末调样需单列。成交增加同时意味着买卖双方活跃，不能据此识别净买方。",
+      "coverage": "已采申万日度换手率、成交额占比；订单簿深度及冲击成本仍缺。"
+    },
+    {
+      "name": "趋势、形态与市场广度",
+      "inputs": "当日与 5/20/60 日相对强弱、放量突破后能否站稳、新高/新低、等权与市值权重差、站上均线占比、横截面分散程度、上涨份额、涨跌停家数。",
+      "differences": "三市按自身波动设门槛；若波动升高，扩大样本中同量级比较。所有图形共用价格历史，需检验新指标能否提供额外信息。",
+      "coverage": "已接五条长期均线、行业涨跌家数和收益差；全市场逐股上涨比例需另算。"
+    },
+    {
+      "name": "风格、权重与指数事件",
+      "inputs": "大盘/小盘、国企/民企、价值/成长、质量/高杠杆、股息、拥挤度；指数调入调出、限售转流通、大权重贡献。",
+      "differences": "港股科技与金融集中度、美股超大市值公司集中度。低波风格与银行权重可能重叠，按行业内标准化及风险敞口检验。",
+      "coverage": "已覆盖三市行业；等权、风格及再平衡事件的历史归因仍待验证。"
+    },
+    {
+      "name": "政策、产业与监管",
+      "inputs": "央行、财政、证监会、交易所、发改和行业主管部门文件；分征求意见、正式生效、执行量和企业收到订单或补贴的时间。",
+      "differences": "美国按国会、行政规则、预算授权和拨款区分；港股可能同时受境内经营监管和香港上市、资金规则影响。方向按公司收入、成本和时间判断。",
+      "coverage": "保留排期、正式公布、落地及澄清的可见时刻；按事件核实。"
+    },
+    {
+      "name": "行业供需与价格链",
+      "inputs": "产能和利用率、订单积压、库存天数、长协/现货价格、原料与成品价差、出口关税、运输和汇率对冲、项目回款。",
+      "differences": "油价上升对开采商、炼厂、航空公司的方向可不同。同一行业内也区分制造商、分销商和设备供应商，详见行业表。",
+      "coverage": "已收录四套分类共 65 个行业篮子的观察指标与跨市新闻传导；各行业经营数据尚未形成同频历史面板。"
+    },
+    {
+      "name": "制度、衍生品与仓位约束",
+      "inputs": "停复牌、不同板块涨跌限制、可成交量、交易日历、除权除息、交割与基差、可获得的期权隐波/偏斜，切换合约时防止虚假跳变。",
+      "differences": "港股沽空成交与按门槛申报的淡仓不同；美股期权成交不公开交易商净头寸。用公开结构识别可能的波动窗口，未知仓位保持未知。",
+      "coverage": "保留报告已有的期现与交易制度观察；逐证券历史可成交性尚待建模。"
+    },
+    {
+      "name": "治理、资本结构与公司事件",
+      "inputs": "大股东质押、控制权、关联交易、回购用途、分红、增发与配售、并购审批、诉讼、审计意见、停产、安全事故与再融资日程。",
+      "differences": "港股配售价与摊薄、美国股份回购与股权激励的稀释要同时看。把董事会授权、已执行数量和执行均价分开。",
+      "coverage": "有证券与发行人映射及原件链接；公司行动和分部收入历史仍为部分覆盖。"
+    },
+    {
+      "name": "注意力、买卖拥挤与传闻",
+      "inputs": "首发渠道、首见和转发时间、独立信源数、历史热度分位、公告或澄清、盘中跳价和成交变化。",
+      "differences": "多语言转载先去重；网站受限或删帖记未知。只有晚些时候出现的澄清不能倒灌到早盘。短时波动、基本面事实和方向信号分别记。",
+      "coverage": "可独立登记传闻、核查、澄清；没有连续无偏的全网舆情时间序列。"
+    },
+    {
+      "name": "国际、地缘与突发供给",
+      "inputs": "海外同行、客户/竞争者、美国利率、日韩台产业、美元/日元/离岸人民币、商品、运价、贸易限制；另跟踪天气、水文、灾害、战争或制裁的实物影响。",
+      "differences": "按营业地区、币种、供应商替代、运输路线、保险/套保和政策适用范围定方向。来源时间与本地可交易时段须能对齐。",
+      "coverage": "已分别检验美国半导体隔夜涨幅、日本和韩国前一交易日宽基对 A 股信息行业的作用，并建立八类突发冲击与跨市存储价格分化判别规则。"
+    }
+  ],
+  "factor_sources": [
+    {
+      "label": "统计局工业利润",
+      "url": "https://www.stats.gov.cn/sj/zxfb/202611/t20261127_1965949.html"
+    },
+    {
+      "label": "上交所两融",
+      "url": "https://www.sse.com.cn/market/othersdata/margin/sum/"
+    },
+    {
+      "label": "互联互通披露口径",
+      "url": "https://www.hkex.com.hk/News/Market-Communications/2024/2404122news?sc_lang=en"
+    },
+    {
+      "label": "中国股票规模与价值的实证",
+      "url": "https://www.nber.org/papers/w24458"
+    },
+    {
+      "label": "美联储历史可得数据",
+      "url": "https://fred.stlouisfed.org/docs/api/fred/realtime_period.html"
+    },
+    {
+      "label": "FOMC 窄窗口意外成分",
+      "url": "https://www.frbsf.org/research-and-insights/data-and-indicators/us-monetary-policy-event-study-database/"
+    },
+    {
+      "label": "韩国金融委员会市场稳定与交易机制",
+      "url": "https://www.fsc.go.kr/eng/pr010101/83967"
+    },
+    {
+      "label": "韩国国民年金投资组合",
+      "url": "https://fund.nps.or.kr/eng/orinsm/ptflobrkdwn/getOHFD0002M0.do"
+    },
+    {
+      "label": "台积电月度合并营收",
+      "url": "https://investor.tsmc.com/english/monthly-revenue/2026"
+    }
+  ]
+}

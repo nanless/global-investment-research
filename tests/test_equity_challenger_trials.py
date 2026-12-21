@@ -312,3 +312,34 @@ class TrialsTests(unittest.TestCase):
                 "a-share", "2026-12-04", trial_clock.stamp("2026-12-04T14:59:59+08:00"), rules
             )
         )
+
+    def test_frozen_bytes_reads_json_and_gzipped_cas_and_rejects_tampering(self):
+        from hashlib import sha256
+        from scripts.gir_core import cas
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel = Path("equity/state/sector_challenger_inputs")
+            folder = root / rel
+            folder.mkdir(parents=True)
+
+            # 1. Plain uncompressed .json
+            raw_json = b'{"captured_at":"2026-12-01T10:00:00+08:00","kind":"plain"}\n'
+            sha_json = sha256(raw_json).hexdigest()
+            (folder / f"{sha_json}.json").write_bytes(raw_json)
+            self.assertEqual(trials._frozen_bytes(root, rel, sha_json), raw_json)
+
+            # 2. Deterministic .json.gz (CAS migration)
+            raw_gz = b'{"captured_at":"2026-12-02T10:00:00+08:00","kind":"gzipped"}\n'
+            sha_gz, gz_path, gz_disk = cas.write_cas_bytes(folder, raw_gz, compress=True)
+            gz_path.write_bytes(gz_disk)
+            self.assertEqual(trials._frozen_bytes(root, rel, sha_gz), raw_gz)
+
+            # 3. Tampered .json.gz fails SHA-256 check with expected error
+            gz_path.write_bytes(cas.compress_json_gz(b'{"tampered":true}\n'))
+            with self.assertRaisesRegex(ValueError, "摘要不符"):
+                trials._frozen_bytes(root, rel, sha_gz)
+
+            # 4. Invalid digest format rejected
+            with self.assertRaisesRegex(ValueError, "摘要无效"):
+                trials._frozen_bytes(root, rel, "not-a-sha")

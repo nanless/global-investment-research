@@ -15,8 +15,9 @@ from urllib.parse import urlsplit
 
 if __package__:
     from . import edition_news_review
-    from .gir_core import news_materials
+    from .gir_core import cas, news_materials
     from .gir_core.json_io import sha256_json
+    from .gir_core.time_cst import EDITION_REVISION_PATTERN
     from .inventory_evidence import load_research_json
     from .gir_core.events import policy_news
     from .research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
@@ -24,8 +25,9 @@ if __package__:
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import edition_news_review
-    from gir_core import news_materials
+    from gir_core import cas, news_materials
     from gir_core.json_io import sha256_json
+    from gir_core.time_cst import EDITION_REVISION_PATTERN
     from inventory_evidence import load_research_json
     from gir_core.events import policy_news
     from research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
@@ -50,11 +52,11 @@ CHECK_IDS = (
     "charts_and_fees",
     "primary_sources",
 )
-GOLD_DAILY_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{4})_.*黄金深度研报(?:_r(\d+))?\.md$")
+GOLD_DAILY_RE = re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}})_.*黄金深度研报{EDITION_REVISION_PATTERN}\.md$")
 MARKETS = ("a_share", "hk_stock", "us_stock")
 PUBLIC_DAILY_PATTERNS = {
     "gold": re.compile(r"\d{4}-\d{2}-\d{2}_(\d{4})_.*\.md"),
-    "equity": re.compile(rf"\d{{4}}-\d{{2}}-\d{{2}}_(\d{{4}})_({'|'.join(MARKETS)})(?:_r\d+)?\.md"),
+    "equity": re.compile(rf"\d{{4}}-\d{{2}}-\d{{2}}_(\d{{4}})_({'|'.join(MARKETS)}){EDITION_REVISION_PATTERN}\.md"),
 }
 PUBLIC_LEDGER_PREFIXES = {"gold": ("CHANGELOG_", "AUDIT_LOG_"), "equity": ("CHANGELOG_",)}
 STATE_PATH = "equity/state/market_state.json"
@@ -317,7 +319,7 @@ def snapshot(
         if (
             path is None or (len(path.parts) != 2 and not in_archive) or path.parts[0] != "daily"
             or ".." in path.parts
-            or not re.fullmatch(rf"\d{{4}}-\d{{2}}-\d{{2}}_\d{{4}}_{market}(?:_r\d+)?\.md", path.name)
+            or not re.fullmatch(rf"\d{{4}}-\d{{2}}-\d{{2}}_\d{{4}}_{market}{EDITION_REVISION_PATTERN}\.md", path.name)
         ):
             raise ValueError(f"Review candidate has an invalid latest_daily path for {market}.")
         equity_paths.append(f"equity/{path}")
@@ -417,9 +419,9 @@ def snapshot(
 
 def _equity_edition(path: str) -> str:
     stem = PurePosixPath(path).stem
-    match = re.fullmatch(r"(\d{4}-\d{2}-\d{2}_\d{4})_(?:a_share|hk_stock|us_stock)(_r\d+)?", stem)
+    match = re.fullmatch(rf"(\d{{4}}-\d{{2}}-\d{{2}}_\d{{4}})_(?:a_share|hk_stock|us_stock){EDITION_REVISION_PATTERN}", stem)
     assert match is not None
-    return match[1] + (match[2] or "")
+    return match[1] + (f"_r{match[2]}" if match[2] else "")
 
 
 def read_working_file(root: Path, relative: str) -> bytes:
@@ -627,40 +629,303 @@ def validate_backfill_rechecks(closure: dict, edition: str, track: str, previous
             raise ValueError(f"{label} requires a still_pending recheck and evidence before changing its item or review slot.")
 
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REVIEW_RECEIPTS_DIR = Path("equity/state/review_receipts")
 GOLD_RECEIPT_REF = "gold_source_receipt_sha256"
+PRIMARY_SOURCES_CAS_REF = "primary_sources_sha256"
+RESEARCH_COVERAGE_CAS_REF = "research_coverage_sha256"
+SUPERSEDED_REVIEWS_CAS_REF = "superseded_reviews_sha256"
 
 
-def read_review_book(raw: bytes) -> dict:
+def review_receipt_path(root: Path, digest: str) -> Path:
+    """Return the sharded `.json.gz` CAS path for a review receipt payload."""
+    digest = cas.validate_sha256(digest)
+    return root / REVIEW_RECEIPTS_DIR / digest[:2] / f"{digest}.json.gz"
+
+
+def read_review_receipt_blob(
+    digest: str,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+    allow_repo_fallback: bool | None = None,
+) -> object:
+    digest = cas.validate_sha256(digest)
+    rel_path = REVIEW_RECEIPTS_DIR / digest[:2] / f"{digest}.json.gz"
+    if read_blob is not None:
+        disk = read_blob(rel_path.as_posix())
+        raw = cas.checked_object_bytes(rel_path, disk=disk)
+        return load_research_json(raw.decode("utf-8"))
+
+    fallback = (root is None) if allow_repo_fallback is None else allow_repo_fallback
+    base = (root or REPO_ROOT).resolve()
+    shard_dir = base / REVIEW_RECEIPTS_DIR / digest[:2]
+    cas.check_no_symlink_ancestors(shard_dir, root=base)
+    try:
+        raw = cas.read_cas_bytes(shard_dir, digest, root=base)
+    except FileNotFoundError:
+        if (
+            root is not None
+            and fallback
+            and base != REPO_ROOT.resolve()
+            and not (base / REVIEW_RECEIPTS_DIR).exists()
+        ):
+            repo_base = REPO_ROOT.resolve()
+            repo_shard = repo_base / REVIEW_RECEIPTS_DIR / digest[:2]
+            cas.check_no_symlink_ancestors(repo_shard, root=repo_base)
+            raw = cas.read_cas_bytes(repo_shard, digest, root=repo_base)
+        else:
+            raise
+    return load_research_json(raw.decode("utf-8"))
+
+
+_read_review_receipt_blob = read_review_receipt_blob
+
+
+def hydrate_closure(
+    closure: dict,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+    allow_repo_fallback: bool | None = None,
+) -> dict:
+    """Rehydrate CAS-offloaded `primary_sources` and `research_coverage` fields bit-for-bit."""
+    if not isinstance(closure, dict):
+        return closure
+    checks = closure.get("checks")
+    has_ps_ref = isinstance(checks, dict) and PRIMARY_SOURCES_CAS_REF in checks
+    has_rc_ref = RESEARCH_COVERAGE_CAS_REF in closure
+    if not has_ps_ref and not has_rc_ref:
+        return closure
+
+    expanded = dict(closure)
+    if has_ps_ref:
+        assert isinstance(checks, dict)
+        if "primary_sources" in checks:
+            raise ValueError("Ambiguous review_closure.checks with both primary_sources and primary_sources_sha256.")
+        ref = checks[PRIMARY_SOURCES_CAS_REF]
+        payload = read_review_receipt_blob(
+            ref, root=root, read_blob=read_blob, allow_repo_fallback=allow_repo_fallback,
+        )
+        if not isinstance(payload, dict):
+            raise ValueError(f"Hydrated primary_sources receipt {ref} must be a JSON object.")
+        new_checks = dict(checks)
+        del new_checks[PRIMARY_SOURCES_CAS_REF]
+        new_checks["primary_sources"] = payload
+        expanded["checks"] = new_checks
+
+    if has_rc_ref:
+        if "research_coverage" in closure:
+            raise ValueError("Ambiguous review_closure with both research_coverage and research_coverage_sha256.")
+        ref = closure[RESEARCH_COVERAGE_CAS_REF]
+        payload = read_review_receipt_blob(
+            ref, root=root, read_blob=read_blob, allow_repo_fallback=allow_repo_fallback,
+        )
+        if not isinstance(payload, list):
+            raise ValueError(f"Hydrated research_coverage receipt {ref} must be a JSON array.")
+        del expanded[RESEARCH_COVERAGE_CAS_REF]
+        expanded["research_coverage"] = payload
+
+    return expanded
+
+
+def hydrate_run(
+    run: dict,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+    allow_repo_fallback: bool | None = None,
+    max_depth: int = 8,
+    _depth: int = 0,
+) -> dict:
+    """Rehydrate a compacted RSI run entry (closure + superseded_reviews) losslessly."""
+    if type(max_depth) is not int or max_depth < 0:
+        raise ValueError(f"max_depth must be a nonnegative integer, got {max_depth!r}")
+    if _depth > max_depth:
+        raise ValueError(f"superseded_reviews hydration exceeded max_depth={max_depth}")
+    if not isinstance(run, dict):
+        return run
+    closure = run.get("review_closure")
+    hydrated_closure = (
+        hydrate_closure(
+            closure, root=root, read_blob=read_blob, allow_repo_fallback=allow_repo_fallback,
+        )
+        if isinstance(closure, dict)
+        else closure
+    )
+    has_sr_ref = SUPERSEDED_REVIEWS_CAS_REF in run
+    inline_sr = run.get("superseded_reviews")
+    if has_sr_ref and "superseded_reviews" in run:
+        raise ValueError("Ambiguous RSI run with both superseded_reviews and superseded_reviews_sha256.")
+
+    needs_sr_hydration = has_sr_ref or (
+        isinstance(inline_sr, list)
+        and any(
+            isinstance(item, dict)
+            and (
+                SUPERSEDED_REVIEWS_CAS_REF in item
+                or isinstance(item.get("superseded_reviews"), list)
+                or (
+                    isinstance(item.get("review_closure"), dict)
+                    and (
+                        RESEARCH_COVERAGE_CAS_REF in item["review_closure"]
+                        or (
+                            isinstance(item["review_closure"].get("checks"), dict)
+                            and PRIMARY_SOURCES_CAS_REF in item["review_closure"]["checks"]
+                        )
+                    )
+                )
+            )
+            for item in inline_sr
+        )
+    )
+    if hydrated_closure is closure and not needs_sr_hydration:
+        return run
+
+    expanded = dict(run)
+    if isinstance(closure, dict):
+        expanded["review_closure"] = hydrated_closure
+    if has_sr_ref:
+        if _depth >= max_depth:
+            raise ValueError(f"superseded_reviews hydration exceeded max_depth={max_depth}")
+        ref = run[SUPERSEDED_REVIEWS_CAS_REF]
+        payload = read_review_receipt_blob(
+            ref, root=root, read_blob=read_blob, allow_repo_fallback=allow_repo_fallback,
+        )
+        if not isinstance(payload, list) or not all(isinstance(row, dict) for row in payload):
+            raise ValueError(f"Hydrated superseded_reviews receipt {ref} must be a list of objects.")
+        del expanded[SUPERSEDED_REVIEWS_CAS_REF]
+        expanded["superseded_reviews"] = [
+            hydrate_run(
+                row,
+                root=root,
+                read_blob=read_blob,
+                allow_repo_fallback=allow_repo_fallback,
+                max_depth=max_depth,
+                _depth=_depth + 1,
+            )
+            for row in payload
+        ]
+    elif needs_sr_hydration and isinstance(inline_sr, list):
+        expanded["superseded_reviews"] = [
+            hydrate_run(
+                row,
+                root=root,
+                read_blob=read_blob,
+                allow_repo_fallback=allow_repo_fallback,
+                max_depth=max_depth,
+                _depth=_depth + 1,
+            )
+            for row in inline_sr
+        ]
+    return expanded
+
+
+def hydrate_review_book(
+    book: dict,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+    allow_repo_fallback: bool | None = None,
+) -> dict:
+    """Rehydrate all runs in an RSI metrics ledger."""
+    if not isinstance(book, dict) or not isinstance(book.get("runs"), list):
+        raise ValueError("Review ledger requires a runs list.")
+    hydrated_runs = [
+        hydrate_run(
+            run, root=root, read_blob=read_blob, allow_repo_fallback=allow_repo_fallback,
+        )
+        if isinstance(run, dict)
+        else run
+        for run in book["runs"]
+    ]
+    if all(new is old for new, old in zip(hydrated_runs, book["runs"])):
+        return book
+    return {**book, "runs": hydrated_runs}
+
+
+def load_rsi_metrics(
+    path: Path | str,
+    *,
+    root: Path | None = None,
+    hydrate: bool = True,
+    allow_repo_fallback: bool | None = None,
+) -> dict:
+    """Load and optionally hydrate a gold/equity `rsi_metrics.json` file."""
+    target = Path(path).resolve()
+    inferred_root = root
+    if inferred_root is None:
+        parts = target.parts
+        if len(parts) >= 3 and parts[-3:] in (("gold", "daily", "rsi_metrics.json"), ("equity", "state", "rsi_metrics.json")):
+            inferred_root = target.parents[2]
+    return read_review_book(
+        target.read_bytes(),
+        root=inferred_root,
+        hydrate=hydrate,
+        allow_repo_fallback=allow_repo_fallback,
+    )
+
+
+def read_review_book(
+    raw: bytes,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+    hydrate: bool = True,
+    allow_repo_fallback: bool | None = None,
+) -> dict:
     """Refuse duplicate keys and nonfinite values before resolving any source digest."""
     book = load_research_json(raw.decode("utf-8"))
     if not isinstance(book, dict) or not isinstance(book.get("runs"), list):
         raise ValueError("Review ledger requires a runs list.")
+    if hydrate:
+        return hydrate_review_book(
+            book, root=root, read_blob=read_blob, allow_repo_fallback=allow_repo_fallback,
+        )
     return book
 
 
-def gold_receipt_digest(gold_run: dict) -> str:
+def gold_receipt_digest(
+    gold_run: dict,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+) -> str:
     """Bind the complete signing entry. Replacement history is stored separately."""
-    record = {key: value for key, value in gold_run.items() if key != "superseded_reviews"}
+    hydrated = hydrate_run(gold_run, root=root, read_blob=read_blob)
+    record = {
+        key: value
+        for key, value in hydrated.items()
+        if key not in ("superseded_reviews", SUPERSEDED_REVIEWS_CAS_REF)
+    }
     return sha256_json(record, newline=False)
 
 
-def resolve_equity_receipt(equity_run: dict, gold_run: dict) -> dict:
+def resolve_equity_receipt(
+    equity_run: dict,
+    gold_run: dict,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+) -> dict:
     """Expand only the two independently checked shared fields, never equity findings or scores."""
-    closure = equity_run.get("review_closure")
+    hydrated_equity = hydrate_run(equity_run, root=root, read_blob=read_blob)
+    hydrated_gold = hydrate_run(gold_run, root=root, read_blob=read_blob)
+    closure = hydrated_equity.get("review_closure")
     if not isinstance(closure, dict):
         raise ValueError("Missing equity review_closure.")
     if GOLD_RECEIPT_REF not in closure:
         return closure  # historical or independently supplied full receipt
     ref = closure[GOLD_RECEIPT_REF]
-    run_id = equity_run.get("run_id")
-    source = gold_run.get("review_closure")
+    run_id = hydrated_equity.get("run_id")
+    source = hydrated_gold.get("review_closure")
     if (not isinstance(run_id, str) or run_id[:15] < RESEARCH_REVIEW_CUTOVER
-            or gold_run.get("run_id") != run_id or not isinstance(source, dict)
+            or hydrated_gold.get("run_id") != run_id or not isinstance(source, dict)
             or source.get("reviewer_completed") is not True or GOLD_RECEIPT_REF in source
             or "reuse_gold_source_evidence" in source
             or not re.fullmatch(r"[a-f0-9]{64}", str(closure.get("candidate_sha256", "")))
             or source.get("candidate_sha256") != closure["candidate_sha256"]
-            or not isinstance(ref, str) or ref != gold_receipt_digest(gold_run)):
+            or not isinstance(ref, str) or ref != gold_receipt_digest(hydrated_gold, root=root, read_blob=read_blob)):
         raise ValueError(f"{run_id} gold source receipt digest, edition or candidate mismatch.")
     checks = closure.get("checks")
     if (not isinstance(checks, dict) or "primary_sources" in checks or "research_coverage" in closure
@@ -675,43 +940,61 @@ def resolve_equity_receipt(equity_run: dict, gold_run: dict) -> dict:
     return expanded
 
 
-def _review_versions(run):
-    history = run.get("superseded_reviews", [])
+def _review_versions(run, *, root: Path | None = None, read_blob: Callable[[str], bytes] | None = None):
+    hydrated = hydrate_run(run, root=root, read_blob=read_blob)
+    history = hydrated.get("superseded_reviews", [])
     if not isinstance(history, list) or not all(isinstance(row, dict) for row in history):
         raise ValueError("Invalid superseded review history.")
-    return (run, *history)
+    return (hydrated, *history)
 
 
-def check_shared_review_history(equity_book: dict, gold_book: dict | None = None, *, root: Path | None = None) -> None:
+def check_shared_review_history(
+    equity_book: dict,
+    gold_book: dict | None = None,
+    *,
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
+) -> None:
     """Check all links, including superseded candidates, against this same checkout or commit."""
     if not isinstance(equity_book, dict) or not isinstance(equity_book.get("runs"), list):
         raise ValueError("Invalid equity review ledger.")
     for current in equity_book["runs"]:
         if not isinstance(current, dict):
             continue
-        for item in _review_versions(current):
+        for item in _review_versions(current, root=root, read_blob=read_blob):
             closure = item.get("review_closure")
             if not isinstance(closure, dict) or GOLD_RECEIPT_REF not in closure:
                 continue
-            if gold_book is None and root is not None:
-                gold_book = read_review_book(read_working_file(root, "gold/daily/rsi_metrics.json"))
+            if gold_book is None and (read_blob is not None or root is not None):
+                raw_gold = (
+                    read_blob("gold/daily/rsi_metrics.json")
+                    if read_blob is not None
+                    else read_working_file(root, "gold/daily/rsi_metrics.json")
+                )
+                gold_book = read_review_book(raw_gold, root=root, read_blob=read_blob)
             if not isinstance(gold_book, dict) or not isinstance(gold_book.get("runs"), list):
                 raise ValueError("Invalid gold review ledger.")
             edition = current.get("run_id")
             matches = [g for g in gold_book["runs"] if isinstance(g, dict) and g.get("run_id") == edition]
             if len(matches) != 1 or item.get("run_id") != edition:
                 raise ValueError(f"{edition} requires one saved gold receipt.")
-            candidates = [g for g in _review_versions(matches[0]) if isinstance(g.get("review_closure"), dict)
-                          and g["review_closure"].get("candidate_sha256") == closure.get("candidate_sha256")]
+            candidates = [
+                g for g in _review_versions(matches[0], root=root, read_blob=read_blob)
+                if isinstance(g.get("review_closure"), dict)
+                and g["review_closure"].get("candidate_sha256") == closure.get("candidate_sha256")
+            ]
             if len(candidates) != 1:
                 raise ValueError(f"{edition} requires one matching gold review candidate.")
-            resolve_equity_receipt(item, candidates[0])
+            resolve_equity_receipt(item, candidates[0], root=root, read_blob=read_blob)
 
 
 def validate_receipt(
     closure: dict, candidate: dict, label: str, *, read: Callable[[str], bytes],
     historical_changes: Iterable[dict[str, str]] = (),
+    root: Path | None = None,
+    read_blob: Callable[[str], bytes] | None = None,
 ) -> None:
+    closure = hydrate_closure(closure, root=root, read_blob=read_blob)
     if GOLD_RECEIPT_REF in closure or "reuse_gold_source_evidence" in closure:
         raise ValueError(f"{label} contains an unresolved gold source receipt.")
     if closure.get("candidate_sha256") != candidate["candidate_sha256"]:

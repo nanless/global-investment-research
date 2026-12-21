@@ -1253,6 +1253,337 @@ class ReviewEvidenceTest(unittest.TestCase):
                     self.validate(closure, self.inspect())
                 self.write(path, "历史账本原文。\n")
 
+    def test_compact_rsi_metrics_lossless_cas_hydration_and_cross_track_dedup(self):
+        from scripts import compact_rsi_metrics
+        from scripts.gir_core import cas
+
+        cand = self.inspect()
+        base_run = self.receipt(cand)
+        old_run = json.loads(json.dumps(base_run))
+        old_run["run_id"] = "2026-11-30_1800"
+        old_run["review_closure"]["research_coverage"] = [
+            {"lane": "gold", "status": "no_change", "scope": "覆盖黄金主要数据与公告核验", "note": "核验结论一致无新增变化", "source_urls": [self.verified_source]}
+        ]
+        superseded = json.loads(json.dumps(old_run))
+        superseded["review_closure"]["candidate_sha256"] = "b" * 64
+        old_run["superseded_reviews"] = [superseded]
+
+        recent_run = json.loads(json.dumps(base_run))
+        recent_run["run_id"] = self.edition
+        recent_run["review_closure"]["research_coverage"] = [
+            {"lane": "gold", "status": "no_change", "scope": "覆盖当班黄金主要数据与公告核验", "note": "最新一期核验一致", "source_urls": [self.verified_source]}
+        ]
+
+        gold_book = {
+            "schema_version": "1.0",
+            "score_dimensions": list(self.dimensions),
+            "runs": [old_run, recent_run],
+        }
+        equity_book = {
+            "schema_version": "1.0",
+            "score_dimensions": list(self.dimensions),
+            "runs": [json.loads(json.dumps(old_run)), json.loads(json.dumps(recent_run))],
+        }
+        self.write("gold/daily/rsi_metrics.json", json.dumps(gold_book, indent=2, ensure_ascii=False))
+        self.write("equity/state/rsi_metrics.json", json.dumps(equity_book, indent=2, ensure_ascii=False))
+
+        # Apply compaction keeping only latest 1 run inline
+        plan = compact_rsi_metrics.apply_compaction(self.root, keep_inline=1)
+        self.assertGreater(plan["saved_bytes"], 0)
+        self.assertEqual(plan["stats"]["equity_gold_ref_deduped"], 2)
+        self.assertEqual(plan["stats"]["equity_superseded_gold_ref_deduped"], 1)
+        self.assertEqual(plan["stats"]["primary_sources_offloaded"], 1)
+        self.assertEqual(plan["stats"]["research_coverage_offloaded"], 1)
+        self.assertEqual(plan["stats"]["superseded_offloaded"], 2)
+
+        # Raw disk ledger has CAS refs on old run and keeps latest 1 run inline
+        raw_gold = review_evidence.load_rsi_metrics(
+            self.root / "gold/daily/rsi_metrics.json", root=self.root, hydrate=False, allow_repo_fallback=False
+        )
+        self.assertIn(review_evidence.PRIMARY_SOURCES_CAS_REF, raw_gold["runs"][0]["review_closure"]["checks"])
+        self.assertIn(review_evidence.RESEARCH_COVERAGE_CAS_REF, raw_gold["runs"][0]["review_closure"])
+        self.assertIn(review_evidence.SUPERSEDED_REVIEWS_CAS_REF, raw_gold["runs"][0])
+        self.assertIn("primary_sources", raw_gold["runs"][1]["review_closure"]["checks"])
+        self.assertIn("research_coverage", raw_gold["runs"][1]["review_closure"])
+
+        # One-run-per-line formatting check: runs lines == 2 compact lines
+        gold_lines = (self.root / "gold/daily/rsi_metrics.json").read_text(encoding="utf-8").splitlines()
+        run_lines = [line for line in gold_lines if line.startswith('    {"run_id":')]
+        self.assertEqual(len(run_lines), 2)
+
+        # Full hydration restores bit-for-bit identical gold book & valid cross-track digests
+        hydrated_gold = review_evidence.load_rsi_metrics(
+            self.root / "gold/daily/rsi_metrics.json", root=self.root, hydrate=True, allow_repo_fallback=False
+        )
+        self.assertEqual(hydrated_gold, gold_book)
+        self.assertEqual(
+            review_evidence.gold_receipt_digest(raw_gold["runs"][0], root=self.root),
+            review_evidence.gold_receipt_digest(old_run),
+        )
+
+        # Equity book verifies cross-track history & expands identically via resolve_equity_receipt
+        raw_equity = review_evidence.load_rsi_metrics(
+            self.root / "equity/state/rsi_metrics.json", root=self.root, hydrate=False, allow_repo_fallback=False
+        )
+        review_evidence.check_shared_review_history(raw_equity, raw_gold, root=self.root)
+        expanded_old = review_evidence.resolve_equity_receipt(raw_equity["runs"][0], raw_gold["runs"][0], root=self.root)
+        self.assertEqual(expanded_old, old_run["review_closure"])
+
+        # Idempotent second apply + verify_compaction pass cleanly
+        compact_rsi_metrics.apply_compaction(self.root, keep_inline=1)
+        verified = compact_rsi_metrics.verify_compaction(self.root)
+        self.assertTrue(verified["verified"])
+        self.assertEqual(verified["gold_source_receipt_refs"], 3)
+
+        # Tampering with a sharded CAS blob fails verification immediately
+        ps_sha = raw_gold["runs"][0]["review_closure"]["checks"][review_evidence.PRIMARY_SOURCES_CAS_REF]
+        blob_path = review_evidence.review_receipt_path(self.root, ps_sha)
+        blob_path.write_bytes(cas.compress_json_gz(b'{"tampered":true}\n'))
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            compact_rsi_metrics.verify_compaction(self.root)
+
+    def test_commit_tree_sha_hydrates_from_git_tree_never_working_tree(self):
+        import shutil
+        from scripts import compact_rsi_metrics
+        from scripts.gir_core import cas
+
+        cand = self.inspect()
+        gold_run = self.receipt(cand)
+        equity_run = self.receipt(cand)
+        self.write("gold/daily/rsi_metrics.json", json.dumps({"score_dimensions": list(self.dimensions), "runs": [gold_run]}))
+        self.write("equity/state/rsi_metrics.json", json.dumps({"score_dimensions": list(self.dimensions), "runs": [equity_run]}))
+
+        # Offload all closure receipts to equity/state/review_receipts/
+        compact_rsi_metrics.apply_compaction(self.root, keep_inline=0)
+        raw_gold = review_evidence.load_rsi_metrics(
+            self.root / "gold/daily/rsi_metrics.json", root=self.root, hydrate=False
+        )
+        ps_sha = raw_gold["runs"][0]["review_closure"]["checks"][review_evidence.PRIMARY_SOURCES_CAS_REF]
+        blob_path = review_evidence.review_receipt_path(self.root, ps_sha)
+        self.assertTrue(blob_path.is_file())
+
+        def write_tree() -> str:
+            subprocess.check_call(["git", "add", "-A", "gold", "equity"], cwd=self.root)
+            return subprocess.check_output(["git", "write-tree"], cwd=self.root, text=True).strip()
+
+        subprocess.check_call(["git", "init", "-q"], cwd=self.root)
+        good_tree = write_tree()
+
+        # Tamper blob and build a bad_tree
+        good_blob_bytes = blob_path.read_bytes()
+        blob_path.write_bytes(cas.compress_json_gz(b'{"tampered":true}\n'))
+        bad_tree = write_tree()
+
+        # Remove entire working-tree review_receipts directory: good_tree must STILL pass via git blobs!
+        shutil.rmtree(self.root / "equity/state/review_receipts")
+        with patch.object(edition_run, "ROOT", self.root):
+            edition_run.check_edition_reviews(self.edition, sha=good_tree)
+
+        # Restore valid working-tree blob: bad_tree must STILL fail (never leaks working-tree bytes!)
+        blob_path.parent.mkdir(parents=True, exist_ok=True)
+        blob_path.write_bytes(good_blob_bytes)
+        with patch.object(edition_run, "ROOT", self.root):
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                edition_run.check_edition_reviews(self.edition, sha=bad_tree)
+
+    def test_alternate_root_isolation_disables_repo_fallback_by_default(self):
+        from scripts import compact_rsi_metrics
+
+        cand = self.inspect()
+        gold_run = self.receipt(cand)
+        self.write("gold/daily/rsi_metrics.json", json.dumps({"score_dimensions": list(self.dimensions), "runs": [gold_run]}))
+        self.write("equity/state/rsi_metrics.json", json.dumps({"score_dimensions": list(self.dimensions), "runs": [gold_run]}))
+        compact_rsi_metrics.apply_compaction(self.root, keep_inline=0)
+
+        raw_bytes = (self.root / "gold/daily/rsi_metrics.json").read_bytes()
+        raw_book = json.loads(raw_bytes)
+        raw_run = raw_book["runs"][0]
+        raw_closure = raw_run["review_closure"]
+        ps_sha = raw_closure["checks"][review_evidence.PRIMARY_SOURCES_CAS_REF]
+
+        with tempfile.TemporaryDirectory() as other_tmp:
+            alt_root = Path(other_tmp)
+            # Even if REPO_ROOT has the blob (patch REPO_ROOT -> self.root), explicit alt_root MUST NOT fall back!
+            with patch.object(review_evidence, "REPO_ROOT", self.root):
+                with self.assertRaises(FileNotFoundError):
+                    review_evidence.read_review_receipt_blob(ps_sha, root=alt_root)
+                with self.assertRaises(FileNotFoundError):
+                    review_evidence.hydrate_closure(raw_closure, root=alt_root)
+                with self.assertRaises(FileNotFoundError):
+                    review_evidence.hydrate_run(raw_run, root=alt_root)
+                with self.assertRaises(FileNotFoundError):
+                    review_evidence.hydrate_review_book(raw_book, root=alt_root)
+                with self.assertRaises(FileNotFoundError):
+                    review_evidence.read_review_book(raw_bytes, root=alt_root)
+
+                # Explicit allow_repo_fallback=True still works when intentionally requested
+                hydrated = review_evidence.read_review_book(raw_bytes, root=alt_root, allow_repo_fallback=True)
+                self.assertIn("primary_sources", hydrated["runs"][0]["review_closure"]["checks"])
+
+    def test_append_rsi_metrics_compact_formatting_and_superseded_sha256_preservation(self):
+        from scripts import compact_rsi_metrics
+
+        # 1. First append produces one-run-per-line compact formatting
+        first = self.receipt(self.inspect())
+        self.write(self.patch, json.dumps(first))
+        patch_state_dbs.append_gold_rsi(self.root)
+        lines = (self.root / self.metrics).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len([line for line in lines if line.startswith('    {"run_id":')]), 1)
+
+        # 2. Second review supersedes first; then compact so existing run uses CAS refs + superseded_reviews_sha256
+        self.write(self.eq_daily, "Updated carry-forward manuscript v2\n")
+        second = self.receipt(self.inspect())
+        self.write(self.patch, json.dumps(second))
+        patch_state_dbs.append_gold_rsi(self.root, keep_patch=True)
+        self.write("equity/state/rsi_metrics.json", json.dumps({"score_dimensions": list(self.dimensions), "runs": []}))
+        compact_rsi_metrics.apply_compaction(self.root, keep_inline=0)
+
+        compacted_bytes = (self.root / self.metrics).read_bytes()
+        compacted_run = json.loads(compacted_bytes)["runs"][0]
+        self.assertIn(review_evidence.SUPERSEDED_REVIEWS_CAS_REF, compacted_run)
+        self.assertNotIn("superseded_reviews", compacted_run)
+
+        # 3. Idempotent retry of the same second receipt keeps compacted bytes intact & does not lose superseded_reviews_sha256
+        patch_state_dbs.append_gold_rsi(self.root, keep_patch=True)
+        self.assertEqual((self.root / self.metrics).read_bytes(), compacted_bytes)
+
+        # 4. Third review on the compacted run preserves BOTH first (hydrated from superseded_reviews_sha256) and second
+        self.write(self.eq_daily, "Updated carry-forward manuscript v3\n")
+        third = self.receipt(self.inspect())
+        self.write(self.patch, json.dumps(third))
+        patch_state_dbs.append_gold_rsi(self.root)
+
+        final_lines = (self.root / self.metrics).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len([line for line in final_lines if line.startswith('    {"run_id":')]), 1)
+        final_run = json.loads((self.root / self.metrics).read_bytes())["runs"][0]
+        self.assertEqual(final_run["review_closure"], third["review_closure"])
+        self.assertEqual(final_run["superseded_reviews"], [first, second])
+
+    def test_cas_trailing_newline_symlink_parents_max_depth_and_compact_hygiene(self):
+        from scripts import compact_rsi_metrics
+        from scripts.gir_core import cas
+        from scripts.gir_core.json_io import canonical_bytes, sha256_bytes
+
+        # 1. Trailing newline rejected by cas.validate_sha256
+        with self.assertRaises(ValueError):
+            cas.validate_sha256("a" * 64 + "\n")
+        with self.assertRaises(ValueError):
+            cas.validate_sha256("A" * 64)
+
+        # 2. _r0 / _r1 rejected by tightened review_evidence regexes
+        self.assertIsNone(review_evidence.GOLD_DAILY_RE.fullmatch("2026-12-01_0730_早报_黄金深度研报_r0.md"))
+        self.assertIsNone(review_evidence.GOLD_DAILY_RE.fullmatch("2026-12-01_0730_早报_黄金深度研报_r1.md"))
+        self.assertIsNotNone(review_evidence.GOLD_DAILY_RE.fullmatch("2026-12-01_0730_早报_黄金深度研报_r2.md"))
+        self.assertIsNone(review_evidence.PUBLIC_DAILY_PATTERNS["equity"].fullmatch("2026-12-01_0730_a_share_r0.md"))
+        self.assertIsNone(review_evidence.PUBLIC_DAILY_PATTERNS["equity"].fullmatch("2026-12-01_0730_a_share_r1.md"))
+        self.assertIsNotNone(review_evidence.PUBLIC_DAILY_PATTERNS["equity"].fullmatch("2026-12-01_0730_a_share_r2.md"))
+        self.assertEqual(review_evidence._equity_edition("equity/daily/2026-12-01_0730_a_share_r2.md"), "2026-12-01_0730_r2")
+
+        # 3. Intermediate symlink parent guard in cas.py & review_evidence.py
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            real_store = base / "real_store"
+            digest, target, disk_bytes = cas.write_cas_json(real_store, {"ok": True}, compress=True)
+            real_shard = real_store / digest[:2]
+            real_shard.mkdir(parents=True)
+            real_blob = real_shard / target.name
+            real_blob.write_bytes(disk_bytes)
+
+            link_parent = base / "link_parent"
+            link_parent.symlink_to(real_store)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                cas.cas_path(link_parent / digest[:2], digest, root=base)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                cas.checked_object_bytes(link_parent / digest[:2] / target.name, root=base)
+
+            # Symlinked review_receipts dir in review_evidence.read_review_receipt_blob
+            (base / "equity/state").mkdir(parents=True)
+            (base / "equity/state/review_receipts").symlink_to(real_store)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                review_evidence.read_review_receipt_blob(digest, root=base)
+
+        # 4. hydrate_run max_depth recursion guard for superseded_reviews_sha256
+        def write_receipt(payload) -> str:
+            raw = canonical_bytes(payload)
+            d = sha256_bytes(raw)
+            p = review_evidence.review_receipt_path(self.root, d)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(cas.compress_json_gz(raw))
+            return d
+
+        node = {"run_id": self.edition, "level": 9}
+        for lvl in range(8, -1, -1):
+            ref = write_receipt([node])
+            node = {"run_id": self.edition, "level": lvl, review_evidence.SUPERSEDED_REVIEWS_CAS_REF: ref}
+        with self.assertRaisesRegex(ValueError, "max_depth"):
+            review_evidence.hydrate_run(node, root=self.root)
+        # Increasing max_depth allows deeper valid chain
+        hydrated_deep = review_evidence.hydrate_run(node, root=self.root, max_depth=10)
+        self.assertEqual(hydrated_deep["level"], 0)
+
+        # 5. compact_rsi_metrics: misplaced shard blob, broken symlink, and empty shard pruning
+        cand = self.inspect()
+        gold_run = self.receipt(cand)
+        self.write("gold/daily/rsi_metrics.json", json.dumps({"score_dimensions": list(self.dimensions), "runs": [gold_run]}))
+        self.write("equity/state/rsi_metrics.json", json.dumps({"score_dimensions": list(self.dimensions), "runs": [gold_run]}))
+        compact_rsi_metrics.apply_compaction(self.root, keep_inline=0)
+        raw_gold = review_evidence.load_rsi_metrics(self.root / "gold/daily/rsi_metrics.json", root=self.root, hydrate=False)
+        ps_sha = raw_gold["runs"][0]["review_closure"]["checks"][review_evidence.PRIMARY_SOURCES_CAS_REF]
+        valid_blob = review_evidence.review_receipt_path(self.root, ps_sha)
+
+        # Misplaced shard blob (wrong 2-char prefix) must fail verify_compaction
+        wrong_prefix = "00" if ps_sha[:2] != "00" else "ff"
+        misplaced = self.root / review_evidence.REVIEW_RECEIPTS_DIR / wrong_prefix / valid_blob.name
+        misplaced.parent.mkdir(parents=True, exist_ok=True)
+        misplaced.write_bytes(valid_blob.read_bytes())
+        with self.assertRaisesRegex(ValueError, "Misplaced"):
+            compact_rsi_metrics.verify_compaction(self.root)
+
+        # Applying compaction cleans up stale/misplaced blob AND prunes empty 2-char shard dir!
+        compact_rsi_metrics.apply_compaction(self.root, keep_inline=0)
+        self.assertFalse(misplaced.exists())
+        self.assertFalse(misplaced.parent.exists())
+
+        # Broken symlink inside review_receipts must fail verify_compaction
+        broken_link = self.root / review_evidence.REVIEW_RECEIPTS_DIR / "aa" / "broken.json.gz"
+        broken_link.parent.mkdir(parents=True, exist_ok=True)
+        broken_link.symlink_to(self.root / "does_not_exist.json.gz")
+        with self.assertRaisesRegex(ValueError, "Symlink"):
+            compact_rsi_metrics.verify_compaction(self.root)
+        broken_link.unlink()
+        broken_link.parent.rmdir()
+
+    def test_gold_lint_readability_verifies_cas_receipt_hydration(self):
+        import importlib.util
+        from scripts import compact_rsi_metrics
+        from scripts.gir_core import cas
+
+        spec = importlib.util.spec_from_file_location("gold_lint_cas_test", Path(__file__).resolve().parents[1] / "gold/lint_readability.py")
+        lint_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lint_mod)
+
+        cand = self.inspect()
+        gold_run = self.receipt(cand)
+        gold_run["scores"] = dict.fromkeys(lint_mod.RSI_REQUIRED_SCORE_KEYS, 5)
+        self.write("gold/daily/RSI_PLAYBOOK.md", "# Playbook\nTier B / Tier C\n")
+        self.write("gold/daily/rsi_metrics.json", json.dumps({"score_dimensions": list(lint_mod.RSI_REQUIRED_SCORE_KEYS), "runs": [gold_run]}))
+        self.write("equity/state/rsi_metrics.json", json.dumps({"score_dimensions": list(lint_mod.RSI_REQUIRED_SCORE_KEYS), "runs": []}))
+        compact_rsi_metrics.apply_compaction(self.root, keep_inline=0)
+
+        with patch.object(lint_mod, "RSI_PLAYBOOK_PATH", self.root / "gold/daily/RSI_PLAYBOOK.md"), \
+             patch.object(lint_mod, "RSI_METRICS_PATH", self.root / "gold/daily/rsi_metrics.json"):
+            errs, warns = [], []
+            lint_mod.check_rsi_artifacts(errs, warns)
+            self.assertEqual(errs, [], errs)
+
+            # Corrupt CAS blob -> gold linter MUST report error
+            raw_gold = json.loads((self.root / "gold/daily/rsi_metrics.json").read_bytes())
+            ps_sha = raw_gold["runs"][0]["review_closure"]["checks"][review_evidence.PRIMARY_SOURCES_CAS_REF]
+            review_evidence.review_receipt_path(self.root, ps_sha).write_bytes(cas.compress_json_gz(b'{"bad":1}\n'))
+            errs2, warns2 = [], []
+            lint_mod.check_rsi_artifacts(errs2, warns2)
+            self.assertTrue(any("CAS" in e for e in errs2), errs2)
+
 
 if __name__ == "__main__":
     unittest.main()

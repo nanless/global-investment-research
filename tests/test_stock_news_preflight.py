@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from scripts import equity_challenger_trials as trials, stock_news_preflight as preview
+from scripts.gir_core import cas
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,9 +60,14 @@ class PreparedNewsTest(unittest.TestCase):
             {"edition_id": model["edition_id"], "as_of_cst": "2026-12-02T18:33:00+08:00"}))
         install(stock.old.REPORT, trials.encoded({"inputs_sha256": inputs}))
         for archive, digest in ((stock.ARCHIVE, model["supplement_sha256"]), (stock.old.ARCHIVE, inputs)):
-            rel = archive / (digest + ".json")
+            src = cas.cas_path(ROOT / archive, digest)
+            if src is None:
+                rel = archive / (digest + ".json")
+                src = ROOT / rel
+            else:
+                rel = archive / src.name
             (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-            copyfile(ROOT / rel, repo / rel)
+            copyfile(src, repo / rel)
         return repo
 
     def test_reject_changed_raw_issuer_timestamps_and_security(self):

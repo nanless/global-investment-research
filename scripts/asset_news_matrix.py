@@ -180,8 +180,19 @@ def inventory(root, docs, cutoff):
     for sector in docs["sector_drivers"]["industries"]:
         venue, name = sector["market"], sector["industry"]
         code = shenwan[name] if venue == "a-share" else name
-        add(rows, row_id("sector", venue, code), "sector", code, name, equity_topics(venue, "sectors"), venue=venue,
-            classification_url=docs["sector_drivers"]["classifications"][venue]["source_url"])
+        extra = {"classification_url": docs["sector_drivers"]["classifications"][venue]["source_url"]}
+        if sector.get("event_mechanism_links"):
+            extra["event_mechanism_links"] = sector["event_mechanism_links"]
+        add(rows, row_id("sector", venue, code), "sector", code, name, equity_topics(venue, "sectors"), venue=venue, **extra)
+    csi_meta = docs["sector_drivers"]["classifications"].get("csi")
+    for sector in docs["sector_drivers"].get("csi_industries", ()):
+        name = sector["industry"]
+        extra = {}
+        if csi_meta and csi_meta.get("source_url"):
+            extra["classification_url"] = csi_meta["source_url"]
+        if sector.get("event_mechanism_links"):
+            extra["event_mechanism_links"] = sector["event_mechanism_links"]
+        add(rows, row_id("sector", "csi", name), "sector", name, name, equity_topics("a-share", "sectors"), venue="a-share", **extra)
     for channel in docs["multi_asset_channels"]["channels"]:
         code = channel["id"]
         add(rows, f"channel:{code}", "channel", code, channel["name"], CHANNEL_TOPICS[code], venue="a-share")
@@ -703,13 +714,23 @@ def source_routes():
     return routes
 
 
+SECTOR_DRIVERS_V2_CUTOVER = "2026-12-17_0000"
+
+
 def build_matrix(root, *, realtime_eval=None, include_models=True, audit_models=None):
+    state = read(root, STATE / "market_state.json")
+    edition = state["edition_id"]
+    use_v2_drivers = (
+        str(edition)[:15] >= SECTOR_DRIVERS_V2_CUTOVER
+        and (root / STATE / "sector_drivers_v2.json").is_file()
+    )
+    sector_stem = "sector_drivers_v2" if use_v2_drivers else "sector_drivers"
     files = ("market_state", "klines/manifest", "deep_dossiers", "etf_universe", "a_share_industries",
-             "sector_drivers", "multi_asset_channels", "policy_calendar")
-    docs = {stem: read(root, STATE / (stem + ".json")) for stem in files}
+             sector_stem, "multi_asset_channels", "policy_calendar")
+    docs = {stem: (state if stem == "market_state" else read(root, STATE / (stem + ".json"))) for stem in files}
+    docs["sector_drivers"] = docs[sector_stem]
     docs["gold"] = read(root, Path("gold/data_snapshot.json"))
-    state = docs["market_state"]
-    edition, cutoff = state["edition_id"], datetime.fromisoformat(state["as_of_cst"])
+    cutoff = datetime.fromisoformat(state["as_of_cst"])
     if cutoff.utcoffset() is None:
         raise ValueError("市场截点缺少时区")
     if realtime_eval is not None and (realtime_eval.get("edition_id") != edition
@@ -740,7 +761,7 @@ def build_matrix(root, *, realtime_eval=None, include_models=True, audit_models=
         "kline_assets": sum("kline" in row for row in rows.values()),
         "stock_dossiers": len(docs["deep_dossiers"]["dossiers"]),
         "listed_fund_catalogue": len(docs["etf_universe"]["etfs"]),
-        "sector_catalogue": len(docs["sector_drivers"]["industries"]),
+        "sector_catalogue": len(docs["sector_drivers"]["industries"]) + len(docs["sector_drivers"].get("csi_industries", ())),
         "channel_catalogue": len(docs["multi_asset_channels"]["channels"]),
     }
     if actual["kline_assets"] != docs["klines/manifest"]["total_instruments"]:

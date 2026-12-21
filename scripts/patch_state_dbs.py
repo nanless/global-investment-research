@@ -37,7 +37,7 @@ from urllib.parse import urlsplit
 
 if __package__:
     from .edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
-    from . import review_evidence
+    from . import compact_rsi_metrics, review_evidence
     from .events.verify_event_claims import (
         ALLOWED_DIRECTIONS as EVENT_CLAIM_ALLOWED_DIRECTIONS,
         ALLOWED_MECHANISM_TAGS as EVENT_CLAIM_ALLOWED_MECHANISM_TAGS,
@@ -63,6 +63,8 @@ if __package__:
         GOLD_EXTRA_DOSSIER_KEYS,
         gold_dual_track_authorization as _gold_dual_track_authorization,
     )
+    from .gir_core.ledger_checks import nonblank_lines as _nonblank_lines, preserves_order as _preserves_order
+    from .gir_core.time_cst import EDITION_ID_RE as EDITION_RE
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -71,6 +73,7 @@ if __package__:
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     from edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
+    import compact_rsi_metrics
     import review_evidence
     from events.verify_event_claims import (
         ALLOWED_DIRECTIONS as EVENT_CLAIM_ALLOWED_DIRECTIONS,
@@ -97,6 +100,8 @@ else:
         GOLD_EXTRA_DOSSIER_KEYS,
         gold_dual_track_authorization as _gold_dual_track_authorization,
     )
+    from gir_core.ledger_checks import nonblank_lines as _nonblank_lines, preserves_order as _preserves_order
+    from gir_core.time_cst import EDITION_ID_RE as EDITION_RE
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -108,7 +113,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 EQUITY_STATE_DIR = REPO_ROOT / "equity" / "state"
 POLICY_CALENDAR_PATH = EQUITY_STATE_DIR / "policy_calendar.json"
 
-EDITION_RE = re.compile(r"(\d{4}-\d{2}-\d{2})_(0730|1130|1800)(?:_r([2-9]|[1-9]\d+))?")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 POLICY_CLOCK_RE = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 DATA_CONTRACT_CUTOVER = "2026-11-28_1130"
@@ -3326,16 +3330,6 @@ def apply_equity_patch(
     return summary
 
 
-def _nonblank_lines(raw: bytes) -> list[bytes]:
-    normalized = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    return [line for line in normalized.split(b"\n") if line.strip()]
-
-
-def _preserves_order(prior: list[bytes], candidate: list[bytes]) -> bool:
-    remaining = iter(candidate)
-    return all(line in remaining for line in prior)
-
-
 def _insert_before_anchor(
     text: str,
     anchor: str,
@@ -3943,7 +3937,7 @@ def append_rsi_metrics(
             if closure.get("candidate_sha256") != candidate["candidate_sha256"]:
                 raise ValueError(f"{patch_label} shared source mode requires the current candidate_sha256.")
             gold_label = "gold/daily/rsi_metrics.json"
-            gold_book = review_evidence.read_review_book(read_review_file(gold_label))
+            gold_book = review_evidence.read_review_book(read_review_file(gold_label), root=repo_root)
             gold_runs = gold_book.get("runs")
             matches = [
                 item for item in gold_runs if isinstance(item, dict) and item.get("run_id") == run_id
@@ -3956,12 +3950,14 @@ def append_rsi_metrics(
             gold_closure = matches[0]["review_closure"]
             review_evidence.validate_receipt(
                 gold_closure, candidate, gold_label, read=read_review_file, historical_changes=historical_changes,
+                root=repo_root,
             )
             del closure["reuse_gold_source_evidence"]
-            closure[review_evidence.GOLD_RECEIPT_REF] = review_evidence.gold_receipt_digest(matches[0])
-            closure = review_evidence.resolve_equity_receipt(entry, matches[0])
+            closure[review_evidence.GOLD_RECEIPT_REF] = review_evidence.gold_receipt_digest(matches[0], root=repo_root)
+            closure = review_evidence.resolve_equity_receipt(entry, matches[0], root=repo_root)
         review_evidence.validate_receipt(
             closure, candidate, patch_label, read=read_review_file, historical_changes=historical_changes,
+            root=repo_root,
         )
         baseline = review_evidence.read_working_backfill_baseline(repo_root, run_id, track)
         if baseline is not None:
@@ -3969,7 +3965,7 @@ def append_rsi_metrics(
                 closure, run_id, track, baseline,
                 review_evidence.read_working_file(repo_root, review_evidence.BACKFILL_STATE_PATHS[track]),
             )
-        if "superseded_reviews" in entry:
+        if "superseded_reviews" in entry or review_evidence.SUPERSEDED_REVIEWS_CAS_REF in entry:
             raise ValueError(f"{patch_label} cannot supply its own superseded review history.")
 
     target_obj: dict[str, Any] = copy.deepcopy(target_raw)
@@ -3984,7 +3980,8 @@ def append_rsi_metrics(
         raise ValueError(f"{target_label} already contains run_id {run_id!r}; refusing duplicate append.")
     if matches:
         index = matches[0]
-        existing = target_runs[index]
+        existing_raw = target_runs[index]
+        existing = copy.deepcopy(review_evidence.hydrate_run(existing_raw, root=repo_root))
         history = existing.pop("superseded_reviews", [])
         if not isinstance(history, list):
             raise ValueError(f"{target_label} has invalid superseded review history for {run_id!r}.")
@@ -3996,12 +3993,14 @@ def append_rsi_metrics(
             if prior_closure.get("candidate_sha256") == candidate["candidate_sha256"]:
                 raise ValueError(f"{target_label} already has a different receipt for this review candidate.")
             history = [*history, existing]
-        target_runs[index] = {**entry, **({"superseded_reviews": history} if history else {})}
+            target_runs[index] = {**entry, **({"superseded_reviews": history} if history else {})}
+        else:
+            target_runs[index] = existing_raw
     else:
         target_runs.append(copy.deepcopy(entry))
     if track == "equity":
         review_evidence.check_shared_review_history(target_obj, root=repo_root)
-    new_bytes = (json.dumps(target_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    new_bytes = compact_rsi_metrics.format_one_run_per_line(target_obj)
 
     writes: list[tuple[Path, bytes]] = [(target_path, new_bytes)]
     playbook_synced = False

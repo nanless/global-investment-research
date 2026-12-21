@@ -33,6 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = Path("equity/state/sector_challenger.json")
 SUPPLEMENTS = Path("equity/state/sector_challenger_inputs")
 DRIVERS = Path("equity/state/sector_drivers.json")
+DRIVERS_V2 = Path("equity/state/sector_drivers_v2.json")
+SECTOR_DRIVERS_V2_CUTOVER = "2026-12-17_0000"
 STATE = Path("equity/state/market_state.json")
 NAMES = {
     ("a_share", "broad_sector"): "中证全指一级行业",
@@ -92,20 +94,40 @@ LIMITS = (
     "行业公告、政策、企业利润预期、外资流向等观察线索须另行核实。样本仅含三地行业篮子，缺少个股内部差异、交易成本与盘中变化。"
 )
 # Watchlists describe research questions, independently of the probability calculation.
-CSI_WATCH = {
-    "能源": "核对原油、动力煤现货与期货价格，比较产量变化和成本。",
-    "原材料": "核对铜、铝、钢材与化工品价格，再看库存和用料企业订单。",
-    "工业": "比较设备订单、运价、产能利用率及企业应收账款周转。",
-    "可选消费": "分别看汽车和家电销量、实际折扣、耐用品补贴以及渠道库存。",
-    "主要消费": "跟踪食品与日用品销量、零售价格、原料成本及经销商库存。",
-    "医药卫生": "区分药品集采价格、新药批准、医保支付和医疗服务量。",
-    "金融": "分别查银行净息差、贷款质量、险资投资收益和券商交易收入。",
-    "房地产": "核对商品房成交、开发商回款、融资成本和到期债务。",
-    "信息技术": "核对半导体订单、设备交付、软件合同与资本开支。",
-    "通信服务": "区分运营商用户收入、算力网络投资和内容广告收入。",
-    "公用事业": "核对用电量、电价及燃料成本，区分发电方式和地区。",
-}
 TARGETS = ("absolute", "excess")
+
+
+def sector_drivers_path(repo_root: Path | str = ROOT, *, edition_id: str | None = None) -> Path:
+    """Resolve v1 frozen sector_drivers.json (< cutover) vs unified v2 (65 sectors, >= cutover)."""
+    root = Path(repo_root)
+    if edition_id is not None:
+        if str(edition_id)[:15] >= SECTOR_DRIVERS_V2_CUTOVER and (root / DRIVERS_V2).is_file():
+            return root / DRIVERS_V2
+        return root / DRIVERS
+    if (root / DRIVERS_V2).is_file():
+        return root / DRIVERS_V2
+    return root / DRIVERS
+
+
+def load_sector_drivers(repo_root: Path | str = ROOT, *, edition_id: str | None = None) -> dict:
+    """Load sector driver catalog honoring the 2026-12-17_0000 cutover for frozen replays."""
+    return json.loads(sector_drivers_path(repo_root, edition_id=edition_id).read_bytes())
+
+
+def legacy_csi_watchlist(repo_root: Path | str = ROOT) -> dict[str, str]:
+    """Read pre-cutover CSI watchlist prompts from the unified v2 catalog without Python duplication."""
+    root = Path(repo_root)
+    path = root / DRIVERS_V2
+    if not path.is_file():
+        path = ROOT / DRIVERS_V2
+    if not path.is_file():
+        return {}
+    doc = json.loads(path.read_bytes())
+    return {
+        row["industry"]: str(row.get("legacy_indicators") or row["indicators"])
+        for row in doc.get("csi_industries") or ()
+        if row.get("industry")
+    }
 
 
 def rate_calendar(calendar, series):
@@ -142,13 +164,13 @@ def input_data(root):
         pointer = json.loads((root / audit.REPORT).read_bytes())
         source = audit.read_inputs(root, pointer)
         store = json.loads((root / sw.FILE).read_bytes())
-        drivers_doc = json.loads((root / DRIVERS).read_bytes())
-        watch = drivers_doc["industries"]
-        csi_rows = drivers_doc.get("csi_industries") or []
         state = json.loads((root / STATE).read_bytes())
         if source["observation_cutoff"] != state["as_of_cst"]:
             raise ValueError("行业行情与本期权益截点不同")
         edition = state["edition_id"]
+        drivers_doc = load_sector_drivers(root, edition_id=edition)
+        watch = drivers_doc["industries"]
+        csi_rows = drivers_doc.get("csi_industries") or []
     cutoff = source["observation_cutoff"]
     sw.validate(store)
     sw_days = sw.materialize(
@@ -422,7 +444,7 @@ def score(rows):
     return result
 
 
-def make_report(source, supp, fingerprint):
+def make_report(source, supp, fingerprint, *, root=ROOT):
     result = {
         "version": 1,
         "edition_id": supp["edition_id"],
@@ -436,7 +458,7 @@ def make_report(source, supp, fingerprint):
         "features": FEATURES,
         "groups": [],
     }
-    csi_watchlist = supp.get("csi_watchlist", CSI_WATCH)
+    csi_watchlist = supp.get("csi_watchlist") or legacy_csi_watchlist(root)
     for (market, group), name in NAMES.items():
         panel = source["markets"][market]
         days, benchmark, instruments, quotes = aligned(panel, group)
@@ -550,7 +572,7 @@ def refresh(root=ROOT):
     source, supp = input_data(root)
     raw = audit.encoded(supp)
     fingerprint = audit.digest(raw)
-    report = make_report(source, supp, fingerprint)
+    report = make_report(source, supp, fingerprint, root=root)
     with state_write_lock(root):
         current_state = json.loads((root / STATE).read_bytes())
         if (
@@ -587,7 +609,7 @@ def check(root=ROOT):
         raw = (root / supplement_path(key)).read_bytes()
     if audit.digest(raw) != key:
         raise ValueError("补充资料与冻结摘要不同")
-    rebuilt = make_report(source, json.loads(raw), key)
+    rebuilt = make_report(source, json.loads(raw), key, root=root)
     if saved != rebuilt:
         raise ValueError("行业试验结果与冻结资料重算不同")
     return saved

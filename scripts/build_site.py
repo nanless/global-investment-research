@@ -59,6 +59,49 @@ if __package__:
         render_realtime_eval_panel,
         render_three_route_comparator,
     )
+    from .site_builder.config import (
+        CSS_LAYER_FILES,
+        FAVICON_SVG,
+        LAB_ONLY_HTML_PAGES,
+        LAB_ONLY_PAGES,
+        MARKET_META,
+        MARKET_ORDER,
+        NAV_TIER1_PAIRED_STATUSES as _NAV_TIER1_PAIRED_STATUSES,
+        NAV_UNPAIRED_STATUSES as _NAV_UNPAIRED_STATUSES,
+        PROFILE_LAB,
+        PROFILE_READER,
+        PWA_HASHED_ASSETS,
+        READER_ALLOWED_PATHS,
+        SKIP_DAILY_STEMS,
+        THEME_INIT_SCRIPT,
+        VALID_SITE_PROFILES,
+        _PWA_HASHED_ASSETS,
+    )
+    from .site_builder.link_rewrite import (
+        _LAB_HREF_RE,
+        _LAB_STEMS_PATTERN,
+        _READER_SCORECARD_LAB_ANCHOR_RE,
+        _SAME_ORIGIN_PAGES_PREFIX_RE,
+        _rewrite_lab_href_for_reader,
+        _scrub_reader_scorecard_md,
+        _strip_lab_links_for_reader,
+    )
+    from .site_builder.pwa import (
+        _compute_pwa_asset_hash,
+        _png_chunk,
+        build_service_worker_js,
+        generate_brand_icon_png,
+        render_manifest_json,
+        render_service_worker_js,
+    )
+    from .site_builder.shell import (
+        assemble_app_css,
+        render_footer_html,
+        render_head_html,
+        render_page_shell as _shell_render_page_shell,
+        render_pwa_status_shell,
+        render_topbar_html,
+    )
     from .edition_index_contract import GOLD_LABELS
     from .ah_dividends import parse_exchange_closes, parse_pair, visible_cash_quotes, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
     from .gir_core import events as point_in_time_events
@@ -68,7 +111,7 @@ if __package__:
         scrub_reader_legacy_html,
         scrub_reader_legacy_text,
     )
-    from .gir_core.time_cst import edition_window
+    from .gir_core.time_cst import EDITION_REVISION_PATTERN, edition_window
     from .gir_core.taxonomy import CHANNEL_IDS
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
@@ -98,6 +141,49 @@ else:
         render_realtime_eval_panel,
         render_three_route_comparator,
     )
+    from site_builder.config import (
+        CSS_LAYER_FILES,
+        FAVICON_SVG,
+        LAB_ONLY_HTML_PAGES,
+        LAB_ONLY_PAGES,
+        MARKET_META,
+        MARKET_ORDER,
+        NAV_TIER1_PAIRED_STATUSES as _NAV_TIER1_PAIRED_STATUSES,
+        NAV_UNPAIRED_STATUSES as _NAV_UNPAIRED_STATUSES,
+        PROFILE_LAB,
+        PROFILE_READER,
+        PWA_HASHED_ASSETS,
+        READER_ALLOWED_PATHS,
+        SKIP_DAILY_STEMS,
+        THEME_INIT_SCRIPT,
+        VALID_SITE_PROFILES,
+        _PWA_HASHED_ASSETS,
+    )
+    from site_builder.link_rewrite import (
+        _LAB_HREF_RE,
+        _LAB_STEMS_PATTERN,
+        _READER_SCORECARD_LAB_ANCHOR_RE,
+        _SAME_ORIGIN_PAGES_PREFIX_RE,
+        _rewrite_lab_href_for_reader,
+        _scrub_reader_scorecard_md,
+        _strip_lab_links_for_reader,
+    )
+    from site_builder.pwa import (
+        _compute_pwa_asset_hash,
+        _png_chunk,
+        build_service_worker_js,
+        generate_brand_icon_png,
+        render_manifest_json,
+        render_service_worker_js,
+    )
+    from site_builder.shell import (
+        assemble_app_css,
+        render_footer_html,
+        render_head_html,
+        render_page_shell as _shell_render_page_shell,
+        render_pwa_status_shell,
+        render_topbar_html,
+    )
     from edition_index_contract import GOLD_LABELS
     from ah_dividends import parse_exchange_closes, parse_pair, visible_cash_quotes, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
     from gir_core import events as point_in_time_events
@@ -107,7 +193,7 @@ else:
         scrub_reader_legacy_html,
         scrub_reader_legacy_text,
     )
-    from gir_core.time_cst import edition_window
+    from gir_core.time_cst import EDITION_REVISION_PATTERN, edition_window
     from gir_core.taxonomy import CHANNEL_IDS
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
@@ -124,422 +210,48 @@ GOLD_DIR = REPO_ROOT / "gold"
 EQUITY_DIR = REPO_ROOT / "equity"
 ASSETS_SRC = SCRIPT_DIR / "web_assets"
 
-MARKET_ORDER: dict[str, int] = {
-    "gold": 0,
-    "a-share": 1,
-    "hk-stock": 2,
-    "us-stock": 3,
-}
 
-SKIP_DAILY_STEMS = {
-    "INDEX",
-    "CHANGELOG",
-    "SCORECARD",
-    "AUDIT_LOG",
-    "AGENTS",
-    "DAILY_FORMAT_SPEC",
-    "RSI_PLAYBOOK",
-}
-
-MARKET_META = {
-    "gold": {
-        "slug": "gold",
-        "short": "黄金",
-        "name": "黄金",
-        "emoji": "🥇",
-        "report_href": "reports/gold.html",
-        "latest_href": "daily/gold-latest.html",
-        "manual_label": "跨世纪主报告",
-        "accent": "#b45309",
-    },
-    "a-share": {
-        "slug": "a-share",
-        "short": "A股",
-        "name": "中国 A 股",
-        "emoji": "🇨🇳",
-        "report_href": "reports/a-share.html",
-        "latest_href": "daily/a-share-latest.html",
-        "manual_label": "全景手册",
-        "accent": "#b91c1c",
-    },
-    "hk-stock": {
-        "slug": "hk-stock",
-        "short": "港股",
-        "name": "香港股市",
-        "emoji": "🇭🇰",
-        "report_href": "reports/hk-stock.html",
-        "latest_href": "daily/hk-stock-latest.html",
-        "manual_label": "全景手册",
-        "accent": "#0f766e",
-    },
-    "us-stock": {
-        "slug": "us-stock",
-        "short": "美股",
-        "name": "美国股市",
-        "emoji": "🇺🇸",
-        "report_href": "reports/us-stock.html",
-        "latest_href": "daily/us-stock-latest.html",
-        "manual_label": "全景手册",
-        "accent": "#1d4ed8",
-    },
-}
-
-FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#141a24"/>
-      <stop offset="100%" stop-color="#222b3a"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="14" fill="url(#g)"/>
-  <circle cx="32" cy="32" r="21" fill="none" stroke="#d4a238" stroke-width="2.2" opacity="0.92"/>
-  <circle cx="32" cy="32" r="16" fill="none" stroke="#d4a238" stroke-width="0.9" opacity="0.45"/>
-  <polygon points="32,12 37.5,32 32,52 26.5,32" fill="#d4a238"/>
-  <polygon points="12,32 32,27.5 52,32 32,36.5" fill="#d4a238" opacity="0.35"/>
-  <circle cx="32" cy="32" r="3.8" fill="#141a24"/>
-</svg>
-"""
-
-VALID_SITE_PROFILES: tuple[str, ...] = ("reader", "lab")
-LAB_ONLY_PAGES: frozenset[str] = frozenset(PAGES_LAB_ONLY_PAGES)
-_LAB_STEMS_PATTERN = "|".join(
-    re.escape(page.removesuffix(".html")) for page in sorted(LAB_ONLY_PAGES)
-)
-_SAME_ORIGIN_PAGES_PREFIX_RE = re.compile(
-    r"^https?://nanless\.github\.io/global-investment-research/",
-    re.IGNORECASE,
-)
-_LAB_HREF_RE = re.compile(
-    rf'href=(["\'])((?:https?://nanless\.github\.io/global-investment-research/|(?!https?://|//))(?:[^"\']*/)?(?:{_LAB_STEMS_PATTERN})\.html[^"\']*)\1',
-    re.IGNORECASE,
-)
-_PWA_HASHED_ASSETS: tuple[str, ...] = (
-    "assets/app.css",
-    "assets/app.js",
-    "assets/kline.js",
-    "assets/watch-catalog.js",
-    "assets/favicon.svg",
-    "assets/icon-192.png",
-    "assets/icon-512.png",
-)
-_NAV_TIER1_PAIRED_STATUSES: frozenset[str] = frozenset(
-    {"discount", "premium", "par", "fair", "normal", "aligned", "paired"}
-)
-_NAV_UNPAIRED_STATUSES: frozenset[str] = frozenset(
-    {"pending", "missing", "stale", "unverified"}
-)
+_UNSET = object()
 
 
-def _png_chunk(chunk_type: bytes, data: bytes) -> bytes:
-    crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
-    return struct.pack("!I", len(data)) + chunk_type + data + struct.pack("!I", crc)
-
-
-def generate_brand_icon_png(size: int) -> bytes:
-    """Generate a valid opaque RGB brand PNG icon (compass motif matching FAVICON_SVG) using pure stdlib."""
-    dim = int(size)
-    if dim <= 0:
-        raise ValueError(f"PNG icon size must be positive, got {size!r}")
-    if dim % 4 == 0 and dim >= 256:
-        scale = 4
-    elif dim % 2 == 0 and dim >= 128:
-        scale = 2
-    else:
-        scale = 1
-    base = dim // scale
-    inv_span = 1.0 / max(1.0, float(base - 1))
-    # Map base grid coordinates onto the 64x64 FAVICON_SVG coordinate system
-    coord_scale = 64.0 / float(base)
-    bg0 = (0x14, 0x1A, 0x24)
-    bg1 = (0x22, 0x2B, 0x3A)
-    gold = (0xD4, 0xA2, 0x38)
-
-    def _blend(base_rgb: tuple[int, int, int], fg_rgb: tuple[int, int, int], alpha: float) -> tuple[int, int, int]:
-        a = max(0.0, min(1.0, alpha))
-        inv = 1.0 - a
-        return (
-            int(round(base_rgb[0] * inv + fg_rgb[0] * a)),
-            int(round(base_rgb[1] * inv + fg_rgb[1] * a)),
-            int(round(base_rgb[2] * inv + fg_rgb[2] * a)),
-        )
-
-    rows: list[bytes] = []
-    for by in range(base):
-        sy = (by + 0.5) * coord_scale
-        dy = sy - 32.0
-        ady = abs(dy)
-        row_buf = bytearray()
-        for bx in range(base):
-            sx = (bx + 0.5) * coord_scale
-            dx = sx - 32.0
-            adx = abs(dx)
-            t = 0.5 * (bx * inv_span + by * inv_span)
-            r = int(round(bg0[0] + (bg1[0] - bg0[0]) * t))
-            g = int(round(bg0[1] + (bg1[1] - bg0[1]) * t))
-            b = int(round(bg0[2] + (bg1[2] - bg0[2]) * t))
-            rgb = (r, g, b)
-
-            dist = (dx * dx + dy * dy) ** 0.5
-            # Subtle inner gold ring (r=16, w=1.0)
-            if abs(dist - 16.0) <= 0.65:
-                rgb = _blend(rgb, gold, 0.45)
-            # Outer gold compass ring (r=21, w=2.2)
-            if abs(dist - 21.0) <= 1.25:
-                rgb = _blend(rgb, gold, 0.92)
-            # Horizontal gold diamond (12..52, half-height 4.5)
-            if adx <= 20.0 and (adx / 20.0 + ady / 4.5) <= 1.0:
-                rgb = _blend(rgb, gold, 0.35)
-            # Vertical primary gold compass needle (12..52, half-width 5.5)
-            if ady <= 20.0 and (adx / 5.5 + ady / 20.0) <= 1.0:
-                rgb = gold
-            # Center hub (r=3.8)
-            if dist <= 3.8:
-                rgb = bg0
-
-            px = bytes(rgb)
-            if scale == 1:
-                row_buf.extend(px)
-            else:
-                row_buf.extend(px * scale)
-        scanline = b"\x00" + bytes(row_buf)
-        for _ in range(scale):
-            rows.append(scanline)
-
-    raw_data = b"".join(rows)
-    ihdr = struct.pack("!IIBBBBB", dim, dim, 8, 2, 0, 0, 0)
-    idat = zlib.compress(raw_data, level=6)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", ihdr)
-        + _png_chunk(b"IDAT", idat)
-        + _png_chunk(b"IEND", b"")
-    )
-
-
-def _compute_pwa_asset_hash(out_dir: Path | None) -> str:
-    """Compute a deterministic 8-hex-char SHA-256 fingerprint across built static assets."""
-    digest = hashlib.sha256()
-    if out_dir is not None:
-        for rel in _PWA_HASHED_ASSETS:
-            path = out_dir / rel
-            digest.update(rel.encode("utf-8"))
-            digest.update(b"\x00")
-            if path.is_file():
-                digest.update(path.read_bytes())
-            digest.update(b"\x00")
-    else:
-        digest.update(b"no-assets")
-    return digest.hexdigest()[:8]
-
-
-def build_service_worker_js(
-    *,
-    edition_id: str,
-    site_profile: str = "reader",
-    asset_hash: str = "",
-) -> str:
-    """Generate a clean, zero-dependency PWA Service Worker versioned by edition_id + static asset hash."""
-    safe_ed = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(edition_id or "latest")).strip("-") or "latest"
-    safe_prof = "reader" if site_profile == "reader" else "lab"
-    clean_hash = re.sub(r"[^0-9a-fA-F]+", "", str(asset_hash or "")).lower()[:16] or "00000000"
-    cache_ver = f"gir-pwa-{safe_ed}-{safe_prof}-{clean_hash}"
-    return (
-        "/* Global Investment Research Static Portal Service Worker (auto-generated) */\n"
-        '"use strict";\n\n'
-        f'const CACHE_VERSION = {json.dumps(cache_ver)};\n'
-        'const STATIC_CACHE = CACHE_VERSION + "-static";\n'
-        'const PAGE_CACHE = CACHE_VERSION + "-pages";\n'
-        f"const PRECACHE_STATIC = {json.dumps(['./' + name for name in _PWA_HASHED_ASSETS])};\n"
-        "const PRECACHE_PAGES = [\n"
-        '  "./",\n'
-        '  "./index.html",\n'
-        '  "./guide.html",\n'
-        '  "./manifest.json",\n'
-        "];\n\n"
-        'self.addEventListener("install", function (event) {\n'
-        "  event.waitUntil(\n"
-        "    Promise.all([\n"
-        "      caches.open(STATIC_CACHE).then(function (cache) {\n"
-        "        return Promise.all(PRECACHE_STATIC.map(function (u) { return cache.add(u); }));\n"
-        "      }),\n"
-        "      caches.open(PAGE_CACHE).then(function (cache) {\n"
-        "        return Promise.all(PRECACHE_PAGES.map(function (u) { return cache.add(u); }));\n"
-        "      }),\n"
-        "    ]).then(function () {\n"
-        "      return self.skipWaiting();\n"
-        "    })\n"
-        "  );\n"
-        "});\n\n"
-        'self.addEventListener("activate", function (event) {\n'
-        "  event.waitUntil(\n"
-        "    caches.keys().then(function (keys) {\n"
-        "      return Promise.all(\n"
-        "        keys.map(function (key) {\n"
-        '          if (key.indexOf("gir-pwa-") === 0 && key !== STATIC_CACHE && key !== PAGE_CACHE) {\n'
-        "            return caches.delete(key);\n"
-        "          }\n"
-        "          return Promise.resolve();\n"
-        "        })\n"
-        "      );\n"
-        "    }).then(function () {\n"
-        "      return self.clients.claim();\n"
-        "    })\n"
-        "  );\n"
-        "});\n\n"
-        "function isStaticAssetPath(pathname) {\n"
-        '  if (pathname.indexOf("/assets/") === -1) return false;\n'
-        '  if (/\\.json$/i.test(pathname)) return false;\n'
-        '  return /\\.(?:css|js|svg|png|ico|woff2?)$/i.test(pathname);\n'
-        "}\n\n"
-        "function isHtmlOrJsonRequest(request, pathname) {\n"
-        '  if (request.mode === "navigate") return true;\n'
-        '  return /(?:\\/|\\.(?:html?|json))$/i.test(pathname);\n'
-        "}\n\n"
-        "function offlineStatusResponse() {\n"
-        '  return new Response("", { status: 503, statusText: "Offline" });\n'
-        "}\n\n"
-        "function offlineHtmlResponse(homeHref) {\n"
-        '  const safeHref = String(homeHref || "./").replace(/"/g, "&quot;");\n'
-        "  const body =\n"
-        '    \'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">\' +\n'
-        '    \'<meta name="viewport" content="width=device-width,initial-scale=1">\' +\n'
-        '    "<title>离线提示 · 全球投研</title>" +\n'
-        '    \'<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f6f3ec;color:#141a24;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;}main{max-width:420px;background:#fff;border:1px solid #e2ddd2;border-radius:12px;padding:24px;}a{display:inline-block;margin-top:14px;padding:8px 16px;background:#141a24;color:#fff;text-decoration:none;border-radius:8px;}</style>\' +\n'
-        '    "</head><body><main><h1>当前处于离线状态</h1>" +\n'
-        '    "<p>该页面尚未缓存。恢复网络连接后请重试，或返回首页。</p>" +\n'
-        '    \'<a href="\' + safeHref + \'">返回首页</a> <a href="">重新加载</a></main></body></html>\';\n'
-        "  return new Response(body, {\n"
-        "    status: 503,\n"
-        '    statusText: "Offline",\n'
-        '    headers: { "Content-Type": "text/html; charset=utf-8" },\n'
-        "  });\n"
-        "}\n\n"
-        'self.addEventListener("fetch", function (event) {\n'
-        "  const req = event.request;\n"
-        '  if (!req || req.method !== "GET") return;\n'
-        "  const url = new URL(req.url);\n"
-        "  if (url.origin !== self.location.origin) return;\n\n"
-        "  if (isStaticAssetPath(url.pathname)) {\n"
-        "    event.respondWith(\n"
-        "      caches.open(STATIC_CACHE).then(function (cache) {\n"
-        "        return cache.match(req).then(function (cached) {\n"
-        "          const networkPromise = fetch(req).then(function (resp) {\n"
-        "            if (resp && resp.ok) {\n"
-        "              cache.put(req, resp.clone()).catch(function () {});\n"
-        "            }\n"
-        "            return resp;\n"
-        "          }).catch(function () {\n"
-        "            return cached || offlineStatusResponse();\n"
-        "          });\n"
-        "          if (cached) {\n"
-        "            event.waitUntil(networkPromise);\n"
-        "            return cached;\n"
-        "          }\n"
-        "          return networkPromise;\n"
-        "        });\n"
-        "      })\n"
-        "    );\n"
-        "    return;\n"
-        "  }\n\n"
-        "  if (isHtmlOrJsonRequest(req, url.pathname)) {\n"
-        "    event.respondWith(\n"
-        "      caches.open(PAGE_CACHE).then(function (cache) {\n"
-        '        return fetch(req, {cache: "no-cache"}).then(function (resp) {\n'
-        "          if (resp && resp.ok) {\n"
-        "            cache.put(req, resp.clone()).catch(function () {});\n"
-        "          }\n"
-        "          return resp;\n"
-        "        }).catch(function () {\n"
-        "          return cache.match(req).then(function (cached) {\n"
-        '            if (req.mode === "navigate") {\n'
-        '              if (!cached) return offlineHtmlResponse(new URL("./", self.location).href);\n'
-        '              if (!(cached.headers.get("content-type") || "").includes("text/html")) return cached;\n'
-        "              return cached.text().then(function (body) {\n"
-        '                const notice = \'<aside role="status" style="padding:10px;text-align:center">离线缓存 · 资料日期以本页标注为准，联网后请刷新核对。</aside>\';\n'
-        '                return new Response(body.replace(/<body\\b[^>]*>/i, "$&" + notice), {\n'
-        '                  headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}\n'
-        "                });\n"
-        "              });\n"
-        "            }\n"
-        "            if (cached) return cached;\n"
-        "            return offlineStatusResponse();\n"
-        "          });\n"
-        "        });\n"
-        "      })\n"
-        "    );\n"
-        "  }\n"
-        "});\n"
-    )
-
-
-def _rewrite_lab_href_for_reader(href: str, base_prefix: str = "") -> str:
-    """Route any excluded lab-page href cleanly to a valid Reader Portal target."""
-    same_origin_m = _SAME_ORIGIN_PAGES_PREFIX_RE.match(href)
-    if same_origin_m:
-        parsed = urllib.parse.urlsplit(href[same_origin_m.end():])
-        prefix = base_prefix
-    else:
-        parsed = urllib.parse.urlsplit(href)
-        if parsed.scheme or parsed.netloc:
-            return href
-        prefix = "../" if parsed.path.startswith("../") else base_prefix
-    page_name = parsed.path.rsplit("/", 1)[-1].lower()
-    frag = parsed.fragment.lower()
-    qs = urllib.parse.parse_qs(parsed.query)
-    if page_name == "asset-news.html":
-        market = (qs.get("market") or [""])[0].strip().lower()
-        if market == "gold":
-            return f"{prefix}daily/gold-latest.html"
-        if market == "non-equity":
-            return f"{prefix}channels.html"
-        if market in ("a-share", "hk-stock", "us-stock"):
-            return f"{prefix}daily/{market}-latest.html"
-        asset_id = (qs.get("asset_id") or [""])[0]
-        if asset_id.startswith("fund:"):
-            return f"{prefix}etfs.html"
-        if asset_id.startswith(("channel:", "channel_product:")):
-            parts = asset_id.split(":")
-            if len(parts) >= 2 and parts[1] in CHANNEL_IDS:
-                return f"{prefix}channels/{parts[1]}.html"
-            return f"{prefix}channels.html"
-        if asset_id.startswith(("a-share:", "hk-stock:", "us-stock:")):
-            return f"{prefix}screener.html"
-        return f"{prefix}screener.html"
-    if page_name in ("equity-accuracy.html", "equity-research.html"):
-        return f"{prefix}scorecard.html"
-    if page_name == "non-equity-research.html":
-        if frag == "commodities":
-            return f"{prefix}channels/commodity_etfs.html"
-        if frag == "funds":
-            return f"{prefix}etfs.html"
-        if frag.startswith("rate"):
-            return f"{prefix}channels/bonds.html"
-        if frag.startswith("product-"):
-            cid = frag.removeprefix("product-")
-            if cid in CHANNEL_IDS:
-                return f"{prefix}channels/{cid}.html"
-        return f"{prefix}channels.html"
-    return href
-
-
-_READER_SCORECARD_LAB_ANCHOR_RE = re.compile(
-    r'href=(["\'])((?:https?://nanless\.github\.io/global-investment-research/|(?:\.\./)+|\./|/)?scorecard\.html)#(?:edition-coverage|edition-judgments|event-evidence|news-receipt-coverage|publication-timing)\1',
-    re.IGNORECASE,
-)
-
-
-def _strip_lab_links_for_reader(html_text: str, *, base_prefix: str = "") -> str:
-    """Guarantee zero dangling href links to excluded lab-only pages or lab scorecard anchors in reader profile HTML."""
-    if not html_text:
-        return html_text
-
-    def _sub(m: re.Match[str]) -> str:
-        q = m.group(1)
-        new_href = _rewrite_lab_href_for_reader(m.group(2), base_prefix=base_prefix)
-        return f"href={q}{new_href}{q}"
-
-    cleaned = _LAB_HREF_RE.sub(_sub, html_text)
-    return _READER_SCORECARD_LAB_ANCHOR_RE.sub(r"href=\1\2\1", cleaned)
+def _tape_may_exceed_formal(
+    repo_root: Path,
+    formal_iso: str | None,
+    brief_as_of: str | None | object = _UNSET,
+) -> bool:
+    """Short-circuit stale market_observation_tape.load_latest() before decompressing gzip materials."""
+    candidates: list[str | None] = [formal_iso]
+    if brief_as_of is not _UNSET:
+        if not brief_as_of:
+            return True
+        candidates.append(str(brief_as_of))
+    parsed_bounds: list[datetime] = []
+    for raw in candidates:
+        if not raw:
+            return True
+        try:
+            dt = datetime.fromisoformat(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", str(raw).strip()))
+            if dt.utcoffset() is None:
+                return True
+            parsed_bounds.append(dt)
+        except ValueError:
+            return True
+    if not parsed_bounds:
+        return True
+    formal_dt = min(parsed_bounds)
+    folder = Path(repo_root) / market_observation_tape.FOLDER
+    if not folder.is_dir():
+        return False
+    for pkt_path in sorted(folder.glob("*.json")):
+        try:
+            hdr = json.loads(pkt_path.read_bytes())
+            raw_ts = hdr.get("observed_through") or hdr.get("as_of_cst") or ""
+            obs = datetime.fromisoformat(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", str(raw_ts).strip()))
+            if obs.utcoffset() is None or obs > formal_dt:
+                return True
+        except Exception:
+            return True
+    return False
 
 
 def _load_etf_fundamentals_map(etf_fundamentals: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
@@ -1228,7 +940,10 @@ def discover_dailies() -> tuple[list[DailyItem], dict[str, str]]:
         for p in sorted((*gold_daily_dir.glob("*.md"), *gold_daily_dir.glob("archive/*/*.md"))):
             if p.stem.upper() in SKIP_DAILY_STEMS:
                 continue
-            m = re.match(r"^(\d{4}-\d{2}-\d{2})_(\d{4})_(?:.*?)(?:_r(\d+))?\.md$", p.name)
+            m = re.match(
+                rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}})_(?:(?!_r\d+\.md$).)+?{EDITION_REVISION_PATTERN}\.md$",
+                p.name,
+            )
             if not m:
                 continue
             dt, hhmm, rev_s = m.group(1), m.group(2), m.group(3)
@@ -1259,7 +974,7 @@ def discover_dailies() -> tuple[list[DailyItem], dict[str, str]]:
             if p.stem.upper() in SKIP_DAILY_STEMS:
                 continue
             m = re.match(
-                r"^(\d{4}-\d{2}-\d{2})_(\d{4})_(a_share|hk_stock|us_stock)(?:_r(\d+))?\.md$",
+                rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}})_(a_share|hk_stock|us_stock){EDITION_REVISION_PATTERN}\.md$",
                 p.name,
             )
             if not m:
@@ -2506,7 +2221,7 @@ def _fmt_due_edition(code: Any) -> str:
     s = str(code or "").strip()
     if not s:
         return ""
-    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(?:_r\d+)?$", s)
+    m = re.match(rf"^(\d{{4}})-(\d{{2}})-(\d{{2}})_(\d{{2}})(\d{{2}}){EDITION_REVISION_PATTERN}$", s)
     if m:
         hhmm_int = int(m.group(4) + m.group(5))
         slot = "早报" if hhmm_int < 1100 else ("午报" if hhmm_int < 1500 else "晚报")
@@ -3041,19 +2756,7 @@ def render_daily_disclosure(
 # 5. SHARED HTML PAGE SHELL (Sticky Nav, Theme Boot, Progress, TOC, Modals)
 # ==============================================================================
 
-THEME_INIT_SCRIPT = (
-    "<script>(function(){try{"
-    "var t=localStorage.getItem('gir_theme');"
-    "if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}"
-    "document.documentElement.setAttribute('data-theme',t);"
-    "var m=document.querySelector('meta[name=\"theme-color\"]');"
-    "if(m){m.setAttribute('content',t==='dark'?'#0f131a':'#f6f3ec');}"
-    "var rs=parseFloat(localStorage.getItem('gir_read_scale')||'');"
-    "if(isFinite(rs)&&rs>=0.88&&rs<=1.24){document.documentElement.style.setProperty('--read-scale',rs.toFixed(2));}"
-    "var vm=localStorage.getItem('gir_view_mode');"
-    "if(vm==='beginner'){document.documentElement.setAttribute('data-view-mode','beginner');}"
-    "}catch(e){}})();</script>"
-)
+# THEME_INIT_SCRIPT is imported & re-exported from scripts.site_builder.config.
 
 # Shared Top-48 beginner-friendly glossary (rendered statically on guide.html & synced with app.js tooltip)
 GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
@@ -3905,6 +3608,7 @@ def render_page_shell(
     market_attr: str = "overview",
     doc_kind: str = "overview",
     edition_attr: str = "",
+    edition_id: str = "",
     channel_id: str = "",
     total_pool: int = 0,
     channel_count: int = 0,
@@ -3916,352 +3620,32 @@ def render_page_shell(
     footer_ts: str = "",
     gold_red_light: bool = False,
     gold_policy: dict[str, Any] | None = None,
-    site_profile: str = "lab",
+    site_profile: str = PROFILE_READER,
 ) -> str:
-    is_reader = site_profile == "reader"
-    if is_reader:
-        content_html = _strip_lab_links_for_reader(content_html, base_prefix=base_prefix)
-    pool_label = f"{total_pool}股池" if total_pool > 0 else "龙头股池"
-    ch_footer_lbl = f"{channel_count}大多元渠道" if channel_count > 0 else "多元渠道"
-    reports_group = ("gold", "a-share", "hk-stock", "us-stock", "scorecard", "archive", "equity-research", "equity-accuracy", "non-equity-research", "asset-news")
-    screeners_group = ("etfs", "screener")
-    rep_active = " active" if active_nav in reports_group else ""
-    scr_active = " active" if active_nav in screeners_group else ""
-    is_flagship = doc_kind == "flagship"
-    footer_time_label = "原稿班次" if doc_kind == "daily" else "资料基准"
-    footer_time = f" · {footer_time_label} {esc(footer_ts)}" if footer_ts else ""
-
-    def _cur(cond: bool) -> str:
-        return ' active" aria-current="page' if cond else ""
-
-    lab_nav_items = (
-        ""
-        if is_reader
-        else (
-            f'<a class="nav-drop-item{_cur(active_nav == "equity-research")}" href="{base_prefix}equity-research.html">行业、个股与预测检验</a>'
-            f'<a class="nav-drop-item{_cur(active_nav == "non-equity-research")}" href="{base_prefix}non-equity-research.html">非股票资产评价与预测</a>'
-            f'<a class="nav-drop-item{_cur(active_nav == "asset-news")}" href="{base_prefix}asset-news.html">标的与新闻覆盖</a>'
-            f'<a class="nav-drop-item{_cur(active_nav == "equity-accuracy")}" href="{base_prefix}equity-accuracy.html">评价与预测准确度</a>'
-        )
+    return _shell_render_page_shell(
+        title=title,
+        active_nav=active_nav,
+        base_prefix=base_prefix,
+        content_html=content_html,
+        market_attr=market_attr,
+        doc_kind=doc_kind,
+        edition_attr=edition_attr,
+        edition_id=edition_id,
+        channel_id=channel_id,
+        total_pool=total_pool,
+        channel_count=channel_count,
+        channels_list=channels_list,
+        etf_count=etf_count,
+        total_kline_count=total_kline_count,
+        toc_items=toc_items,
+        show_chart_modal=show_chart_modal,
+        footer_ts=footer_ts,
+        gold_red_light=gold_red_light,
+        gold_policy=gold_policy,
+        site_profile=site_profile,
+        build_cmd_nav_items_fn=_build_cmd_nav_items,
+        render_toc_list_fn=render_toc_list,
     )
-    nav_html = (
-        f'<a class="nav-pill{_cur(active_nav == "overview")}" data-nav="overview" href="{base_prefix}index.html">总览</a>'
-        '<div class="nav-group">'
-        f'<button type="button" class="nav-pill nav-drop-btn{rep_active}" data-nav="reports" aria-expanded="false" aria-haspopup="true">深度研报 ▾</button>'
-        '<div class="nav-dropdown" hidden>'
-        f'<a class="nav-drop-item{_cur(active_nav == "gold" and not is_flagship)}" href="{base_prefix}daily/gold-latest.html"><span class="nav-dot nav-dot-gold" aria-hidden="true"></span>黄金日报</a>'
-        f'<a class="nav-drop-item{_cur(active_nav == "a-share" and not is_flagship)}" href="{base_prefix}daily/a-share-latest.html"><span class="nav-dot nav-dot-a-share" aria-hidden="true"></span>A股日报</a>'
-        f'<a class="nav-drop-item{_cur(active_nav == "hk-stock" and not is_flagship)}" href="{base_prefix}daily/hk-stock-latest.html"><span class="nav-dot nav-dot-hk-stock" aria-hidden="true"></span>港股日报</a>'
-        f'<a class="nav-drop-item{_cur(active_nav == "us-stock" and not is_flagship)}" href="{base_prefix}daily/us-stock-latest.html"><span class="nav-dot nav-dot-us-stock" aria-hidden="true"></span>美股日报</a>'
-        '<div class="nav-drop-sep"></div>'
-        f'<a class="nav-drop-item{_cur(active_nav == "archive" or is_flagship)}" href="{base_prefix}archive.html">历史档案与旗舰手册</a>'
-        f"{lab_nav_items}"
-        f'<a class="nav-drop-item{_cur(active_nav == "scorecard")}" href="{base_prefix}scorecard.html">公开预测记分卡</a>'
-        "</div></div>"
-        f'<a class="nav-pill{_cur(active_nav == "charts")}" data-nav="charts" href="{base_prefix}charts.html">K线图表</a>'
-        '<div class="nav-group">'
-        f'<button type="button" class="nav-pill nav-drop-btn{scr_active}" data-nav="screeners" aria-expanded="false" aria-haspopup="true">选基选股 ▾</button>'
-        '<div class="nav-dropdown" hidden>'
-        f'<a class="nav-drop-item{_cur(active_nav == "etfs")}" href="{base_prefix}etfs.html">全球 ETF 雷达</a>'
-        f'<a class="nav-drop-item{_cur(active_nav == "screener")}" href="{base_prefix}screener.html">{pool_label} 7维筛选</a>'
-        f'<a class="nav-drop-item" href="{base_prefix}screener.html#view=ah-matrix">27 对 A/H 税后比价</a>'
-        "</div></div>"
-        f'<a class="nav-pill{_cur(active_nav == "channels")}" data-nav="channels" href="{base_prefix}channels.html">多元渠道</a>'
-        f'<a class="nav-pill nav-pill-guide{_cur(active_nav == "guide")}" data-nav="guide" href="{base_prefix}guide.html">新手指南</a>'
-    )
-
-    subnav_html = ""
-    if active_nav in reports_group:
-        sub_links = [
-            ("gold", f"{base_prefix}daily/gold-latest.html", "黄金日报"),
-            ("a-share", f"{base_prefix}daily/a-share-latest.html", "A股日报"),
-            ("hk-stock", f"{base_prefix}daily/hk-stock-latest.html", "港股日报"),
-            ("us-stock", f"{base_prefix}daily/us-stock-latest.html", "美股日报"),
-            ("scorecard", f"{base_prefix}scorecard.html", "记分卡"),
-        ]
-        if not is_reader:
-            sub_links.extend([
-                ("equity-research", f"{base_prefix}equity-research.html", "行业与预测"),
-                ("non-equity-research", f"{base_prefix}non-equity-research.html", "非股票资产"),
-                ("equity-accuracy", f"{base_prefix}equity-accuracy.html", "准确度"),
-            ])
-        sub_links.append(("archive", f"{base_prefix}archive.html", "历史档案"))
-        subnav_html = (
-            '<nav class="subnav-bar no-print" aria-label="研报与档案快捷导航"><div class="subnav-inner">'
-            + "".join(
-                f'<a class="subnav-link{_cur((k == active_nav and not is_flagship) or (k == "archive" and is_flagship))}" href="{h}">{l}</a>'
-                for k, h, l in sub_links
-            )
-            + "</div></nav>"
-        )
-    elif active_nav in screeners_group:
-        etf_sub_lbl = f"全球 ETF 雷达 ({etf_count})" if etf_count > 0 else "全球 ETF 雷达"
-        pool_sub_lbl = f"核心龙头股池 ({total_pool})" if total_pool > 0 else "核心龙头股池"
-        subnav_html = (
-            '<nav class="subnav-bar no-print" aria-label="选基选股快捷导航"><div class="subnav-inner">'
-            f'<a class="subnav-link{_cur(active_nav == "etfs")}" href="{base_prefix}etfs.html">{esc(etf_sub_lbl)}</a>'
-            f'<a class="subnav-link{_cur(active_nav == "screener")}" href="{base_prefix}screener.html">{esc(pool_sub_lbl)}</a>'
-            f'<a class="subnav-link" href="{base_prefix}screener.html#view=ah-matrix">27 对 A/H 税后比价</a>'
-            "</div></nav>"
-        )
-    elif active_nav == "channels":
-        ch_ov_lbl = f"{channel_count}大渠道总览" if channel_count > 0 else "12大渠道总览"
-        is_qdii_detail = channel_id == "qdii_mrf"
-        is_channels_overview = not bool(channel_id)
-        subnav_html = (
-            '<nav class="subnav-bar no-print" aria-label="多元渠道快捷导航"><div class="subnav-inner">'
-            f'<a class="subnav-link{_cur(is_channels_overview)}" href="{base_prefix}channels.html">{esc(ch_ov_lbl)}</a>'
-            f'<a class="subnav-link{_cur(is_qdii_detail)}" href="{base_prefix}channels/qdii_mrf.html#sec-qdii-compare">QDII溢价与限购专窗</a>'
-            f'<a class="subnav-link" href="{base_prefix}channels.html#sec-ipo-toolbox">打新工具箱</a>'
-            f'<a class="subnav-link" href="{base_prefix}channels.html#sec-warning-wall">风险警示墙</a>'
-            "</div></nav>"
-        )
-
-    show_font_ctrl = (doc_kind in ("daily", "flagship", "guide", "scorecard")) or (active_nav in ("guide", "scorecard"))
-    font_ctrl_html = (
-        '<div class="ctrl-seg">'
-        '<button type="button" class="ctrl-btn" id="font-dec" title="缩小字号" aria-label="缩小字号">A-</button>'
-        '<button type="button" class="ctrl-btn" id="font-inc" title="放大字号" aria-label="放大字号">A+</button>'
-        "</div>"
-        if show_font_ctrl
-        else ""
-    )
-
-    watch_drawer_html = (
-        '<div class="drawer-backdrop no-print" id="watch-drawer" hidden role="dialog" aria-modal="true" aria-label="我的自选清单">'
-        '<div class="drawer-panel">'
-        '<div class="drawer-head">'
-        '<div class="drawer-title">★ 我的自选清单</div>'
-        '<button type="button" class="ctrl-btn" data-action="close-watch-drawer" aria-label="关闭自选">关闭 ✕</button>'
-        "</div>"
-        '<div class="drawer-body" id="watch-drawer-body"></div>'
-        "</div></div>"
-    )
-
-    mtab_overview_svg = (
-        '<svg class="mtab-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>'
-    )
-    mtab_reports_svg = (
-        '<svg class="mtab-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
-        '<polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>'
-    )
-    mtab_charts_svg = (
-        '<svg class="mtab-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>'
-    )
-    mtab_screeners_svg = (
-        '<svg class="mtab-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
-    )
-    mtab_channels_svg = (
-        '<svg class="mtab-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>'
-        '<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'
-    )
-
-    mobile_tabbar_html = (
-        '<nav class="mobile-tabbar no-print" aria-label="移动端主导航">'
-        f'<a class="mtab-item{_cur(active_nav == "overview")}" href="{base_prefix}index.html">'
-        f'<span class="mtab-icon" aria-hidden="true">{mtab_overview_svg}</span><span class="mtab-lbl">总览</span></a>'
-        f'<a class="mtab-item{_cur(active_nav in reports_group)}" href="{base_prefix}daily/a-share-latest.html">'
-        f'<span class="mtab-icon" aria-hidden="true">{mtab_reports_svg}</span><span class="mtab-lbl">研报</span></a>'
-        f'<a class="mtab-item{_cur(active_nav == "charts")}" href="{base_prefix}charts.html">'
-        f'<span class="mtab-icon" aria-hidden="true">{mtab_charts_svg}</span><span class="mtab-lbl">K线</span></a>'
-        f'<a class="mtab-item{_cur(active_nav in screeners_group)}" href="{base_prefix}etfs.html">'
-        f'<span class="mtab-icon" aria-hidden="true">{mtab_screeners_svg}</span><span class="mtab-lbl">筛选</span></a>'
-        f'<a class="mtab-item{_cur(active_nav == "channels")}" href="{base_prefix}channels.html">'
-        f'<span class="mtab-icon" aria-hidden="true">{mtab_channels_svg}</span><span class="mtab-lbl">渠道</span></a>'
-        "</nav>"
-    )
-
-    has_toc = bool(toc_items)
-    toc_drawer_html = ""
-    if has_toc:
-        toc_drawer_html = (
-            '<div class="toc-backdrop" id="toc-backdrop" role="dialog" aria-modal="true" aria-label="章节目录">'
-            '<div class="toc-sheet">'
-            '<div class="toc-sheet-hdr"><span>报告目录</span>'
-            '<button type="button" class="ctrl-btn" data-action="close-toc">关闭 ✕</button></div>'
-            f'<div class="toc-sheet-body">{render_toc_list(toc_items or [])}</div>'
-            "</div></div>"
-        )
-
-    chart_modal_html = ""
-    if show_chart_modal:
-        chart_modal_html = (
-            '<div class="chart-modal" id="chart-modal" role="dialog" aria-modal="true" aria-label="图表放大">'
-            '<div class="chart-modal-bar">'
-            '<div class="chart-modal-title" id="chart-modal-title">图表放大</div>'
-            '<div class="chart-modal-ctrls">'
-            '<button type="button" class="modal-btn" data-action="zoom-out">−</button>'
-            '<button type="button" class="modal-btn" data-action="zoom-reset" id="chart-zoom-readout">100%</button>'
-            '<button type="button" class="modal-btn" data-action="zoom-in">＋</button>'
-            '<button type="button" class="modal-btn" data-action="close-chart">关闭 ✕</button>'
-            "</div></div>"
-            '<div class="chart-modal-stage"><div class="chart-modal-canvas" id="chart-modal-canvas"></div></div>'
-            "</div>"
-        )
-
-    brand_svg = (
-        '<svg viewBox="0 0 28 28" width="20" height="20">'
-        '<circle cx="14" cy="14" r="10.5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.88"/>'
-        '<polygon points="14,4.5 17,14 14,23.5 11,14" fill="currentColor"/>'
-        '<circle cx="14" cy="14" r="2.1" fill="#141a24"/></svg>'
-    )
-    sun_svg = (
-        '<svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<circle cx="12" cy="12" r="4"/>'
-        '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
-    )
-    moon_svg = (
-        '<svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" '
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
-    )
-
-    cmd_nav_json = json.dumps(
-        _build_cmd_nav_items(
-            base_prefix,
-            total_pool,
-            channels_list=channels_list,
-            etf_count=etf_count,
-            total_kline_count=total_kline_count,
-        ),
-        ensure_ascii=False,
-    ).replace("</", "<\\/")
-    cmd_palette_html = (
-        '<div class="cmd-backdrop no-print" id="cmd-palette" role="dialog" aria-modal="true" aria-label="快速跳转">'
-        '<div class="cmd-dialog">'
-        '<div class="cmd-head">'
-        '<input type="search" id="cmd-input" class="cmd-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cmd-list" placeholder="输入市场、渠道、新手指南、股池或关键词快速跳转…" autocomplete="off" aria-label="快速跳转搜索">'
-        '<button type="button" class="ctrl-btn" data-action="close-cmd" aria-label="关闭快速跳转">ESC</button>'
-        "</div>"
-        '<div class="cmd-list" id="cmd-list" role="listbox"></div>'
-        "</div></div>"
-        f'<script id="cmd-nav-data" type="application/json">{cmd_nav_json}</script>'
-    )
-    back_to_top_html = (
-        '<button type="button" class="back-to-top no-print" id="back-to-top" '
-        'data-action="scroll-top" title="回到顶部" aria-label="回到顶部">↑</button>'
-    )
-
-    body_classes: list[str] = []
-    if subnav_html:
-        body_classes.append("has-subnav")
-    if active_nav in ("etfs", "screener"):
-        body_classes.append("tool-page")
-    body_cls_attr = f' class="{" ".join(body_classes)}"' if body_classes else ""
-
-    needs_kline_js = (
-        active_nav in ("overview", "charts", "screener", "etfs")
-        or doc_kind in ("daily", "overview")
-    )
-    lab_footer_links = (
-        ""
-        if is_reader
-        else (
-            f'\n            <a href="{base_prefix}equity-research.html">行业与预测检验</a>'
-            f'\n            <a href="{base_prefix}non-equity-research.html">非股票资产评价与预测</a>'
-            f'\n            <a href="{base_prefix}equity-accuracy.html">评价与预测准确度</a>'
-        )
-    )
-    kline_script_tag = f'<script src="{base_prefix}assets/kline.js" defer></script>\n  ' if needs_kline_js else ""
-    if doc_kind == "overview" and 'data-kline-deck="home"' in content_html:
-        kline_script_tag = ""
-    return reader_edition_language.clean_reader_html(f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{esc(title)} ｜ 全球投研</title>
-  <meta name="theme-color" content="#f6f3ec">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="全球投研">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="icon" type="image/svg+xml" href="{base_prefix}assets/favicon.svg">
-  <link rel="apple-touch-icon" sizes="192x192" href="{base_prefix}assets/icon-192.png">
-  <link rel="manifest" href="{base_prefix}manifest.json">
-  {THEME_INIT_SCRIPT}
-  <link rel="stylesheet" href="{base_prefix}assets/app.css">
-</head>
-<body{body_cls_attr} data-market="{esc(market_attr)}" data-doc-kind="{esc(doc_kind)}" data-base-prefix="{esc(base_prefix)}" data-site-profile="{esc(site_profile)}" data-gold-red-light="{'1' if gold_red_light else '0'}"{f' data-edition="{esc(edition_attr)}"' if edition_attr else ""}>
-  <a class="skip-link no-print" href="#main-content">跳至正文内容</a>
-  <div class="reading-progress" id="reading-progress"></div>
-  <header class="site-header">
-    <div class="header-inner">
-      <a class="brand-link" href="{base_prefix}index.html">
-        <span class="brand-mark" aria-hidden="true">{brand_svg}</span>
-        <span class="brand-text"><span class="brand-title">全球投研</span><span class="brand-sub">A · 港 · 美 · 债 · 金 · 非美</span></span>
-      </a>
-      <div class="main-nav-wrap"><nav class="main-nav" aria-label="主导航">{nav_html}</nav></div>
-      <div class="header-controls">
-        <a class="mobile-guide-btn{_cur(active_nav == "guide")}" href="{base_prefix}guide.html">新手</a>
-        <button type="button" class="ctrl-btn ctrl-watch" id="watch-drawer-open" title="打开我的自选清单" aria-label="我的自选" aria-expanded="false" aria-controls="watch-drawer">★ <span class="watch-lbl">自选</span> <span class="watch-badge" id="hdr-watch-cnt">0</span></button>
-        <button type="button" class="ctrl-btn ctrl-cmd" id="cmd-open" title="快速搜索与跳转 (⌘K)" aria-label="快速搜索与跳转">搜索 <kbd class="kbd-chip">⌘K</kbd></button>
-        {font_ctrl_html}
-        <button type="button" class="ctrl-btn ctrl-theme" id="theme-toggle" title="切换深浅色模式" aria-label="切换深浅色模式">{sun_svg}{moon_svg}</button>
-      </div>
-    </div>
-  </header>
-  {subnav_html}
-
-  <main class="page-main" id="main-content" tabindex="-1">
-    <div class="sec-sub" data-gold-expiry role="status" hidden></div>
-    {content_html}
-  </main>
-
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <div class="footer-grid">
-        <div class="footer-col">
-          <div class="footer-brand">全球投研 · CN · HK · US · BONDS · GOLD · GLOBAL</div>
-          <p class="footer-desc">北京时间常规班次：周一至周五 07:30 早报 · 周日及周一至周五 18:00 晚报（盘中监测衔接 · 兼容历史/手动午报） · 多源资料核验{footer_time}</p>
-        </div>
-        <div class="footer-col">
-          <div class="footer-col-title">核心导航</div>
-          <div class="footer-links">
-            <a href="{base_prefix}index.html">总览</a>
-            <a href="{base_prefix}guide.html">新手3分钟指南</a>
-            <a href="{base_prefix}charts.html">K线图表终端</a>
-            <a href="{base_prefix}daily/gold-latest.html">黄金日报</a>
-            <a href="{base_prefix}daily/a-share-latest.html">A股日报</a>
-            <a href="{base_prefix}daily/hk-stock-latest.html">港股日报</a>
-            <a href="{base_prefix}daily/us-stock-latest.html">美股日报</a>
-            <a href="{base_prefix}channels.html">{esc(ch_footer_lbl)}</a>
-            <a href="{base_prefix}etfs.html">全球ETF雷达</a>
-            <a href="{base_prefix}screener.html">{pool_label}</a>
-            <a href="{base_prefix}scorecard.html">记分卡</a>{lab_footer_links}
-            <a href="{base_prefix}archive.html">历史档案</a>
-          </div>
-        </div>
-        <div class="footer-col">
-          <div class="footer-col-title">透明与风控声明</div>
-          <p class="footer-disclaimer">准时发刊不阻塞，未披露官源如实挂账留痕；严守仓位红线、远离杠杆，所有研究仅供信息参考，不构成个性化投资建议。</p>
-        </div>
-      </div>
-    </div>
-  </footer>
-
-  {mobile_tabbar_html}
-  {back_to_top_html}
-  {watch_drawer_html}
-  {cmd_palette_html}
-  {toc_drawer_html}
-  {chart_modal_html}
-  <script type="application/json" id="gold-policy">{json.dumps(gold_policy or {}, ensure_ascii=True, separators=(",", ":"))}</script>
-  <script src="{base_prefix}assets/watch-catalog.js" defer></script>
-  {kline_script_tag}<script src="{base_prefix}assets/app.js" defer></script>
-</body>
-</html>
-""")
 
 
 def render_doc_with_toc(
@@ -13657,10 +13041,8 @@ def build_scorecard_page(
     eq_ring_lbl = f'{eq_st["at_least_partial_pct"]:.0f}%'
     gd_ring_lbl = f'{gd_st["at_least_partial_pct"]:.0f}%'
 
-    def _scrub_reader_scorecard_md(text: str) -> str:
-        if not is_reader:
-            return text
-        return scrub_reader_legacy_text(text)
+    def _scrub_sc_md(text: str) -> str:
+        return _scrub_reader_scorecard_md(text, is_reader=is_reader)
 
     def _fold_gold_scorecard_stacked_leads(md_text: str) -> tuple[str, list[str]]:
         """Keep only the latest GOLD_EDITION_SCORECARD lead expanded; collect older lead blurbs to fold."""
@@ -13697,16 +13079,16 @@ def build_scorecard_page(
         return "\n".join(out_lines), older_leads
 
     gd_sc_folded_md, gd_older_leads = _fold_gold_scorecard_stacked_leads(
-        _scrub_reader_scorecard_md(_clean_soft_filenames(_strip_scorecard_top_nav(gd_sc_raw_md)))
+        _scrub_sc_md(_clean_soft_filenames(_strip_scorecard_top_nav(gd_sc_raw_md)))
     )
-    eq_sc_md = normalize_relative_md_links(_scrub_reader_scorecard_md(_clean_soft_filenames(_strip_scorecard_top_nav(eq_sc_raw_md))))
+    eq_sc_md = normalize_relative_md_links(_scrub_sc_md(_clean_soft_filenames(_strip_scorecard_top_nav(eq_sc_raw_md))))
     gd_sc_md = normalize_relative_md_links(protect_backticked_comments(gd_sc_folded_md))
     eq_cl_md = normalize_relative_md_links(
-        _scrub_reader_scorecard_md(_clean_soft_filenames(_strip_scorecard_top_nav(_load_equity_ledger_with_archives("CHANGELOG"))))
+        _scrub_sc_md(_clean_soft_filenames(_strip_scorecard_top_nav(_load_equity_ledger_with_archives("CHANGELOG"))))
     )
     gd_cl_md = normalize_relative_md_links(
         protect_backticked_comments(
-            _scrub_reader_scorecard_md(
+            _scrub_sc_md(
                 _clean_soft_filenames(
                     _strip_scorecard_top_nav(_load_gold_ledger_with_archives("CHANGELOG", is_audit_log=False))
                 )
@@ -13715,7 +13097,7 @@ def build_scorecard_page(
     )
     gd_al_md = normalize_relative_md_links(
         protect_backticked_comments(
-            _scrub_reader_scorecard_md(
+            _scrub_sc_md(
                 _clean_soft_filenames(
                     _strip_scorecard_top_nav(_load_gold_ledger_with_archives("AUDIT_LOG", is_audit_log=True))
                 )
@@ -14147,11 +13529,10 @@ def _extract_summary_from_daily(md_text: str, meta: dict | None, is_gold: bool) 
     return "点击阅读完整深度研报与多维度量化数据图表。"
 
 
-def build_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
+def build_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, Any]:
     """Build a complete tree before replacing the last usable preview.
 
-    `profile` defaults to `"lab"` for backward compatibility with existing Python callers/tests,
-    while the CLI entrypoint (`main()`) defaults `--profile` to `"reader"`.
+    `profile` defaults to `"reader"` for both Python API and CLI entrypoints.
     """
     if profile not in VALID_SITE_PROFILES:
         raise ValueError(f"Unsupported site profile: {profile!r} (expected one of {VALID_SITE_PROFILES})")
@@ -14210,7 +13591,7 @@ def build_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     return summary
 
 
-def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
+def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, Any]:
     if profile not in VALID_SITE_PROFILES:
         raise ValueError(f"Unsupported site profile: {profile!r} (expected one of {VALID_SITE_PROFILES})")
     is_reader = profile == "reader"
@@ -14324,7 +13705,10 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
 
     # Static assets + .nojekyll + PWA PNG icons + sw.js + favicon.svg + kline.js + sharded klines/*.json
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
-    shutil.copyfile(ASSETS_SRC / "app.css", out_dir / "assets" / "app.css")
+    (out_dir / "assets" / "app.css").write_text(
+        assemble_app_css(ASSETS_SRC / "css", fallback_path=ASSETS_SRC / "app.css"),
+        encoding="utf-8",
+    )
     shutil.copyfile(ASSETS_SRC / "app.js", out_dir / "assets" / "app.js")
     if (ASSETS_SRC / "kline.js").is_file():
         shutil.copyfile(ASSETS_SRC / "kline.js", out_dir / "assets" / "kline.js")
@@ -14483,42 +13867,15 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         raise ValueError("Promotion Gate failed during rendering")
     promo_summary["evidence_sha256"] = promotion_gate.audit_track_reports(tracks, eq_state["edition_id"])
     promo_summary["tracks_audited"] = len(promo_summary["evidence_sha256"])
-    manifest = {
-        "name": "全球投研 · 六大市场（A/港/美 · 债/金/非美）",
-        "short_name": "全球投研",
-        "description": f"机构级全球跨市场投研门户：A股、港股、美股、中美债率、黄金与非美全球六大市场驾驶舱、全市场 K 线终端、{total_pool}只龙头筛选器与每周 11 班早晚研报。",
-        "start_url": "./",
-        "scope": "./",
-        "display": "standalone",
-        "background_color": "#f6f3ec",
-        "theme_color": "#141a24",
-        "site_profile": profile,
-        "edition_id": edition_tag_pwa,
-        "promotion_gate_status": promo_summary,
-        "icons": [
-            {
-                "src": "assets/icon-192.png",
-                "sizes": "192x192",
-                "type": "image/png",
-                "purpose": "any maskable",
-            },
-            {
-                "src": "assets/icon-512.png",
-                "sizes": "512x512",
-                "type": "image/png",
-                "purpose": "any maskable",
-            },
-            {
-                "src": "assets/favicon.svg",
-                "sizes": "any",
-                "type": "image/svg+xml",
-                "purpose": "any",
-            },
-        ],
-    }
+    manifest = render_manifest_json(
+        total_pool=total_pool,
+        site_profile=profile,
+        edition_id=edition_tag_pwa,
+        promo_summary=promo_summary,
+    )
     (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "sw.js").write_text(
-        build_service_worker_js(
+        render_service_worker_js(
             edition_id=edition_tag_pwa,
             site_profile=profile,
             asset_hash=_compute_pwa_asset_hash(out_dir),
@@ -14536,11 +13893,8 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     gold_md_path = GOLD_DIR / "黄金跨世纪周期与2026-2030终审研究报告.md"
     gold_md = gold_md_path.read_text(encoding="utf-8")
     g_snap_master, _ = R.gold_report.load_master_snapshot(gold_md, allow_drift=False)
-    R.gold_report.SNAP = g_snap_master
-    R.gold_report.REPORT_VERSION = str(g_snap_master.get("master_version", "普通人终审定版"))
-    R.gold_report.REPORT_TIMESTAMP = str(g_snap_master.get("as_of_bjt", ""))
-    R.gold_report.REPORT_SHORT_DATE = str(g_snap_master.get("as_of_short", ""))
-    g_cover = R.gold_report.build_cover_html()
+    g_ctx = R.gold_report.MasterReportContext.from_snapshot(g_snap_master)
+    g_cover = R.gold_report.build_cover_html(ctx=g_ctx)
     master_text = gold_reader_review.reviewed_master_markdown(gold_md, g_snap_master)
     if g_snap_master.get("edition_id") != gold_snap.get("edition_id"):
         g_cover = (gold_reader_review.master_as_of_notice(g_snap_master)
@@ -14551,6 +13905,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             master_text
         ))),
         docx_mode=False,
+        ctx=g_ctx,
     )
     g_body, g_toc, g_charts = sanitize_and_extract_toc(
         g_body_raw, base_prefix="../", slug_map=slug_map, ctx_market="gold"
@@ -14559,7 +13914,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     g_body = research_archive.flagship_review_html(updates, "gold") + g_body
     g_read_min = estimate_reading_minutes(g_body)
     g_footer = (
-        f"长期情景使用 {R.gold_report.REPORT_TIMESTAMP} 的基线。各项数据的出处见正文。"
+        f"长期情景使用 {g_ctx.report_timestamp} 的基线。各项数据的出处见正文。"
         + "当前配置条件及新仓权限见黄金日报。"
     )
     gold_report_html = render_page_shell(
@@ -14568,6 +13923,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="../",
         market_attr="gold",
         doc_kind="flagship",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -14575,7 +13931,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         total_kline_count=total_kline_cnt,
         toc_items=g_toc,
         show_chart_modal=True,
-        footer_ts=R.gold_report.REPORT_SHORT_DATE,
+        footer_ts=g_ctx.report_short_date,
         gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
         site_profile=profile,
         content_html=render_doc_with_toc(
@@ -14598,10 +13954,10 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     (out_dir / "reports" / "gold.html").write_text(gold_report_html, encoding="utf-8")
     flagship_stats["gold"] = g_charts
     gold_baseline_norm = (
-        fmt_cst_compact(R.gold_report.REPORT_SHORT_DATE or R.gold_report.REPORT_TIMESTAMP)
+        fmt_cst_compact(g_ctx.report_short_date or g_ctx.report_timestamp)
         .removesuffix(" CST")
         .strip()
-        or R.gold_report.REPORT_SHORT_DATE
+        or g_ctx.report_short_date
     )
     flagship_info.append(
         {
@@ -14698,6 +14054,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             base_prefix="../",
             market_attr=m_slug,
             doc_kind="flagship",
+            edition_id=edition_tag_pwa,
             total_pool=total_pool,
             channel_count=ch_total,
             channels_list=all_chs,
@@ -14958,6 +14315,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
                     market_attr=item.market,
                     doc_kind="daily",
                     edition_attr=item.edition_type,
+                    edition_id=edition_tag_pwa,
                     total_pool=total_pool,
                     channel_count=ch_total,
                     channels_list=all_chs,
@@ -14992,6 +14350,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="tool",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -15043,6 +14402,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="tool",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -15078,7 +14438,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     if not is_reader:
         research_html = render_page_shell(
             title="行业、个股与预测检验", active_nav="equity-research", base_prefix="",
-            market_attr="overview", doc_kind="research", total_pool=total_pool,
+            market_attr="overview", doc_kind="research", edition_id=edition_tag_pwa, total_pool=total_pool,
             channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
             total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
             site_profile=profile,
@@ -15088,7 +14448,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
 
         accuracy_html = render_page_shell(
             title="股市、行业与个股的判断有多准", active_nav="equity-accuracy", base_prefix="",
-            market_attr="overview", doc_kind="research", total_pool=total_pool,
+            market_attr="overview", doc_kind="research", edition_id=edition_tag_pwa, total_pool=total_pool,
             channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
             total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
             site_profile=profile,
@@ -15114,7 +14474,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             non_equity_body = non_equity_brief + non_equity_body
         non_equity_html = render_page_shell(
             title=non_equity_title, active_nav="non-equity-research", base_prefix="",
-            market_attr="overview", doc_kind="research", total_pool=total_pool,
+            market_attr="overview", doc_kind="research", edition_id=edition_tag_pwa, total_pool=total_pool,
             channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
             total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
             site_profile=profile,
@@ -15124,7 +14484,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
 
         asset_news_html = render_page_shell(
             title="标的、新闻与数据覆盖", active_nav="asset-news", base_prefix="",
-            market_attr="overview", doc_kind="research", total_pool=total_pool,
+            market_attr="overview", doc_kind="research", edition_id=edition_tag_pwa, total_pool=total_pool,
             channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
             total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
             site_profile=profile,
@@ -15153,6 +14513,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="scorecard",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -15188,7 +14549,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     if not is_reader and dated_equity_evidence:
         dated_page = render_page_shell(
             title="12 月 3 日晚报港美股后续证据", active_nav="archive", base_prefix="../",
-            market_attr="overview", doc_kind="research", total_pool=total_pool,
+            market_attr="overview", doc_kind="research", edition_id=edition_tag_pwa, total_pool=total_pool,
             channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
             total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
             site_profile=profile,
@@ -15225,6 +14586,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="tool",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -15260,6 +14622,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="tool",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -15294,6 +14657,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
                 base_prefix="../",
                 market_attr="overview",
                 doc_kind="tool",
+                edition_id=edition_tag_pwa,
                 channel_id=cid,
                 total_pool=total_pool,
                 channel_count=ch_total,
@@ -15335,6 +14699,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="tool",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -15371,6 +14736,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="guide",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,
@@ -15395,31 +14761,9 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     # ------------------------------------------------------------------
     # F. Build Global Weather Cockpit (index.html)
     # ------------------------------------------------------------------
-    def _tape_may_exceed_formal(repo_root: Path, formal_iso: str | None) -> bool:
-        if not formal_iso:
-            return True
-        try:
-            formal_dt = datetime.fromisoformat(str(formal_iso))
-            if formal_dt.utcoffset() is None:
-                return True
-        except ValueError:
-            return True
-        folder = repo_root / market_observation_tape.FOLDER
-        if not folder.is_dir():
-            return False
-        for pkt_path in sorted(folder.glob("*.json")):
-            try:
-                hdr = json.loads(pkt_path.read_bytes())
-                obs = datetime.fromisoformat(str(hdr.get("observed_through") or ""))
-                if obs.utcoffset() is None or obs > formal_dt:
-                    return True
-            except Exception:
-                return True
-        return False
-
     latest_quotes = (
         market_observation_tape.load_latest(REPO_ROOT)
-        if _tape_may_exceed_formal(REPO_ROOT, eq_state.get("as_of_cst"))
+        if _tape_may_exceed_formal(REPO_ROOT, eq_state.get("as_of_cst"), current_brief.get("as_of"))
         else {}
     )
     fresh_front = market_front_page.render(current_brief, updates, latest_quotes)
@@ -15429,6 +14773,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         base_prefix="",
         market_attr="overview",
         doc_kind="overview",
+        edition_id=edition_tag_pwa,
         total_pool=total_pool,
         channel_count=ch_total,
         channels_list=all_chs,

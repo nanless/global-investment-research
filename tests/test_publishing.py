@@ -312,6 +312,43 @@ class WebPublicationRecoveryTests(unittest.TestCase):
                     publish._install_site(incoming)
                 self.assertFalse(swap.exists())
 
+    def test_preview_install_digest_recovery_and_atomic_replace_ignore_ds_store(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "site"
+            src = root / "staged"
+            (src / "assets").mkdir(parents=True)
+            (src / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
+            (src / ".DS_Store").write_bytes(b"macos-junk")
+            (src / "assets" / ".DS_Store").write_bytes(b"macos-sub-junk")
+
+            # _replace_tree_atomic atomically populates dest and strips .DS_Store
+            publish._replace_tree_atomic(src, dest)
+            self.assertEqual((dest / "index.html").read_text(encoding="utf-8"), "<h1>ok</h1>")
+            self.assertFalse((dest / ".DS_Store").exists())
+            self.assertFalse((dest / "assets" / ".DS_Store").exists())
+
+            # _preview_digest is invariant to stray .DS_Store dropped inside _site
+            clean_digest = publish._preview_digest(dest)
+            self.assertIsNotNone(clean_digest)
+            (dest / ".DS_Store").write_bytes(b"finder-opened-dir")
+            self.assertEqual(publish._preview_digest(dest), clean_digest)
+
+            # _install_site ignores .DS_Store in source and _recover_preview tolerates .DS_Store in swap dir
+            with patch.object(publish, "SITE_DIR", dest):
+                (src / "index.html").write_text("<h1>v2</h1>", encoding="utf-8")
+                publish._install_site(src)
+                self.assertEqual((dest / "index.html").read_text(encoding="utf-8"), "<h1>v2</h1>")
+                self.assertFalse((dest / ".DS_Store").exists())
+
+                swap = publish._preview_swap()
+                (swap / "previous").mkdir(parents=True)
+                (swap / "previous" / "index.html").write_text("<h1>prev</h1>", encoding="utf-8")
+                (swap / ".DS_Store").write_bytes(b"swap-finder-junk")
+                publish._save_json(swap / "ready.json", {"tree_sha256": publish._preview_digest(dest)})
+                publish._recover_preview()
+                self.assertFalse(swap.exists())
+
     def test_push_timeout_checks_if_the_selected_commit_landed(self):
         sha = "a" * 40
         with patch.object(publish, "_remote_main", side_effect=[None, sha]), \
@@ -664,6 +701,44 @@ class PublicationIsolationTests(unittest.TestCase):
             with self.subTest(bad_url=bad_url):
                 with self.assertRaisesRegex(RuntimeError, "github.com"):
                     publish._remote_repository(bad_url)
+
+    def test_replace_tree_atomic_preserves_displaced_when_rollback_fails(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "site"
+            src = root / "staged"
+            dest.mkdir()
+            (dest / "index.html").write_text("<h1>old</h1>", encoding="utf-8")
+            src.mkdir()
+            (src / "index.html").write_text("<h1>new</h1>", encoding="utf-8")
+
+            orig_rename = Path.rename
+            calls = {"count": 0}
+
+            def failing_rename(self_path: Path, target: Path):
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    # First rename moves dest -> displaced
+                    return orig_rename(self_path, target)
+                # Both staged -> dest and rollback displaced -> dest fail
+                raise OSError("simulated rename failure")
+
+            with patch.object(publish, "_exchange_preview", return_value=False), \
+                 patch.object(Path, "rename", failing_rename):
+                with self.assertRaisesRegex(RuntimeError, "Previous output kept at"):
+                    publish._replace_tree_atomic(src, dest)
+
+            # Displaced old tree MUST still exist inside the preserved scratch dir
+            preserved = list(root.glob(".tmp_swap_site_*/previous/index.html"))
+            self.assertEqual(len(preserved), 1)
+            self.assertEqual(preserved[0].read_text(encoding="utf-8"), "<h1>old</h1>")
+
+    def test_gold_daily_regex_rejects_r0_and_r1(self):
+        self.assertIsNotNone(publish.GOLD_DAILY_RE.fullmatch("2026-12-21_1800_晚报_黄金深度研报.md"))
+        self.assertIsNotNone(publish.GOLD_DAILY_RE.fullmatch("2026-12-21_1800_晚报_黄金深度研报_r2.md"))
+        self.assertIsNotNone(publish.GOLD_DAILY_RE.fullmatch("2026-12-21_1800_晚报_黄金深度研报_r10.md"))
+        self.assertIsNone(publish.GOLD_DAILY_RE.fullmatch("2026-12-21_1800_晚报_黄金深度研报_r0.md"))
+        self.assertIsNone(publish.GOLD_DAILY_RE.fullmatch("2026-12-21_1800_晚报_黄金深度研报_r1.md"))
 
 
 if __name__ == "__main__":

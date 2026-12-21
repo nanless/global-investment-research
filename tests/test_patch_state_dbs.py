@@ -2275,6 +2275,9 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                 "equity/state/rsi_metrics.json",
             ):
                 shutil.copy2(real_root / rel, sandbox / rel)
+            real_receipts = real_root / "equity/state/review_receipts"
+            if real_receipts.is_dir():
+                shutil.copytree(real_receipts, sandbox / "equity/state/review_receipts")
 
             mid_ed = "2099-12-31_1130"
             gold_obj = json.loads((sandbox / "gold/data_snapshot.json").read_text(encoding="utf-8"))
@@ -2509,9 +2512,10 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                 write_json("equity/state/_rsi_patch.json", compact)
                 psd.append_equity_rsi(sandbox)
                 self.assertEqual(before, ledger.read_bytes())
+                from scripts import compact_rsi_metrics
                 old_book = json.loads(before)
                 old_book["runs"][-1]["review_closure"] = restored
-                old_raw = (json.dumps(old_book, ensure_ascii=False, indent=2) + "\n").encode()
+                old_raw = compact_rsi_metrics.format_one_run_per_line(old_book)
                 ledger.write_bytes(old_raw)
                 write_json("equity/state/_rsi_patch.json", compact)
                 psd.append_equity_rsi(sandbox)

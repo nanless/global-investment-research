@@ -17,6 +17,7 @@ if __package__:
     from .gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     from .gir_core.news_materials import event_material_paths
     from .gir_core.gold_replay import GOLD_KEYS, right_receipt_paths, verified_right_receipts
+    from .gir_core.time_cst import EDITION_ID_RE
     from . import quote_sessions
     from . import a_share_industries, company_event_research, forecast_research, market_observations
     from .state_transaction import install_locked, state_read_lock, state_write_lock
@@ -24,6 +25,7 @@ else:
     from gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     from gir_core.news_materials import event_material_paths
     from gir_core.gold_replay import GOLD_KEYS, right_receipt_paths, verified_right_receipts
+    from gir_core.time_cst import EDITION_ID_RE
     import quote_sessions
     import a_share_industries, company_event_research, forecast_research, market_observations
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -42,6 +44,41 @@ GROUPS = ("market_observations", "a_share_industries", "companies", "events",
 STUDY_FILES = (forecast_research.CORE, forecast_research.OBS, forecast_research.cross_market.INPUT,
                forecast_research.LEDGER)
 STATIC_FILES = {"sector_drivers": STATE / "sector_drivers.json", "forecast_study": forecast_research.SUMMARY}
+SECTOR_DRIVERS_V2_CUTOVER_EDITION = "2026-12-17_0000"
+SECTOR_DRIVERS_V2_CUTOVER = SECTOR_DRIVERS_V2_CUTOVER_EDITION
+SECTOR_DRIVERS_V2_CUTOVER_AT = datetime(2026, 12, 17, 0, 0, tzinfo=CST)
+SECTOR_DRIVERS_V2 = STATE / "sector_drivers_v2.json"
+
+
+def _sector_drivers_relative_path(
+    root: Path,
+    edition_id: str | None = None,
+    now_cst: datetime | None = None,
+) -> Path:
+    if not (root / SECTOR_DRIVERS_V2).is_file():
+        return STATIC_FILES["sector_drivers"]
+    if edition_id is not None:
+        return (
+            SECTOR_DRIVERS_V2
+            if str(edition_id)[:15] >= SECTOR_DRIVERS_V2_CUTOVER_EDITION
+            else STATIC_FILES["sector_drivers"]
+        )
+    ed = ""
+    if (root / MARKET_STATE).is_file():
+        try:
+            ed = str(read_json(root / MARKET_STATE).get("edition_id") or "")
+        except (OSError, ValueError):
+            ed = ""
+    if ed and ed[:15] >= SECTOR_DRIVERS_V2_CUTOVER_EDITION:
+        return SECTOR_DRIVERS_V2
+    effective_now = now_cst if now_cst is not None else datetime.now(CST)
+    if effective_now.tzinfo is None:
+        effective_now = effective_now.replace(tzinfo=CST)
+    else:
+        effective_now = effective_now.astimezone(CST)
+    if effective_now >= SECTOR_DRIVERS_V2_CUTOVER_AT:
+        return SECTOR_DRIVERS_V2
+    return STATIC_FILES["sector_drivers"]
 
 
 def encoded(data):
@@ -58,7 +95,7 @@ def instant(text):
 
 
 def manifest_path(edition):
-    if not re.fullmatch(r"\d{4}-\d\d-\d\d_(?:0730|1130|1800)(?:_r[1-9]\d*)?", edition):
+    if not isinstance(edition, str) or not EDITION_ID_RE.fullmatch(edition):
         raise ValueError("期号格式无效")
     date.fromisoformat(edition[:10])
     return FOLDER / "editions" / (edition + ".json")
@@ -491,19 +528,29 @@ def replay_edition_observations(root, cutoff, *, edition_id=None):
         }
 
 
-def capture(root):
+def capture(root, *, edition_id: str | None = None):
     """Timestamp methods and published studies lacking independent row-level acquisition times."""
+    if edition_id is not None:
+        manifest_path(edition_id)
     with state_write_lock(root):
+        at = datetime.now(timezone.utc)
+        now_cst = at.astimezone(CST)
         blobs = {}
         groups = {}
         for key, relative in STATIC_FILES.items():
-            if not (root / relative).is_file():
+            target_rel = (
+                _sector_drivers_relative_path(root, edition_id=edition_id, now_cst=now_cst)
+                if key == "sector_drivers"
+                else relative
+            )
+            if not (root / target_rel).is_file():
                 groups[key] = missing("尚未生成对应研究文件")
                 continue
-            raw = (root / relative).read_bytes()
+            raw = (root / target_rel).read_bytes()
             obj = json.loads(raw)
             if key == "sector_drivers":
-                groups[key] = stored(raw, len(obj["industries"]), blobs,
+                total_count = len(obj["industries"]) + len(obj.get("csi_industries", []))
+                groups[key] = stored(raw, total_count, blobs,
                                      factor_families=len(obj.get("factor_families", [])))
                 continue
             if obj.get("walk_forward_snapshot_sha256"):
@@ -532,7 +579,6 @@ def capture(root):
                                      economic_cutoff=obj["as_of"])
                 continue
             groups[key] = missing("前推结果与行情或预测台账的原始字节不一致，需重算")
-        at = datetime.now(timezone.utc)
         model_writes = _model_version(root, at)
         existing = sorted((root / FOLDER / "captures").glob("*.json"))
         if existing and read_json(existing[-1])["groups"] == groups:
@@ -797,9 +843,7 @@ def main(argv=None):
         if args.known_at is not None:
             raise ValueError("--known-at 仅用于 --replay")
         if args.capture:
-            if args.edition:
-                raise ValueError("--capture 独立于出刊期号")
-            print(capture(ROOT).relative_to(ROOT))
+            print(capture(ROOT, edition_id=args.edition).relative_to(ROOT))
         else:
             mode = "preview" if args.preview else "verify" if args.verify else "freeze"
             result = run(ROOT, args.edition, mode)

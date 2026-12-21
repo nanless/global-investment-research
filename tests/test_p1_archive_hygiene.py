@@ -424,6 +424,228 @@ class OffloadToArchiveBranchTests(unittest.TestCase):
             self.assertTrue(latest_ref_cap.is_file())
             self.assertTrue(state_ref_file.is_file())
 
+    def test_tiered_edition_protection_versions_v2_v3_and_verifiable_archive_stub(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            _init_repo(repo)
+
+            # 1. Verify *_versions_v2, *_versions_v3, and market_challenger_versions are recognized & protected
+            version_files = [
+                repo / "equity/state/frozen_research/hk_model_versions_v2/20261001T000000Z.json",
+                repo / "equity/state/frozen_research/us_model_versions_v3/20261001T000000Z.json",
+                repo / "equity/state/market_challenger_versions/20261001T000000Z.json",
+            ]
+            for vf in version_files:
+                vf.parent.mkdir(parents=True, exist_ok=True)
+                vf.write_text(json.dumps({"captured_at": "2026-10-01T00:00:00+00:00"}), encoding="utf-8")
+
+            # 2. Tiered edition seals: pinned (2026-12-03_1800, older than top-2!) + recent 2 protected;
+            #    older (2026-11-01_1800) and superseded (2026-12-10_1800) become offloadable!
+            editions = [
+                ("2026-11-01_1800", "2026-11-01T18:00:00+00:00"),
+                ("2026-12-03_1800", "2026-12-03T18:00:00+00:00"),  # TEST_PINNED_EDITIONS
+                ("2026-12-10_1800", "2026-12-10T18:00:00+00:00"),  # Superseded by _r2
+                ("2026-12-10_1800_r2", "2026-12-10T19:00:00+00:00"),
+                ("2026-12-15_1800", "2026-12-15T18:00:00+00:00"),
+            ]
+            for ed, ts in editions:
+                ev = repo / f"equity/state/edition_research/{ed}/evidence.json"
+                ev.parent.mkdir(parents=True, exist_ok=True)
+                ev.write_text(json.dumps({"edition_id": ed, "captured_at": ts, "files": {}}), encoding="utf-8")
+
+            # 3. Aged research/snapshots/2026-12-01-midday/ with non-empty snapshot.json is offloadable
+            snap = repo / "research/snapshots/2026-12-01-midday"
+            snap.mkdir(parents=True)
+            idx_bytes = b"<html>midday-snapshot</html>\n"
+            (snap / "index.html").write_bytes(idx_bytes)
+            (snap / "snapshot.json").write_text(
+                json.dumps({"edition": "2026-12-01_1130", "files": {"index.html": sha256(idx_bytes).hexdigest()}}),
+                encoding="utf-8",
+            )
+
+            audit = offload.audit_repository_bloat(
+                repo,
+                age_days=14,
+                reference_time=datetime(2027, 1, 10, 0, 0, tzinfo=timezone.utc),
+                keep_recent_editions=2,
+            )
+            offload_paths = {c.rel_path for c in audit.offload_candidates}
+
+            # *_versions_v2, *_versions_v3, market_challenger_versions remain protected
+            for vf in version_files:
+                self.assertNotIn(vf.relative_to(repo).as_posix(), offload_paths)
+            # Pinned 2026-12-03_1800 and top-2 recent heads (2026-12-15_1800, 2026-12-10_1800_r2) protected
+            self.assertNotIn("equity/state/edition_research/2026-12-03_1800/evidence.json", offload_paths)
+            self.assertNotIn("equity/state/edition_research/2026-12-15_1800/evidence.json", offload_paths)
+            self.assertNotIn("equity/state/edition_research/2026-12-10_1800_r2/evidence.json", offload_paths)
+            # Aged & superseded editions + snapshot unlocked for offload!
+            self.assertIn("equity/state/edition_research/2026-11-01_1800/evidence.json", offload_paths)
+            self.assertIn("equity/state/edition_research/2026-12-10_1800/evidence.json", offload_paths)
+            self.assertIn("research/snapshots/2026-12-01-midday/index.html", offload_paths)
+            self.assertIn("research/snapshots/2026-12-01-midday/snapshot.json", offload_paths)
+
+            # 4. Stage + prune with emit_stubs=True emits verifiable archive_stub.json files
+            staged = offload.stage_offload_to_archive_branch(repo, audit.offload_candidates, branch="archive/editions")
+            pruned = offload.prune_verified_files(
+                repo,
+                branch="archive/editions",
+                manifest_path=staged["manifest_path"],
+                commit_oid=staged["commit_oid"],
+                emit_stubs=True,
+                keep_recent_editions=2,
+                age_days=14,
+                reference_time=datetime(2027, 1, 10, 0, 0, tzinfo=timezone.utc),
+            )
+            self.assertIn("research/snapshots/2026-12-01-midday/archive_stub.json", pruned["emitted_stubs"])
+            self.assertIn("equity/state/edition_research/2026-11-01_1800/archive_stub.json", pruned["emitted_stubs"])
+            stubs_verified = offload.verify_all_archive_stubs(repo)
+            self.assertEqual(len(stubs_verified), len(pruned["emitted_stubs"]))
+            self.assertTrue(all(item["verified"] for item in stubs_verified))
+
+            # archive_stub.json itself is protected and never re-selected for offload
+            audit_after = offload.audit_repository_bloat(
+                repo,
+                age_days=14,
+                reference_time=datetime(2027, 1, 10, 0, 0, tzinfo=timezone.utc),
+                keep_recent_editions=2,
+            )
+            self.assertEqual(audit_after.offload_candidates, ())
+
+            # Tampering with an archive_stub.json fails verification
+            stub_file = repo / "research/snapshots/2026-12-01-midday/archive_stub.json"
+            good_stub_text = stub_file.read_text(encoding="utf-8")
+            bad_stub = json.loads(good_stub_text)
+            bad_stub["files"]["index.html"]["sha256"] = "0" * 64
+            stub_file.write_text(json.dumps(bad_stub), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                offload.verify_archive_stub(repo, stub_file)
+            stub_file.write_text(good_stub_text, encoding="utf-8")
+
+    def test_archive_stub_hardening_merge_and_bounded_gzip_scan(self) -> None:
+        import gzip
+
+        # 1. EDITION_ID_RE forbids _r0 and _r1
+        self.assertIsNone(offload.EDITION_ID_RE.fullmatch("2026-12-01_1800_r0"))
+        self.assertIsNone(offload.EDITION_ID_RE.fullmatch("2026-12-01_1800_r1"))
+        self.assertIsNotNone(offload.EDITION_ID_RE.fullmatch("2026-12-01_1800_r2"))
+        self.assertIsNotNone(offload.EDITION_ID_RE.fullmatch("2026-12-01_1800_r12"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            _init_repo(repo)
+            snap = repo / "research/snapshots/2026-12-01-midday"
+            snap.mkdir(parents=True)
+
+            # Batch 1: offload file_a.html and emit archive_stub.json
+            fa = snap / "file_a.html"
+            fa_bytes = b"<html>batch-one</html>\n"
+            fa.write_bytes(fa_bytes)
+            staged1 = offload.stage_offload_to_archive_branch(
+                repo,
+                (offload.OffloadCandidate("research/snapshots/2026-12-01-midday/file_a.html", len(fa_bytes), "research_snapshots"),),
+                branch="archive/editions",
+            )
+            offload.prune_verified_files(
+                repo,
+                branch="archive/editions",
+                manifest_path=staged1["manifest_path"],
+                commit_oid=staged1["commit_oid"],
+                emit_stubs=True,
+            )
+            stub_file = snap / "archive_stub.json"
+            self.assertTrue(stub_file.is_file())
+            self.assertEqual(offload.verify_archive_stub(repo, stub_file)["verified_files"], 1)
+
+            # Batch 2: offload file_b.html in the SAME directory -> MUST MERGE into existing archive_stub.json!
+            fb = snap / "file_b.html"
+            fb_bytes = b"<html>batch-two-merged</html>\n"
+            fb.write_bytes(fb_bytes)
+            staged2 = offload.stage_offload_to_archive_branch(
+                repo,
+                (offload.OffloadCandidate("research/snapshots/2026-12-01-midday/file_b.html", len(fb_bytes), "research_snapshots"),),
+                branch="archive/editions",
+            )
+            offload.prune_verified_files(
+                repo,
+                branch="archive/editions",
+                manifest_path=staged2["manifest_path"],
+                commit_oid=staged2["commit_oid"],
+                emit_stubs=True,
+            )
+            merged_stub = json.loads(stub_file.read_text(encoding="utf-8"))
+            self.assertEqual(sorted(merged_stub["files"]), ["file_a.html", "file_b.html"])
+            self.assertEqual(merged_stub["file_count"], 2)
+            self.assertEqual(merged_stub["total_bytes"], len(fa_bytes) + len(fb_bytes))
+            verified = offload.verify_archive_stub(repo, stub_file)
+            self.assertTrue(verified["verified"])
+            self.assertEqual(verified["verified_files"], 2)
+            self.assertEqual(verified["verified_bytes"], len(fa_bytes) + len(fb_bytes))
+
+            # 2. verify_archive_stub rejects intra-repo symlink even when passed as absolute path
+            link_stub = snap / "link_stub.json"
+            link_stub.symlink_to(stub_file)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                offload.verify_archive_stub(repo, link_stub)
+            link_stub.unlink()
+
+            good_stub = json.loads(stub_file.read_text(encoding="utf-8"))
+
+            # 3. Rejects commit_oid not reachable from refs/heads/{archive_branch} (e.g., main HEAD)
+            bad_commit = json.loads(json.dumps(good_stub))
+            bad_commit["commit_oid"] = _git(repo, "rev-parse", "HEAD")
+            stub_file.write_text(json.dumps(bad_commit), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "not reachable"):
+                offload.verify_archive_stub(repo, stub_file)
+
+            # 4. Rejects directory mismatch
+            bad_dir = json.loads(json.dumps(good_stub))
+            bad_dir["directory"] = "research/snapshots/other"
+            stub_file.write_text(json.dumps(bad_dir), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "directory mismatch"):
+                offload.verify_archive_stub(repo, stub_file)
+
+            # 5. Rejects file_count / total_bytes mismatch and bool values
+            for field, bad_val, pattern in (
+                ("file_count", 99, "file_count mismatch"),
+                ("total_bytes", 99999, "total_bytes mismatch"),
+                ("file_count", True, "file_count or total_bytes invalid"),
+                ("total_bytes", False, "file_count or total_bytes invalid"),
+            ):
+                with self.subTest(field=field, bad_val=bad_val):
+                    tampered = json.loads(json.dumps(good_stub))
+                    tampered[field] = bad_val
+                    stub_file.write_text(json.dumps(tampered), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, pattern):
+                        offload.verify_archive_stub(repo, stub_file)
+
+            bad_bool_bytes = json.loads(json.dumps(good_stub))
+            bad_bool_bytes["files"]["file_b.html"]["bytes"] = True
+            stub_file.write_text(json.dumps(bad_bool_bytes), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "entry invalid"):
+                offload.verify_archive_stub(repo, stub_file)
+
+            # 6. Rejects entry whose manifest_path doesn't list that file (manifest cross-check)
+            bad_manifest_ref = json.loads(json.dumps(good_stub))
+            bad_manifest_ref["files"]["file_a.html"].pop("manifest_path", None)
+            bad_manifest_ref["files"]["file_a.html"].pop("manifest_sha256", None)
+            bad_manifest_ref["files"]["file_a.html"].pop("commit_oid", None)
+            stub_file.write_text(json.dumps(bad_manifest_ref), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing from manifest"):
+                offload.verify_archive_stub(repo, stub_file)
+
+            stub_file.write_text(json.dumps(good_stub), encoding="utf-8")
+
+            # 7. Bounded streaming gzip scan tolerates a >32 MiB gzip bomb cleanly
+            bomb_path = repo / "research/bomb.json.gz"
+            with gzip.open(bomb_path, "wb", compresslevel=9) as gz:
+                for _ in range(34):
+                    gz.write(b"\x00" * (1024 * 1024))
+            scan = offload._scan_footprint_and_duplicates(repo)
+            bomb_rel = "research/bomb.json.gz"
+            self.assertIn(bomb_rel, scan["exact_sha_by_rel"])
+            # Bomb exceeds 32 MiB cap, so logical_sha falls back to exact_sha without OOM
+            self.assertEqual(scan["logical_sha_by_rel"][bomb_rel], scan["exact_sha_by_rel"][bomb_rel])
+
 
 class GCStateInputsArchiveGateTests(unittest.TestCase):
     def test_duplicate_detection_and_verify_archive_branch_safety_gate(self) -> None:

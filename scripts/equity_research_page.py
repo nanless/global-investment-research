@@ -741,8 +741,19 @@ def _trend_panel(snapshot):
     )
 
 
-def load_sector_driver_catalog(root: Path) -> dict:
-    sealed = json.loads((root / "equity/state/sector_drivers.json").read_text(encoding="utf-8"))
+SECTOR_DRIVERS_V2_CUTOVER = "2026-12-17_0000"
+
+
+def load_sector_driver_catalog(root: Path, *, edition_id: str | None = None) -> dict:
+    v1_path = root / "equity/state/sector_drivers.json"
+    v2_path = root / "equity/state/sector_drivers_v2.json"
+    use_v2 = (
+        v2_path.is_file()
+        and (edition_id is None or str(edition_id)[:15] >= SECTOR_DRIVERS_V2_CUTOVER)
+    )
+    if use_v2:
+        return json.loads(v2_path.read_text(encoding="utf-8"))
+    sealed = json.loads(v1_path.read_text(encoding="utf-8"))
     catalog = root / "equity/sector_driver_catalog.json"
     # A historical edition can have a sealed three-market input and a newer editorial catalog.
     if not sealed.get("csi_industries") and catalog.is_file():

@@ -1,0 +1,157 @@
+@layer tokens {
+/* ==========================================================================
+   Global Investment Research Portal — Financial Times x Linear x Koyfin
+   Pure System Fonts | 3-Namespace Color System | Light + Obsidian Dark | Print
+   ========================================================================== */
+:root {
+  --bg: #f7f5f0;
+  --surface: #ffffff;
+  --surface-subtle: #f1eee6;
+  --surface-warm: #f9f7f2;
+  --surface-elev: #ffffff;
+  --border: #e5e0d5;
+  --border-strong: #cfc8ba;
+  --ink: #171c26;
+  --ink-2: #3b4454;
+  --ink-3: #525b6c;
+  --ink-muted: #525b6c;
+  --link: #1e3a5f;
+  --accent: #1e3a5f;
+  --accent-strong: #162d4d;
+  --accent-soft: rgba(30, 58, 95, 0.08);
+  --accent-gold: #85550a;
+  --accent-gold-bg: #fbf6ea;
+  --accent-gold-brd: #e5d19e;
+  --accent-a: #982b2e;
+  --accent-a-bg: #f9f0f0;
+  --accent-a-brd: #dfbfc0;
+  --accent-hk: #0f6660;
+  --accent-hk-bg: #edf7f5;
+  --accent-hk-brd: #a8d9d2;
+  --accent-us: #1e3a5f;
+  --accent-us-bg: #eef3f9;
+  --accent-us-brd: #bccde2;
+  --accent-rates: #3b4a5e;
+  --accent-rates-bg: #f1f4f8;
+  --accent-rates-brd: #cbd5e1;
+  --accent-nonus: #5b3fa6;
+  --accent-nonus-bg: #f4f1fb;
+  --accent-nonus-brd: #cdc0ee;
+  --delta-up: #c23b2b;
+  --delta-dn: #146c34;
+  --stance-defend-ink: #92400e;
+  --stance-defend-bg: #fef3c7;
+  --stance-defend-brd: #f0cf85;
+  --stance-stop-ink: #881337;
+  --stance-stop-bg: #fdf2f4;
+  --stance-stop-brd: #f2b7c7;
+  --stance-watch-ink: #854d0e;
+  --stance-watch-bg: #fefce8;
+  --stance-watch-brd: #e8d47b;
+  --stance-go-ink: #115e59;
+  --stance-go-bg: #f0fdfa;
+  --stance-go-brd: #99e2d8;
+  --st-red: #b42336;
+  --st-red-bg: #fdf2f4;
+  --st-red-brd: #f2bcc6;
+  --st-red-txt: #881337;
+  --st-amber: #a15c07;
+  --st-amber-bg: #fff9eb;
+  --st-amber-brd: #eed08a;
+  --st-amber-txt: #854d0e;
+  --st-green: #0f6d54;
+  --st-green-bg: #eefaf5;
+  --st-green-brd: #9fdac4;
+  --st-green-txt: #0f5744;
+  --st-blue: #1e4b7a;
+  --st-blue-bg: #eef5fb;
+  --st-blue-brd: #b2cde8;
+  --st-blue-txt: #163d66;
+  --header-h: 61px;
+  --subnav-h: 0px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 18px 42px rgba(15, 23, 42, 0.14);
+  --read-scale: 1;
+  --font-serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "Iowan Old Style", Georgia, serif;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-num: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "PingFang SC", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Menlo", ui-monospace, Consolas, monospace;
+}
+/* Unified Subnav & Tool-Page Sticky Offset States */
+body.has-subnav { --subnav-h: 41px; }
+body.tool-page { --subnav-h: 0px; }
+/* Market Page Accent Overrides */
+body[data-market="gold"] { --accent: var(--accent-gold); }
+body[data-market="a-share"] { --accent: var(--accent-a); }
+body[data-market="hk-stock"] { --accent: var(--accent-hk); }
+body[data-market="us-stock"] { --accent: var(--accent-us); }
+/* Rich Obsidian Study — Zero Pure #000 Halation, Zero Blinding #fff Pills */
+[data-theme="dark"] {
+  --bg: #0e1117;
+  --surface: #151a23;
+  --surface-subtle: #1c2330;
+  --surface-warm: #181f2b;
+  --surface-elev: #212a3a;
+  --border: #263042;
+  --border-strong: #37455d;
+  --ink: #eceef2;
+  --ink-2: #c5cdd9;
+  --ink-3: #98a3b5;
+  --ink-muted: #98a3b5;
+  --link: #93c5fd;
+  --accent: #93c5fd;
+  --accent-strong: #93c5fd;
+  --accent-soft: rgba(147, 197, 253, 0.14);
+  --accent-gold: #eab308;
+  --accent-gold-bg: rgba(161, 98, 7, 0.18);
+  --accent-gold-brd: rgba(234, 179, 8, 0.34);
+  --accent-a: #f87171;
+  --accent-a-bg: rgba(159, 35, 38, 0.2);
+  --accent-a-brd: rgba(248, 113, 113, 0.34);
+  --accent-hk: #2dd4bf;
+  --accent-hk-bg: rgba(13, 105, 99, 0.2);
+  --accent-hk-brd: rgba(45, 212, 191, 0.34);
+  --accent-us: #93c5fd;
+  --accent-us-bg: rgba(30, 58, 95, 0.32);
+  --accent-us-brd: rgba(147, 197, 253, 0.36);
+  --accent-rates: #94a3b8;
+  --accent-rates-bg: rgba(148, 163, 184, 0.14);
+  --accent-rates-brd: rgba(148, 163, 184, 0.32);
+  --accent-nonus: #a78bfa;
+  --accent-nonus-bg: rgba(109, 40, 217, 0.2);
+  --accent-nonus-brd: rgba(167, 139, 250, 0.38);
+  --delta-up: #f87171;
+  --delta-dn: #34d399;
+  --stance-defend-ink: #fcd34d;
+  --stance-defend-bg: rgba(217, 119, 6, 0.16);
+  --stance-defend-brd: rgba(251, 191, 36, 0.36);
+  --stance-stop-ink: #fda4af;
+  --stance-stop-bg: rgba(190, 18, 60, 0.18);
+  --stance-stop-brd: rgba(251, 113, 133, 0.38);
+  --stance-watch-ink: #fde047;
+  --stance-watch-bg: rgba(202, 138, 4, 0.16);
+  --stance-watch-brd: rgba(250, 204, 21, 0.36);
+  --stance-go-ink: #5eead4;
+  --stance-go-bg: rgba(13, 148, 136, 0.18);
+  --stance-go-brd: rgba(45, 212, 191, 0.38);
+  --st-red-bg: rgba(190, 18, 60, 0.2);
+  --st-red-brd: rgba(251, 113, 133, 0.38);
+  --st-red-txt: #fda4af;
+  --st-amber-bg: rgba(180, 83, 9, 0.22);
+  --st-amber-brd: rgba(251, 191, 36, 0.38);
+  --st-amber-txt: #fde68a;
+  --st-green-bg: rgba(13, 148, 136, 0.2);
+  --st-green-brd: rgba(45, 212, 191, 0.38);
+  --st-green-txt: #99f6e4;
+  --st-blue-bg: rgba(30, 58, 95, 0.36);
+  --st-blue-brd: rgba(147, 197, 253, 0.4);
+  --st-blue-txt: #dbeafe;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.56);
+}
+}

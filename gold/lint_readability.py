@@ -25,6 +25,16 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.gir_core.ledger_checks import preserves_order
+from scripts.gir_core.time_cst import (
+    EDITION_REVISION_PATTERN,
+    FLEXIBLE_SLOT_EDITION_ID_RE,
+)
+
 from chart_input import load_gold_json, normalize_chart
 from entry_rules import CURRENT_RULES, LEGACY_RULES, rules_for_edition
 from edition_validation import (
@@ -224,8 +234,8 @@ KNOWN_DIRECTIVES = {
 ANY_DAILY_DIRECTIVE_RE = re.compile(r"<!--\s*(DAILY_[A-Z0-9_]+)\s*(.*?)\s*-->", re.DOTALL)
 EDITION_REVIEW_RE = re.compile(r"<!--\s*GOLD_EDITION_REVIEW\s+(.*?)\s*-->", re.DOTALL)
 MASTER_BASELINE_RE = re.compile(r"<!--\s*MASTER_BASELINE\s*(\{.*?\})\s*-->", re.DOTALL)
-DAILY_FILENAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{4})_.*黄金深度研报(?:_r(\d+))?\.md$")
-EDITION_ID_RE = re.compile(r"(\d{4}-\d{2}-\d{2})_(\d{4})(?:_r([1-9]\d*))?")
+DAILY_FILENAME_RE = re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}})_.*黄金深度研报{EDITION_REVISION_PATTERN}\.md$")
+EDITION_ID_RE = FLEXIBLE_SLOT_EDITION_ID_RE
 TIER_LABELS = ("红灯", "黄灯", "绿灯", "满格")
 GATE_COUNT_RE = re.compile(r"(?<!\d)([0-4])\s*[/／]\s*4(?!\d)")
 RED_LIGHT_CONFLICT_RE = re.compile(r"🟢|🟡|(?<!红)绿灯|黄灯|满格|允许新买|(?:新仓|新买|试仓)\s*[1-9]\d*(?:\.\d+)?\s*%")
@@ -1479,11 +1489,20 @@ def _load_gold_module(mod_name: str, file_path: Path):
         raise ImportError(f"Cannot load {file_path}")
     mod = importlib.util.module_from_spec(spec)
     prev = sys.modules.get("build_daily")
-    if mod_name == "build_report":
-        gold_daily = _load_gold_module("build_daily", BASE_DIR / "build_daily.py")
-        sys.modules["build_daily"] = gold_daily
+    had_spec_mod = spec.name in sys.modules
+    prev_spec_mod = sys.modules.get(spec.name)
     try:
+        sys.modules[spec.name] = mod
+        if mod_name == "build_report":
+            gold_daily = _load_gold_module("build_daily", BASE_DIR / "build_daily.py")
+            sys.modules["build_daily"] = gold_daily
         spec.loader.exec_module(mod)
+    except Exception:
+        if had_spec_mod:
+            sys.modules[spec.name] = prev_spec_mod
+        else:
+            sys.modules.pop(spec.name, None)
+        raise
     finally:
         if mod_name == "build_report":
             if prev is None:
@@ -1891,23 +1910,20 @@ def _check_svg_geometry(
         except Exception as exc:
             errors.append(f"[Gate 4 SVG 几何检失败] 无法加载 build_report.py: {exc}")
             return
-        prev_snap = br.SNAP
         try:
-            br.SNAP = master_snap
+            ctx = br.MasterReportContext.from_snapshot(master_snap)
             svg_items = [
-                ("Master图1", br.svg_chart_real_vs_nominal(1)),
-                ("Master图2", br.svg_chart_2026_bear_and_vacuum(2)),
-                ("Master图3", br.svg_chart_china_tax_channels(3)),
-                ("Master图4", br.svg_chart_48h_crash_and_weekend(4)),
-                ("Master图5", br.svg_chart_mechanical_clock_and_switch(5)),
-                ("Master图6", br.svg_chart_institutional_targets(6)),
-                ("Master图7", br.svg_chart_fx_and_cross_ratios(7)),
+                ("Master图1", br.svg_chart_real_vs_nominal(1, ctx=ctx)),
+                ("Master图2", br.svg_chart_2026_bear_and_vacuum(2, ctx=ctx)),
+                ("Master图3", br.svg_chart_china_tax_channels(3, ctx=ctx)),
+                ("Master图4", br.svg_chart_48h_crash_and_weekend(4, ctx=ctx)),
+                ("Master图5", br.svg_chart_mechanical_clock_and_switch(5, ctx=ctx)),
+                ("Master图6", br.svg_chart_institutional_targets(6, ctx=ctx)),
+                ("Master图7", br.svg_chart_fx_and_cross_ratios(7, ctx=ctx)),
             ]
         except Exception as exc:
             errors.append(f"[Gate 4 SVG 几何检失败] 主报告 SVG 渲染异常: {exc}")
             return
-        finally:
-            br.SNAP = prev_snap
     else:
         chart_kinds = (
             ("DAILY_CHART_TIMELINE", "render_chart_timeline"),
@@ -1977,13 +1993,28 @@ def check_rsi_artifacts(errors: list[str], warnings: list[str]) -> None:
 
     if RSI_METRICS_PATH.exists():
         try:
-            data = load_gold_json(RSI_METRICS_PATH.read_text(encoding="utf-8"))
-        except ValueError as e:
+            raw_bytes = RSI_METRICS_PATH.read_bytes()
+            data = load_gold_json(raw_bytes.decode("utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError) as e:
             errors.append(f"[RSI 账本损坏] daily/rsi_metrics.json JSON 非法: {e}")
             return
         runs = data.get("runs") if isinstance(data, dict) else None
         if not isinstance(runs, list) or not runs:
             errors.append("[RSI 账本缺项] daily/rsi_metrics.json 缺少非空 runs 数组")
+            return
+        try:
+            from scripts import review_evidence
+            rsi_resolved = RSI_METRICS_PATH.resolve()
+            if rsi_resolved.is_relative_to(_REPO_ROOT.resolve()):
+                rsi_root = _REPO_ROOT
+            elif len(rsi_resolved.parents) >= 3:
+                rsi_root = rsi_resolved.parents[2]
+            else:
+                rsi_root = rsi_resolved.parent
+            data = review_evidence.read_review_book(raw_bytes, root=rsi_root)
+            runs = data["runs"]
+        except (OSError, ValueError) as e:
+            errors.append(f"[RSI 账本损坏] daily/rsi_metrics.json CAS 签收校验失败: {e}")
             return
         seen_ids: set[str] = set()
         for idx, r in enumerate(runs):
@@ -2370,12 +2401,28 @@ def check_calendar_and_scorecard(errors: list[str], warnings: list[str]) -> None
         cl_top_key, cl_top_block = _extract_top_ledger_block(cl_raw, "GOLD_EDITION_CHANGELOG")
         if cl_top_key is not None and cl_top_key[:2] >= EDITORIAL_DEPTH_CUTOVER[:2]:
             errors.extend(_check_shfe_night_close(CHANGELOG_PATH.name, cl_top_block))
+        cl_order_keys = [
+            k for m in re.findall(r"<!--\s*GOLD_EDITION_CHANGELOG\s+(\S+)\s*-->", cl_raw)
+            if (k := _edition_key(m)) is not None
+        ]
+        if cl_order_keys and not preserves_order(sorted(cl_order_keys, reverse=True), cl_order_keys):
+            errors.append(f"[黄金刊期台账错] {CHANGELOG_PATH.name} 期号未按时间倒序排列")
 
     if AUDIT_LOG_PATH.exists():
         al_raw = AUDIT_LOG_PATH.read_text(encoding="utf-8")
         al_top_key, al_top_block = _extract_top_ledger_block(al_raw, "GOLD_EDITION_REVIEW")
         if al_top_key is not None and al_top_key[:2] >= EDITORIAL_DEPTH_CUTOVER[:2]:
             errors.extend(_check_shfe_night_close(AUDIT_LOG_PATH.name, al_top_block))
+        al_order_keys = []
+        for match in EDITION_REVIEW_RE.finditer(al_raw):
+            try:
+                rev_obj = load_gold_json(match[1])
+            except ValueError:
+                continue
+            if isinstance(rev_obj, dict) and (k := _edition_key(rev_obj.get("edition_id"))) is not None:
+                al_order_keys.append(k)
+        if al_order_keys and not preserves_order(sorted(al_order_keys, reverse=True), al_order_keys):
+            errors.append(f"[黄金核验台账错] {AUDIT_LOG_PATH.name} 核验记录未按时间倒序排列")
 
 
 def parse_args() -> argparse.Namespace:

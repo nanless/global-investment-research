@@ -6,8 +6,8 @@ from datetime import date, timedelta
 import math
 import random
 from statistics import NormalDist
-import time
 import unittest
+from unittest.mock import patch
 
 from scripts.models_v2 import promotion_gate, risk_cones, scoring
 
@@ -344,9 +344,34 @@ class FourTierRiskConesAndVixLogOUTests(unittest.TestCase):
         bars_600, pit_iv_600 = _make_ohlc_series(600, seed=101, drift=0.0025, garch=True)
 
         # Tier 1: N = 600, h = 5 (N_eff = 119 >= 20) -> Standardized Log-HAR-EWMA(+PIT IV) + DtACI
-        t0 = time.perf_counter()
-        tier1 = risk_cones.build_risk_cone(bars_600, horizon=5, implied_vol_series=pit_iv_600)
-        elapsed_s = time.perf_counter() - t0
+        # Verify deterministic O(T) IncrementalGramRidge op count (zero O(T^2) full-refit calls).
+        from scripts.models_v2 import multifactor_ridge as _mr
+
+        gram_ops = {"add": 0, "solve": 0, "resync": 0}
+        orig_add = _mr.IncrementalGramRidge.add
+        orig_solve = _mr.IncrementalGramRidge.solve
+        orig_resync = _mr.IncrementalGramRidge.resync
+
+        def _counted_add(gram_self, x, y):
+            gram_ops["add"] += 1
+            return orig_add(gram_self, x, y)
+
+        def _counted_solve(gram_self, *args, **kwargs):
+            gram_ops["solve"] += 1
+            return orig_solve(gram_self, *args, **kwargs)
+
+        def _counted_resync(gram_self):
+            gram_ops["resync"] += 1
+            return orig_resync(gram_self)
+
+        with (
+            patch.object(_mr.IncrementalGramRidge, "add", new=_counted_add),
+            patch.object(_mr.IncrementalGramRidge, "solve", new=_counted_solve),
+            patch.object(_mr.IncrementalGramRidge, "resync", new=_counted_resync),
+            patch.object(_mr, "fit_ridge", side_effect=AssertionError("Tier 1 must not call O(T^2) fit_ridge")),
+        ):
+            tier1 = risk_cones.build_risk_cone(bars_600, horizon=5, implied_vol_series=pit_iv_600)
+
         self.assertEqual(tier1["cone_tier"], "log_har_ewma_dtaci")
         self.assertEqual(tier1["tier_level"], 1)
         self.assertTrue(tier1["uses_pit_iv"])
@@ -356,7 +381,12 @@ class FourTierRiskConesAndVixLogOUTests(unittest.TestCase):
         self.assertAlmostEqual(tier1["evaluation"]["dtaci_sigma_mix"], 0.05 / 5.0, places=6)
         self.assertGreaterEqual(tier1["evaluation"]["coverage_80_pct"], 70.0)
         self.assertLessEqual(tier1["evaluation"]["coverage_80_pct"], 90.0)
-        self.assertLess(elapsed_s, 1.0, f"IncrementalGramRidge Tier 1 should be fast, took {elapsed_s:.3f}s")
+        # Expanding incremental Gram updates at most once per bar (strictly O(T), zero resyncs).
+        self.assertGreater(gram_ops["add"], 0)
+        self.assertLessEqual(gram_ops["add"], len(bars_600))
+        self.assertGreater(gram_ops["solve"], 0)
+        self.assertLessEqual(gram_ops["solve"], len(bars_600))
+        self.assertEqual(gram_ops["resync"], 0)
 
         # Tier 1 NEVER blends an unvalidated last-bar 0.30 * IV overlay even via walkforward_conformal_risk_cone!
         tier1_no_ov = risk_cones.walkforward_conformal_risk_cone(bars_600, horizon=5)

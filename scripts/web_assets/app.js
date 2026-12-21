@@ -8929,7 +8929,95 @@
     });
   }
 
+  function showPwaUpdateToast() {
+    if (typeof document === "undefined" || typeof document.getElementById !== "function") return;
+    let toast = document.getElementById("pwa-update-toast");
+    if (!toast && typeof document.createElement === "function") {
+      toast = document.createElement("div");
+      toast.id = "pwa-update-toast";
+      toast.className = "pwa-update-toast no-print";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pwa-toast-action";
+      btn.id = "pwa-toast-reload";
+      btn.textContent = "已加载最新期研报，点击刷新查看";
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "pwa-toast-close";
+      closeBtn.id = "pwa-toast-dismiss";
+      closeBtn.setAttribute("aria-label", "暂不刷新");
+      closeBtn.textContent = "✕";
+      toast.appendChild(btn);
+      toast.appendChild(closeBtn);
+      if (document.body) document.body.appendChild(toast);
+    }
+    if (!toast) return;
+    if (!toast.dataset.bound) {
+      toast.dataset.bound = "1";
+      const reloadBtn = toast.querySelector("#pwa-toast-reload");
+      const dismissBtn = toast.querySelector("#pwa-toast-dismiss");
+      if (reloadBtn) {
+        reloadBtn.addEventListener("click", function () {
+          if (typeof window !== "undefined" && window.location) {
+            window.location.reload();
+          }
+        });
+      }
+      if (dismissBtn) {
+        dismissBtn.addEventListener("click", function () {
+          toast.hidden = true;
+        });
+      }
+    }
+    toast.hidden = false;
+  }
+
+  function initPwaOfflineBanner() {
+    if (
+      typeof window === "undefined" ||
+      typeof document === "undefined" ||
+      typeof navigator === "undefined" ||
+      typeof document.getElementById !== "function"
+    ) {
+      return;
+    }
+    const syncBanner = function () {
+      const banner = document.getElementById("pwa-offline-banner");
+      if (!banner) return;
+      const swOfflineAside =
+        typeof document.querySelector === "function"
+          ? document.querySelector('body > aside[role="status"]') || document.querySelector('aside[role="status"]')
+          : null;
+      const isOffline = navigator.onLine === false;
+      if (isOffline) {
+        if (swOfflineAside && !swOfflineAside.hidden) {
+          banner.hidden = true;
+          return;
+        }
+        const txtEl = document.getElementById("pwa-offline-text");
+        const ed =
+          (document.body && typeof document.body.getAttribute === "function" && document.body.getAttribute("data-edition-id")) ||
+          (typeof banner.getAttribute === "function" && banner.getAttribute("data-cached-edition")) ||
+          "最近缓存期";
+        if (txtEl) {
+          txtEl.textContent = "当前处于离线模式 · 展示缓存期号 " + ed + "，恢复联网后请刷新核对最新数据。";
+        }
+        banner.hidden = false;
+      } else {
+        banner.hidden = true;
+      }
+    };
+    syncBanner();
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("online", syncBanner);
+      window.addEventListener("offline", syncBanner);
+    }
+  }
+
   function registerPwaServiceWorker() {
+    initPwaOfflineBanner();
     if (typeof window === "undefined" || typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
       return;
     }
@@ -8941,6 +9029,15 @@
       loc.hostname === "127.0.0.1" ||
       loc.hostname === "[::1]";
     if (!isSecure) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    if (typeof navigator.serviceWorker.addEventListener === "function") {
+      navigator.serviceWorker.addEventListener("message", function (event) {
+        const data = event && event.data;
+        if (data && data.type === "GIR_SW_UPDATED" && hadController) {
+          showPwaUpdateToast();
+        }
+      });
+    }
     const manifestLink = document.querySelector('link[rel="manifest"]');
     let swUrl = "sw.js";
     let scopeUrl = "./";

@@ -159,6 +159,40 @@ class SectorTrialTest(unittest.TestCase):
             history.french_table(archive("-99.99"), ",Agric")
         self.assertAlmostEqual(history.levels([100, -100])[-1], 99.99)
 
+    def test_unified_sector_drivers_v2_cutover_and_frozen_replay(self):
+        import hashlib
+
+        root = Path(__file__).resolve().parents[1]
+        v1_path = root / sector.DRIVERS
+        v2_path = root / sector.DRIVERS_V2
+        self.assertTrue(v2_path.is_file())
+        # Frozen v1 SHA-256 MUST remain intact for historical replay evidence.
+        self.assertTrue(hashlib.sha256(v1_path.read_bytes()).hexdigest().startswith("62bd881c"))
+        # Hardcoded CSI_WATCH duplication must be retired from equity_sector_challenger.py.
+        self.assertFalse(hasattr(sector, "CSI_WATCH"))
+
+        # Cutover routing: < 2026-12-17_0000 -> v1 (54), >= 2026-12-17_0000 -> v2 (65 + event_mechanism_links)
+        pre_doc = sector.load_sector_drivers(root, edition_id="2026-12-16_0730")
+        post_doc = sector.load_sector_drivers(root, edition_id="2026-12-17_0730")
+        self.assertEqual(len(pre_doc["industries"]), 54)
+        self.assertNotIn("csi_industries", pre_doc)
+        self.assertEqual(post_doc["schema_version"], 2)
+        self.assertEqual(len(post_doc["industries"]), 54)
+        self.assertEqual(len(post_doc["csi_industries"]), 11)
+        for row in post_doc["industries"] + post_doc["csi_industries"]:
+            links = row.get("event_mechanism_links")
+            self.assertIsInstance(links, list)
+            self.assertGreaterEqual(len(links), 1)
+            for link in links:
+                self.assertTrue(link.get("event_type"))
+                self.assertTrue(link.get("mechanism"))
+
+        # Legacy CSI watchlist resolves cleanly from v2 without breaking frozen sector_challenger replay!
+        legacy_csi = sector.legacy_csi_watchlist(root)
+        self.assertEqual(len(legacy_csi), 11)
+        checked = sector.check(root)
+        self.assertEqual(sum(len(g["sectors"]) for g in checked["groups"]), 65)
+
 
 if __name__ == "__main__":
     unittest.main()

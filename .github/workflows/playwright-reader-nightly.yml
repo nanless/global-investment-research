@@ -1,0 +1,65 @@
+name: Nightly Playwright Reader E2E
+
+on:
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "scripts/web_assets/**"
+      - "scripts/site_builder/**"
+      - "scripts/build_site.py"
+      - "tests/test_reader_interactions.py"
+      - ".github/workflows/playwright-reader-nightly.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playwright-reader-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright-reader:
+    name: Build Reader Site & Run Playwright E2E (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Cache PyMuPDF pip wheel
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-py312-playwright-1.52.0-pymupdf-1.27.2.3
+
+      - name: Install PDF evidence decoder
+        shell: bash
+        run: |
+          printf '%s\n' 'PyMuPDF==1.27.2.3 --hash=sha256:857842b4888827bd6155a1131341b2822a7ebe9a8c15a975fd7d490d7a64a30c' > "$RUNNER_TEMP/gir-evidence-requirements.txt"
+          python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/gir-evidence-requirements.txt"
+
+      - name: Build static site (reader profile)
+        run: python3 scripts/build_site.py --out "${{ runner.temp }}/site-reader" --profile reader
+
+      - name: Install Playwright and Chromium
+        shell: bash
+        run: |
+          python3 -m pip install playwright==1.52.0
+          python3 -m playwright install --with-deps chromium
+
+      - name: Run reader interaction & Playwright browser tests
+        env:
+          GIR_READER_PREVIEW: ${{ runner.temp }}/site-reader
+        run: python3 -m unittest -v tests/test_reader_interactions.py

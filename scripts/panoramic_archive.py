@@ -17,11 +17,13 @@ from tempfile import TemporaryDirectory
 if __package__:
     from . import freeze_research_inputs as freeze
     from .gir_core.cas import cas_path, checked_object_bytes, validate_sha256
+    from .gir_core.time_cst import EDITION_ID_RE
     from .panoramic_replay_audit import audited_run
     from .state_transaction import _storage, install_locked, state_read_lock, state_write_lock
 else:
     import freeze_research_inputs as freeze
     from gir_core.cas import cas_path, checked_object_bytes, validate_sha256
+    from gir_core.time_cst import EDITION_ID_RE
     from panoramic_replay_audit import audited_run
     from state_transaction import _storage, install_locked, state_read_lock, state_write_lock
 
@@ -55,7 +57,7 @@ def _published_shard_evidence(path, *, snapshots_dir=None, source_archive_dir=No
     if path.is_relative_to(source_archive_rel):
         tail = path.relative_to(source_archive_rel).parts
         return (len(tail) == 2 and tail[1] == "manifest.json"
-                and re.fullmatch(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r[1-9]\d*)?", tail[0]) is not None)
+                and EDITION_ID_RE.fullmatch(tail[0]) is not None)
     if not path.is_relative_to(snapshots_rel):
         return False
     tail = path.relative_to(snapshots_rel).parts

@@ -13,17 +13,45 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
+import sys
 from typing import Any
 
 from .json_io import canonical_bytes, sha256_bytes
 
-SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+SHA256_HEX_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 DEFAULT_MAX_CAS_BYTES = 32 * 1024 * 1024
+_DARWIN_SYSTEM_SYMLINKS = frozenset({Path("/var"), Path("/tmp"), Path("/etc")})
+
+
+def check_no_symlink_ancestors(path: Path, *, root: Path | None = None) -> None:
+    """Reject symlinks at `path` or any intermediate parent directory (up to `root` if given)."""
+    if root is not None:
+        base = root.resolve()
+        try:
+            rel = path.relative_to(root)
+        except ValueError:
+            try:
+                rel = path.relative_to(base)
+            except ValueError as exc:
+                raise ValueError(f"CAS path escapes root: {path}") from exc
+        if ".." in rel.parts:
+            raise ValueError(f"CAS path escapes root: {path}")
+        cur = base
+        for part in rel.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                raise ValueError(f"Refusing symlink in CAS path: {cur.name}")
+        return
+    for candidate in (path, *path.parents):
+        if candidate.is_symlink():
+            if sys.platform == "darwin" and candidate in _DARWIN_SYSTEM_SYMLINKS:
+                continue
+            raise ValueError(f"Refusing symlink in CAS path: {candidate.name}")
 
 
 def object_digest(path: Path) -> str | None:
     """Recognize canonical JSON and historical frozen text objects."""
-    match = re.fullmatch(r"([0-9a-f]{64})\.(?:json(?:\.gz)?|txt)", path.name)
+    match = re.fullmatch(r"\A([0-9a-f]{64})\.(?:json(?:\.gz)?|txt)\Z", path.name)
     return match[1] if match else None
 
 
@@ -32,11 +60,12 @@ def checked_object_bytes(
     *,
     disk: bytes | None = None,
     max_bytes: int = DEFAULT_MAX_CAS_BYTES,
+    root: Path | None = None,
 ) -> bytes:
     if type(max_bytes) is not int or max_bytes <= 0:
         raise ValueError(f"max_bytes must be a positive integer, got {max_bytes!r}")
-    if path.is_symlink():
-        raise ValueError(f"Refusing symlink CAS object: {path.name}")
+    if disk is None:
+        check_no_symlink_ancestors(path, root=root)
     expected = object_digest(path)
     if not expected:
         raise ValueError(f"Unrecognized content-addressed object: {path.name}")
@@ -63,7 +92,7 @@ def checked_object_bytes(
 
 
 def validate_sha256(digest: str) -> str:
-    if not isinstance(digest, str) or not SHA256_HEX_RE.match(digest):
+    if not isinstance(digest, str) or not SHA256_HEX_RE.fullmatch(digest):
         raise ValueError(f"Invalid SHA-256 digest: {digest!r}")
     return digest
 
@@ -76,29 +105,44 @@ def compress_json_gz(raw: bytes, *, compresslevel: int = 6) -> bytes:
     return buf.getvalue()
 
 
-def cas_path(folder: Path, digest: str, *, prefer_gz: bool = True) -> Path | None:
+def cas_path(folder: Path, digest: str, *, prefer_gz: bool = True, root: Path | None = None) -> Path | None:
     """Locate an existing CAS object (.json.gz or .json) for `digest`."""
     digest = validate_sha256(digest)
+    check_no_symlink_ancestors(folder, root=root)
     gz_path = folder / f"{digest}.json.gz"
     raw_path = folder / f"{digest}.json"
     candidates = (gz_path, raw_path) if prefer_gz else (raw_path, gz_path)
     for candidate in candidates:
-        if candidate.is_file() and not candidate.is_symlink():
+        if candidate.is_symlink():
+            raise ValueError(f"Refusing symlink CAS object: {candidate.name}")
+        if candidate.is_file():
             return candidate
     return None
 
 
-def read_cas_bytes(folder: Path, digest: str, *, max_bytes: int = DEFAULT_MAX_CAS_BYTES) -> bytes:
+def read_cas_bytes(
+    folder: Path,
+    digest: str,
+    *,
+    max_bytes: int = DEFAULT_MAX_CAS_BYTES,
+    root: Path | None = None,
+) -> bytes:
     """Read and SHA-256 verify uncompressed canonical bytes from .json.gz or .json."""
     digest = validate_sha256(digest)
-    target = cas_path(folder, digest, prefer_gz=True)
+    target = cas_path(folder, digest, prefer_gz=True, root=root)
     if target is None:
         raise FileNotFoundError(f"CAS object missing for {digest} in {folder}")
-    return checked_object_bytes(target, max_bytes=max_bytes)
+    return checked_object_bytes(target, max_bytes=max_bytes, root=root)
 
 
-def read_cas_json(folder: Path, digest: str, *, max_bytes: int = DEFAULT_MAX_CAS_BYTES) -> Any:
-    return json.loads(read_cas_bytes(folder, digest, max_bytes=max_bytes))
+def read_cas_json(
+    folder: Path,
+    digest: str,
+    *,
+    max_bytes: int = DEFAULT_MAX_CAS_BYTES,
+    root: Path | None = None,
+) -> Any:
+    return json.loads(read_cas_bytes(folder, digest, max_bytes=max_bytes, root=root))
 
 
 def write_cas_bytes(folder: Path, raw: bytes, *, compress: bool = True) -> tuple[str, Path, bytes]:

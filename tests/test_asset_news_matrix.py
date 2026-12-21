@@ -191,3 +191,27 @@ class AssetNewsMatrixTests(TestCase):
         self.assertEqual(unmatched, [])
         self.assertTrue(item["direction_eligible"])
         self.assertEqual(item["material_receipt_sha256"], path.stem)
+
+    def test_sector_drivers_v2_cutover_registers_65_sectors_and_links(self):
+        # Pre-cutover (2026-12-16_0730) keeps frozen sector_drivers.json (54 sectors).
+        self.assertIn("equity/state/sector_drivers.json", self.inventory["inventory_inputs"])
+        self.assertEqual(self.inventory["statistics"]["sector_catalogue"], 54)
+
+        # Post-cutover (>= 2026-12-17_0000) loads unified sector_drivers_v2.json (65 sectors + event_mechanism_links).
+        orig_read = matrix.read
+
+        def patched_read(root, relative):
+            doc = orig_read(root, relative)
+            if isinstance(doc, dict) and "edition_id" in doc:
+                doc = dict(doc)
+                doc["edition_id"] = "2026-12-17_0730"
+            return doc
+
+        with patch.object(matrix, "read", side_effect=patched_read):
+            post = matrix.build_matrix(ROOT, include_models=False)
+        self.assertIn("equity/state/sector_drivers_v2.json", post["inventory_inputs"])
+        self.assertEqual(post["statistics"]["sector_catalogue"], 65)
+        post_rows = {row["id"]: row for row in post["assets"]}
+        self.assertIn("sector:csi:能源", post_rows)
+        self.assertTrue(post_rows["sector:csi:能源"].get("event_mechanism_links"))
+        self.assertTrue(post_rows["sector:a-share:801010"].get("event_mechanism_links"))

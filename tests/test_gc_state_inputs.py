@@ -94,6 +94,38 @@ class GCStateInputsTests(unittest.TestCase):
             self.assertTrue(origin_snap.exists())
             self.assertTrue(post_snap.exists())
 
+    def test_gzipped_stock_accuracy_inputs_reachability_and_orphan_detection(self) -> None:
+        from scripts.gir_core import cas
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sai = root / "equity/state/stock_accuracy_inputs"
+            sci = root / "equity/state/stock_challenger_inputs"
+            sai.mkdir(parents=True)
+            sci.mkdir(parents=True)
+
+            child_sha, child_path, child_gz = cas.write_cas_json(sci, {"kind": "child-gz"}, compress=True)
+            child_path.write_bytes(child_gz)
+
+            parent_sha, parent_path, parent_gz = cas.write_cas_json(
+                sai, {"kind": "parent-gz", "dep": child_sha}, compress=True
+            )
+            parent_path.write_bytes(parent_gz)
+
+            _, orphan_path, orphan_gz = cas.write_cas_json(sai, {"kind": "orphan-gz"}, compress=True)
+            orphan_path.write_bytes(orphan_gz)
+
+            _write_json(root / "equity/state/stock_accuracy.json", {"inputs_sha256": parent_sha})
+
+            plan = gc.build_gc_plan(root)
+            self.assertEqual([o.path for o in plan.orphans], [orphan_path.resolve()])
+
+            applied = gc.apply_gc_plan(root)
+            self.assertEqual(len(applied.orphans), 1)
+            self.assertFalse(orphan_path.exists())
+            self.assertTrue(parent_path.exists())
+            self.assertTrue(child_path.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

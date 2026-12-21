@@ -28,6 +28,13 @@ from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.gir_core.ledger_checks import check_ledger_order, preserves_order
+from scripts.gir_core.time_cst import EDITION_ID_RE, EDITION_REVISION_PATTERN
+
 import edition_plan as _edition_plan_mod
 from edition_plan import MARKETS, calendar_rules, edition_plan, parse_edition_id
 from pdf_common import (
@@ -272,7 +279,9 @@ _GOLD_BASE_NEGATION_RE = re.compile(
     r"(?:严禁|禁止|切忌|不可|不得|暂不|不|非|不是|勿)(?:列为|标为|作为|当成|视为)?[\s“‘「\x22*_]*$"
 )
 _PERIOD_RE = re.compile(r"\d{4}_(?:0[1-9]|1[0-2])")
-_DAILY_NAME_RE = re.compile(r"(\d{4}-\d{2}-\d{2})_(\d{4})_(a_share|hk_stock|us_stock)(?:_r([2-9]|[1-9]\d+))?\.md")
+_DAILY_NAME_RE = re.compile(
+    rf"(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}})_(a_share|hk_stock|us_stock){EDITION_REVISION_PATTERN}\.md"
+)
 _REPORT_CUTOFF_RE = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?:\s|$)")
 _FLAGSHIP_CUTOFF_RE = re.compile(r"(\d{4}-\d{2}-\d{2}|\d{4}年\d{1,2}月\d{1,2}日) +(\d{2}:\d{2})(?!\d)")
 
@@ -1338,7 +1347,7 @@ def _scan_text_for_crypto_buy(label: str, text: str) -> list[str]:
 def _check_release_snapshot(gold: dict, state: dict, targets: list[Path]) -> list[str]:
     errors: list[str] = []
     edition_id = state.get("edition_id")
-    edition_key = parse_edition_id(edition_id)
+    edition_key = parse_edition_id(edition_id) if isinstance(edition_id, str) and EDITION_ID_RE.fullmatch(edition_id) else None
     if edition_key is None or parse_edition_id(gold.get("edition_id")) != edition_key:
         return ["Gate C1 失败：黄金与权益须声明同一有效 edition_id"]
     if any(parse_daily_sort_key(p)[:3] > edition_key for p in targets if not _detect_is_flagship(p)):
@@ -3858,7 +3867,7 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
                 sys.path.insert(0, str(root))
                 try:
                     from scripts.review_evidence import check_shared_review_history, read_review_book
-                    data = read_review_book(raw)
+                    data = read_review_book(raw, root=root)
                     check_shared_review_history(data, root=root)
                 finally:
                     sys.path.pop(0)
@@ -3967,6 +3976,10 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
             errs.extend(_check_retracted_facts(ledger.name, ledger_txt, skip_scorecard_col3=(ledger.name == "SCORECARD.md")))
             if ledger.name == "SCORECARD.md":
                 errs.extend(_reconcile_equity_scorecard(ledger_txt, as_of_dt=state_as_of_dt))
+            elif ledger.name == "CHANGELOG.md":
+                cl_dates = re.findall(r"^##\s+(\d{4}-\d{2}-\d{2})\b", ledger_txt, re.MULTILINE)
+                if cl_dates and not preserves_order(sorted(cl_dates, reverse=True), cl_dates):
+                    errs.append("Gate 4 失败：equity/daily/CHANGELOG.md 演进日志日期未按时间倒序排列")
             elif ledger.name == "INDEX.md" and state_ed_key and state_ed_key[:2] >= EDITORIAL_DEPTH_CUTOVER[:2]:
                 if str(st.get("edition_id") or "") > "2026-12-02_1800":
                     from edition_index_contract import synchronize_heading

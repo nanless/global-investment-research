@@ -1,3 +1,7 @@
+/* Auto-assembled from scripts/web_assets/css/*.css via scripts/site_builder/shell.py */
+@layer tokens, base, layout, components, charts, calculators, responsive;
+
+@layer tokens {
 /* ==========================================================================
    Global Investment Research Portal — Financial Times x Linear x Koyfin
    Pure System Fonts | 3-Namespace Color System | Light + Obsidian Dark | Print
@@ -83,7 +87,6 @@
 /* Unified Subnav & Tool-Page Sticky Offset States */
 body.has-subnav { --subnav-h: 41px; }
 body.tool-page { --subnav-h: 0px; }
-body.tool-page .subnav-bar { position: static; }
 /* Market Page Accent Overrides */
 body[data-market="gold"] { --accent: var(--accent-gold); }
 body[data-market="a-share"] { --accent: var(--accent-a); }
@@ -154,6 +157,9 @@ body[data-market="us-stock"] { --accent: var(--accent-us); }
   --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.36);
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.56);
 }
+}
+
+@layer base {
 /* Base Reset & Editorial Defaults */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -253,6 +259,9 @@ table td,
 .wcalc-val {
   font-family: var(--font-num);
 }
+}
+
+@layer layout {
 /* --------------------------------------------------------------------------
    1. Reading Progress Bar
    -------------------------------------------------------------------------- */
@@ -495,6 +504,7 @@ table td,
   padding-top: 6px;
   padding-bottom: 6px;
 }
+body.tool-page .subnav-bar { position: static; }
 .subnav-inner {
   max-width: 1280px;
   margin: 0 auto;
@@ -779,6 +789,9 @@ table td,
   letter-spacing: -0.01em;
 }
 .sec-sub { font-size: 12.5px; color: var(--ink-3); }
+}
+
+@layer components {
 /* --------------------------------------------------------------------------
    4. Executive Editorial Masthead & Cockpit Hero Deck
    -------------------------------------------------------------------------- */
@@ -2545,19 +2558,21 @@ body[data-market="us-stock"] .kpi-val { color: #93c5fd; }
 }
 .chk-txt { flex: 1 1 auto; }
 .callout-chk:has(.chk-inp:checked) .chk-txt { text-decoration: line-through; opacity: 0.6; }
-/* Dark Mode Overrides for Inline-Styled Gold Widgets */
-[data-theme="dark"] .verdict-card { background: var(--surface-elev) !important; color: var(--ink); }
-[data-theme="dark"] .verdict-headline { color: #f6d58a !important; }
-[data-theme="dark"] .verdict-risk { color: #fecaca; background: rgba(153, 27, 27, 0.36); }
-[data-theme="dark"] .sn-col-sig { background: rgba(6, 78, 59, 0.28); border-color: rgba(52, 211, 153, 0.34); color: var(--ink); }
-[data-theme="dark"] .sn-col-noi { background: var(--surface-subtle); border-color: var(--border); color: var(--ink); }
-[data-theme="dark"] .sn-col-sig .sn-col-head { background: #064e3b; color: #ecfdf5; }
-[data-theme="dark"] .sn-col-noi .sn-col-head { background: #2d384a; color: #f1f5f9; }
-[data-theme="dark"] .sn-col-body { color: var(--ink); }
-[data-theme="dark"] .sn-table td:first-child { background: rgba(6, 78, 59, 0.28) !important; color: var(--ink); }
-[data-theme="dark"] .sn-table td:last-child { background: var(--surface-subtle) !important; color: var(--ink); }
-[data-theme="dark"] .persona-card { background: var(--surface-elev) !important; color: var(--ink); }
-[data-theme="dark"] .persona-avoid { color: #fecaca; background: rgba(153, 27, 27, 0.36); }
+/* Dark Mode Overrides for Inline-Styled Gold Widgets (screen-only so @layer !important never beats @media print) */
+@media screen {
+  [data-theme="dark"] .verdict-card { background: var(--surface-elev) !important; color: var(--ink); }
+  [data-theme="dark"] .verdict-headline { color: #f6d58a !important; }
+  [data-theme="dark"] .verdict-risk { color: #fecaca; background: rgba(153, 27, 27, 0.36); }
+  [data-theme="dark"] .sn-col-sig { background: rgba(6, 78, 59, 0.28); border-color: rgba(52, 211, 153, 0.34); color: var(--ink); }
+  [data-theme="dark"] .sn-col-noi { background: var(--surface-subtle); border-color: var(--border); color: var(--ink); }
+  [data-theme="dark"] .sn-col-sig .sn-col-head { background: #064e3b; color: #ecfdf5; }
+  [data-theme="dark"] .sn-col-noi .sn-col-head { background: #2d384a; color: #f1f5f9; }
+  [data-theme="dark"] .sn-col-body { color: var(--ink); }
+  [data-theme="dark"] .sn-table td:first-child { background: rgba(6, 78, 59, 0.28) !important; color: var(--ink); }
+  [data-theme="dark"] .sn-table td:last-child { background: var(--surface-subtle) !important; color: var(--ink); }
+  [data-theme="dark"] .persona-card { background: var(--surface-elev) !important; color: var(--ink); }
+  [data-theme="dark"] .persona-avoid { color: #fecaca; background: rgba(153, 27, 27, 0.36); }
+}
 /* Responsive Tables with Pure-CSS Scroll Shadows */
 .table-wrap {
   margin: 16px 0 18px 0;
@@ -3870,7 +3885,6 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
   padding: 0 4px;
   white-space: nowrap;
 }
-.dossier-dialog .kline-diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dossier-head {
   display: flex;
   align-items: flex-start;
@@ -5356,6 +5370,64 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
     transition-duration: 0.01ms !important;
   }
 }
+
+/* PWA Offline Banner & Service Worker Update Toast */
+.pwa-offline-banner {
+  background: var(--st-amber-bg);
+  color: var(--st-amber-txt);
+  border-bottom: 1px solid var(--st-amber-brd);
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.pwa-update-toast {
+  position: fixed;
+  right: 18px;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  z-index: 160;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 6px 10px 6px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elev);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+.pwa-toast-action {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  min-height: 40px;
+  padding: 6px 4px;
+  text-align: left;
+  cursor: pointer;
+}
+.pwa-toast-action:hover { text-decoration: underline; }
+.pwa-toast-close {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+  min-width: 40px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.pwa-toast-close:hover { background: var(--border); color: var(--ink); }
+}
+
+@layer charts {
 /* --------------------------------------------------------------------------
    19B. Multi-Index Matrix, Crisis Ribbon, K-Line Terminal, Wallet Calc,
         Watchlist, 27-Pair A/H Matrix & QDII Breakeven Calculator
@@ -5683,6 +5755,7 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
   color: var(--ink-3);
 }
 .kline-diag-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.dossier-dialog .kline-diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kline-diag-pill {
   padding: 7px 9px;
   border-radius: var(--radius-sm);
@@ -6958,15 +7031,19 @@ main.factor-page { width: 100%; min-width: 0; padding-inline: clamp(.75rem, 3vw,
 .asset-matrix #asset-news-index { min-width: 0; table-layout: fixed; }
 #asset-news-index :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
 #asset-news-index .asset-identity-column { width: 12rem; }
-#asset-news-index thead th { color: var(--ink) !important; }
+@media screen {
+  #asset-news-index thead th { color: var(--ink) !important; }
+}
 #asset-news-index tbody th { font-size: .94rem; }
 #asset-news-index td details[open] { min-width: 0; }
 #asset-news-index .brief-event:first-child { margin-top: 0; }
 #asset-news-index .asset-observed-quote { margin-bottom: .6rem; }
 /* The accuracy comparisons must remain legible with both site palettes. */
-.factor-page :is(#challengers, [id^="candidate-"]) .data-table thead th {
-  background: var(--surface-subtle);
-  color: var(--ink) !important;
+@media screen {
+  .factor-page :is(#challengers, [id^="candidate-"]) .data-table thead th {
+    background: var(--surface-subtle);
+    color: var(--ink) !important;
+  }
 }
 .candidate-comparison { margin: 1.3rem 0; }
 .candidate-comparison figcaption { margin-bottom: .6rem; font-weight: 650; }
@@ -7080,7 +7157,9 @@ main.factor-page { width: 100%; min-width: 0; padding-inline: clamp(.75rem, 3vw,
   font-size: .88rem;
 }
 .market-report-toc { margin-top: .6rem; }
-.market-report .data-table thead th { background: var(--surface-subtle); color: var(--ink) !important; }
+@media screen {
+  .market-report .data-table thead th { background: var(--surface-subtle); color: var(--ink) !important; }
+}
 .market-report-impact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .market-report-impact {
   min-width: 0;
@@ -7630,6 +7709,9 @@ summary:focus-visible {
 .brief-dossier-row { display: grid; grid-template-columns: 5.5rem 1fr; gap: 0.45rem; margin: 0.22rem 0; }
 .brief-dossier-row dt { font-weight: 600; color: var(--text-muted, #475569); }
 .brief-dossier-row dd { margin: 0; }
+}
+
+@layer calculators {
 /* ==========================================================================
    Phase P3: Household Actuarial Calculators & NAV Tier Badges
    ========================================================================== */
@@ -8134,7 +8216,9 @@ summary:focus-visible {
   border-color: rgba(52, 211, 153, 0.5);
   color: #6ee7b7;
 }
+}
 
+@layer responsive {
 /* ==========================================================================
    Unified Responsive Breakpoints (Strict Descending Cascade)
    ========================================================================== */
@@ -8396,6 +8480,7 @@ summary:focus-visible {
   [data-theme="dark"] .mobile-tabbar { background: rgba(21, 26, 35, 0.92); border-top-color: var(--border); }
   .back-to-top { width: 44px; height: 44px; right: 10px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
   .back-to-top.visible { opacity: 0.78; }
+  .pwa-update-toast { right: 12px; bottom: calc(128px + env(safe-area-inset-bottom, 0px)); }
   .kbd-hint { display: none; }
   .search-input { padding-right: 34px; }
   .search-clear { right: 8px; }
@@ -8974,4 +9059,5 @@ body.special-report {
   background: var(--surface, #ffffff);
   border: 1px solid var(--border, #e2e8f0);
   border-radius: 8px;
+}
 }

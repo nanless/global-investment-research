@@ -27,12 +27,14 @@ from typing import Any, Callable, Iterator, TypeVar
 if __package__:
     from . import edition_research, edition_run, pages_release
     from .gir_core.gold_authorization import GOLD_ACTIVE_TIERS, GOLD_HALT_TIER
+    from .gir_core.time_cst import EDITION_REVISION_PATTERN
     from .state_transaction import state_read_lock, state_write_lock
 else:
     import edition_research
     import edition_run
     import pages_release
     from gir_core.gold_authorization import GOLD_ACTIVE_TIERS, GOLD_HALT_TIER
+    from gir_core.time_cst import EDITION_REVISION_PATTERN
     from state_transaction import state_read_lock, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -69,7 +71,7 @@ EXTENDED_EQUITY_STATE_FILES = (
 )
 GOLD_MASTER = "黄金跨世纪周期与2026-2030终审研究报告"
 CST = timezone(timedelta(hours=8))
-GOLD_DAILY_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(\d{4})_.*黄金深度研报(?:_r(\d+))?\.md$")
+GOLD_DAILY_RE = re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}})_.*黄金深度研报{EDITION_REVISION_PATTERN}\.md$")
 _T = TypeVar("_T")
 _TRANSIENT_NET_RE = re.compile(
     r"HTTP 50[0234]|timeout|timed out|connection reset|TLS|EOF|Could not resolve",
@@ -1679,9 +1681,7 @@ def _push_main(
             and (prebuilt / "index.html").is_file()
         ):
             if prebuilt != output:
-                if output.exists():
-                    shutil.rmtree(output)
-                shutil.copytree(prebuilt, output)
+                _replace_tree_atomic(prebuilt, output)
             print(
                 f"[git] Reusing pre-validated tree {commit_tree[:12]} for commit {commit[:12]} "
                 f"before push {attempt}/2."
@@ -2021,6 +2021,46 @@ def _exchange_preview(incoming: Path, previous: Path) -> bool:
     raise OSError(code, os.strerror(code), str(previous))
 
 
+_IGNORED_SITE_NAMES = frozenset({".DS_Store"})
+
+
+def _ignore_site_junk(_src: str, names: list[str]) -> set[str]:
+    return {name for name in names if name in _IGNORED_SITE_NAMES}
+
+
+def _replace_tree_atomic(source: Path, dest: Path) -> None:
+    """Copy a validated site tree into a sibling temp dir and atomically swap into dest."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix=f".tmp_swap_{dest.name}_", dir=dest.parent))
+    staged, displaced = scratch / "incoming", scratch / "previous"
+    installed = False
+    try:
+        shutil.copytree(source, staged, ignore=_ignore_site_junk)
+        if dest.exists() or dest.is_symlink():
+            if dest.is_dir() and not dest.is_symlink() and _exchange_preview(staged, dest):
+                installed = True
+                return
+            dest.rename(displaced)
+            try:
+                staged.rename(dest)
+            except BaseException:
+                if (displaced.exists() or displaced.is_symlink()) and not (dest.exists() or dest.is_symlink()):
+                    try:
+                        displaced.rename(dest)
+                    except OSError as exc:
+                        raise RuntimeError(
+                            f"Previous output kept at {displaced} after unable to restore {dest}"
+                        ) from exc
+                raise
+            installed = True
+        else:
+            staged.rename(dest)
+            installed = True
+    finally:
+        if installed or not (displaced.exists() or displaced.is_symlink()):
+            shutil.rmtree(scratch, ignore_errors=True)
+
+
 def _preview_swap() -> Path:
     return SITE_DIR.parent / f".tmp_gir_preview_{SITE_DIR.name}"
 
@@ -2031,6 +2071,8 @@ def _preview_digest(folder: Path) -> str | None:
         return None
     digest = sha256()
     for path in sorted(folder.rglob("*")):
+        if path.name in _IGNORED_SITE_NAMES:
+            continue
         if path.is_symlink() or not (path.is_file() or path.is_dir()):
             return None
         if path.is_file():
@@ -2049,7 +2091,7 @@ def _recover_preview() -> None:
         backups = [tmp for tmp in SITE_DIR.parent.glob(".tmp_site_*")
                    if re.fullmatch(r"\.tmp_site_[a-z0-9_]{8}", tmp.name)
                    and tmp.is_dir() and not tmp.is_symlink()
-                   and {child.name for child in tmp.iterdir()} <= {"previous", "incoming"}
+                   and {child.name for child in tmp.iterdir() if child.name not in _IGNORED_SITE_NAMES} <= {"previous", "incoming"}
                    and not (tmp / "previous").is_symlink() and (tmp / "previous/index.html").is_file()]
         if not backups:
             return
@@ -2057,9 +2099,11 @@ def _recover_preview() -> None:
             raise RuntimeError("Multiple displaced previews found; preserve them and select the prior version.")
         backups[0].rename(swap)
     if swap.is_symlink() or not swap.is_dir() or any(
-        child.is_symlink() or not (
-            (child.name in {"incoming", "previous"} and child.is_dir())
-            or (child.name == "ready.json" and child.is_file())
+        child.name not in _IGNORED_SITE_NAMES and (
+            child.is_symlink() or not (
+                (child.name in {"incoming", "previous"} and child.is_dir())
+                or (child.name == "ready.json" and child.is_file())
+            )
         ) for child in swap.iterdir()
     ):
         raise RuntimeError(f"Unrecognized preview recovery directory: {swap}")
@@ -2094,7 +2138,7 @@ def _install_site(output: Path) -> None:
     swap.mkdir(mode=0o700)
     incoming, previous = swap / "incoming", swap / "previous"
     try:
-        shutil.copytree(output, incoming)
+        shutil.copytree(output, incoming, ignore=_ignore_site_junk)
         digest = _preview_digest(incoming)
         if digest is None:
             raise RuntimeError("The validated preview has no readable homepage or contains a non-regular file.")

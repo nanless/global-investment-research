@@ -37,6 +37,7 @@ class EditionResearchTests(unittest.TestCase):
                                                   "--us-stock", "2026-11-27"])
         self.assertEqual(reg["preopen-register"], ["equity_forward_trial.py", "register", "--eligible-only", "--allow-legacy-v1-write"])
         self.assertEqual(reg["equity-register"], ["equity_forward_trial.py", "register", "--eligible-only", "--allow-legacy-v1-write"])
+        self.assertEqual(reg["capture-inputs"], ["freeze_research_inputs.py", "--capture", "--edition", EDITION])
         noon = datetime.fromisoformat("2026-11-30T11:30:00+08:00")
         self.assertEqual(runs.commands(EDITION, noon, {})["industries"][-1], "2026-11-27")
         with self.assertRaises(ValueError):

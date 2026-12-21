@@ -9,7 +9,6 @@ from pathlib import Path
 import random
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -109,34 +108,76 @@ class TestIncrementalGramRidge(unittest.TestCase):
         beta_true = [0.05] + [rng.uniform(-0.5, 0.5) for _ in range(p - 1)]
         y = [sum(a * b for a, b in zip(row, beta_true)) + rng.gauss(0.0, 0.2) for row in X]
 
-        t0 = time.perf_counter()
-        brute_weights = [
-            mr.fit_ridge(X[i - window + 1 : i + 1], y[i - window + 1 : i + 1], alpha=15.0)
-            for i in range(window - 1, n_obs)
-        ]
-        t_brute = time.perf_counter() - t0
+        brute_steps = n_obs - window + 1
+        brute_cholesky_calls = 0
+        orig_cholesky = mr.cholesky_solve
 
-        t0 = time.perf_counter()
+        def counted_cholesky(matrix, rhs):
+            nonlocal brute_cholesky_calls
+            brute_cholesky_calls += 1
+            return orig_cholesky(matrix, rhs)
+
+        with patch.object(mr, "cholesky_solve", side_effect=counted_cholesky):
+            brute_weights = [
+                mr.fit_ridge(X[i - window + 1 : i + 1], y[i - window + 1 : i + 1], alpha=15.0)
+                for i in range(window - 1, n_obs)
+            ]
+        # Full O(T * W * p^2) refit touches `window` rows on every rolling origin.
+        brute_row_gram_ops = brute_steps * window
+
         gram = mr.IncrementalGramRidge(p, alpha=15.0, window=window, resync_interval=250)
+        rank1_ops = 0
+        resync_row_ops = 0
+        inc_cholesky_calls = 0
+        orig_rank1 = gram._rank1_update
+        orig_resync = gram.resync
+
+        def counted_rank1(x_vals, y_val, sign):
+            nonlocal rank1_ops
+            rank1_ops += 1
+            return orig_rank1(x_vals, y_val, sign)
+
+        def counted_resync():
+            nonlocal resync_row_ops
+            resync_row_ops += len(gram._history)
+            return orig_resync()
+
+        def counted_inc_cholesky(matrix, rhs):
+            nonlocal inc_cholesky_calls
+            inc_cholesky_calls += 1
+            return orig_cholesky(matrix, rhs)
+
         inc_weights: list[list[float]] = []
-        for i in range(n_obs):
-            gram.add(X[i], y[i])
-            if i >= window - 1:
-                inc_weights.append(gram.solve())
-        t_inc = time.perf_counter() - t0
+        with (
+            patch.object(gram, "_rank1_update", side_effect=counted_rank1),
+            patch.object(gram, "resync", side_effect=counted_resync),
+            patch.object(mr, "cholesky_solve", side_effect=counted_inc_cholesky),
+        ):
+            for i in range(n_obs):
+                gram.add(X[i], y[i])
+                if i >= window - 1:
+                    inc_weights.append(gram.solve())
 
         max_diff = max(
             abs(a - b)
             for w1, w2 in zip(brute_weights, inc_weights)
             for a, b in zip(w1, w2)
         )
-        speedup = t_brute / max(t_inc, 1e-9)
+        inc_row_gram_ops = rank1_ops + resync_row_ops
+        op_reduction = brute_row_gram_ops / inc_row_gram_ops
+
         self.assertLess(max_diff, 1e-10, f"max_abs_diff={max_diff}")
+        self.assertEqual(brute_cholesky_calls, brute_steps)
+        self.assertEqual(inc_cholesky_calls, brute_steps)
+        # Exactly N additions + (N - W) evictions = 1000 O(p^2) rank-1 updates + 1 periodic resync (200 rows)
+        self.assertEqual(rank1_ops, n_obs + (n_obs - window))
+        self.assertEqual(gram.resync_count, (n_obs - window) // 250)
+        self.assertEqual(resync_row_ops, gram.resync_count * window)
         self.assertGreaterEqual(
-            speedup,
-            5.0,
-            f"Expected >=5x speedup on N={n_obs}, W={window}, p={p}; got {speedup:.2f}x "
-            f"(brute={t_brute*1000:.1f}ms, inc={t_inc*1000:.1f}ms)",
+            op_reduction,
+            50.0,
+            f"Expected >=50x deterministic Gram row-op reduction on N={n_obs}, W={window}, p={p}; "
+            f"got {op_reduction:.2f}x (brute={brute_row_gram_ops}, inc={inc_row_gram_ops})",
         )
 
     def test_small_window_outlier_eviction_triggers_resync_and_stays_exact(self) -> None:

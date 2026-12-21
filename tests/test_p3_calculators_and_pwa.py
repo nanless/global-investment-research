@@ -656,6 +656,141 @@ Promise.all([runScenario(true), runScenario(false)]).then((out) => console.log(J
             self.assertIn("https://example.github.io/gir/", without_index["nestedBody"])
             self.assertIn("离线", without_index["nestedBody"])
 
+    def test_pwa_resilience_allsettled_precache_update_toast_offline_banner_and_css_layers(self) -> None:
+        from scripts.site_builder import config as sb_config, pwa as sb_pwa, shell as sb_shell
+
+        # 1. CSS @layer partials assemble byte-for-byte identically to scripts/web_assets/app.css
+        css_dir = REPO_ROOT / "scripts" / "web_assets" / "css"
+        self.assertTrue(css_dir.is_dir())
+        for layer_name, fname in sb_config.CSS_LAYER_FILES:
+            part = css_dir / fname
+            self.assertTrue(part.is_file(), f"Missing CSS layer partial {fname}")
+            self.assertIn(f"@layer {layer_name}", part.read_text(encoding="utf-8"))
+        assembled = sb_shell.assemble_app_css(css_dir)
+        synced = (REPO_ROOT / "scripts" / "web_assets" / "app.css").read_text(encoding="utf-8")
+        self.assertEqual(assembled, synced, "scripts/web_assets/app.css is out of sync with scripts/web_assets/css/*.css")
+        self.assertIn("@layer tokens, base, layout, components, charts, calculators, responsive;", assembled)
+
+        # 2. Shell HTML contains Chinese-only offline banner & SW update toast hooks
+        idx_html = (self.reader_dir / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="pwa-offline-banner"', idx_html)
+        self.assertIn("当前处于离线模式 · 展示缓存期号", idx_html)
+        self.assertIn('id="pwa-update-toast"', idx_html)
+        self.assertIn("已加载最新期研报，点击刷新查看", idx_html)
+
+        # 3. sw.js uses Promise.allSettled for precaching and broadcasts GIR_SW_UPDATED on activate
+        sw_txt = sb_pwa.render_service_worker_js(edition_id="2026-12-21_1800", site_profile="reader", asset_hash="abcd1234")
+        self.assertIn("Promise.allSettled", sw_txt)
+        self.assertNotIn("cache.addAll", sw_txt)
+        self.assertIn('type: "GIR_SW_UPDATED"', sw_txt)
+        self.assertIn("version: CACHE_NAME", sw_txt)
+
+        # 4. app.js listens for GIR_SW_UPDATED and offline banner events
+        app_js = APP_JS_PATH.read_text(encoding="utf-8")
+        self.assertIn("GIR_SW_UPDATED", app_js)
+        self.assertIn("已加载最新期研报，点击刷新查看", app_js)
+        self.assertIn("当前处于离线模式 · 展示缓存期号 ", app_js)
+
+        node = shutil.which("node")
+        if node:
+            chk_app = subprocess.run([node, "--check", str(APP_JS_PATH)], capture_output=True, text=True)
+            self.assertEqual(chk_app.returncode, 0, chk_app.stderr)
+
+            # Verify partial precache failure does NOT fail install AND activate broadcasts GIR_SW_UPDATED
+            sim_resilience = r"""
+const vm = require("vm");
+const swCode = process.argv[1];
+const listeners = {};
+let skipped = false;
+let claimed = false;
+const posted = [];
+const added = [];
+const sandbox = {
+  URL,
+  Response,
+  Promise,
+  caches: {
+    open: async () => ({
+      async add(u) {
+        if (u.includes("icon-512.png")) throw new Error("transient 502");
+        added.push(u);
+      },
+    }),
+    keys: async () => ["gir-pwa-old-reader-00000000-static"],
+    delete: async () => true,
+  },
+  fetch: async () => new Response("ok"),
+  self: {
+    location: new URL("https://example.github.io/gir/sw.js"),
+    addEventListener(type, fn) { listeners[type] = fn; },
+    skipWaiting: async () => { skipped = true; },
+    clients: {
+      claim: async () => { claimed = true; },
+      matchAll: async () => [{ postMessage(msg) { posted.push(msg); } }],
+    },
+  },
+};
+vm.runInNewContext(swCode, sandbox);
+(async () => {
+  let installP, activateP;
+  listeners.install({ waitUntil(p) { installP = p; } });
+  await installP;
+  listeners.activate({ waitUntil(p) { activateP = p; } });
+  await activateP;
+  console.log(JSON.stringify({ skipped, claimed, posted, addedCount: added.length }));
+})();
+"""
+            run = subprocess.run([node, "-e", sim_resilience, sw_txt], capture_output=True, text=True, check=True)
+            out = json.loads(run.stdout)
+            self.assertTrue(out["skipped"])
+            self.assertTrue(out["claimed"])
+            self.assertGreaterEqual(out["addedCount"], 8)
+            self.assertEqual(len(out["posted"]), 1)
+            self.assertEqual(out["posted"][0]["type"], "GIR_SW_UPDATED")
+            self.assertEqual(out["posted"][0]["version"], "gir-pwa-2026-12-21_1800-reader-abcd1234")
+
+            # First-visit install (no prior gir-pwa-* caches) must NOT broadcast GIR_SW_UPDATED
+            sim_first_visit = sim_resilience.replace(
+                'keys: async () => ["gir-pwa-old-reader-00000000-static"]',
+                "keys: async () => []",
+            )
+            run_first = subprocess.run([node, "-e", sim_first_visit, sw_txt], capture_output=True, text=True, check=True)
+            out_first = json.loads(run_first.stdout)
+            self.assertTrue(out_first["skipped"])
+            self.assertTrue(out_first["claimed"])
+            self.assertEqual(out_first["posted"], [])
+
+        # 5. CSS @layer cascade fixes: tool-page subnav, dossier 2-col grid, screen-only dark !important, safe-area toast
+        tokens_css = (css_dir / "01-tokens.css").read_text(encoding="utf-8")
+        layout_css = (css_dir / "03-layout.css").read_text(encoding="utf-8")
+        comp_css = (css_dir / "04-components.css").read_text(encoding="utf-8")
+        charts_css = (css_dir / "05-charts.css").read_text(encoding="utf-8")
+
+        self.assertNotIn("body.tool-page .subnav-bar", tokens_css)
+        self.assertGreater(
+            layout_css.index("body.tool-page .subnav-bar { position: static; }"),
+            layout_css.index(".subnav-bar {"),
+        )
+        self.assertNotIn(".dossier-dialog .kline-diag-grid", comp_css)
+        self.assertGreater(
+            charts_css.index(".dossier-dialog .kline-diag-grid"),
+            charts_css.index(".kline-diag-grid {"),
+        )
+        self.assertIn("bottom: calc(72px + env(safe-area-inset-bottom, 0px));", comp_css)
+        self.assertIn("@media screen {\n  [data-theme=\"dark\"] .verdict-card", comp_css)
+        self.assertIn("@media screen {\n  #asset-news-index thead th { color: var(--ink) !important; }\n}", charts_css)
+        self.assertIn("@media screen {\n  .market-report .data-table thead th", charts_css)
+
+        # 6. app.js first-visit controller guard & offline-banner deduplication
+        self.assertIn("const hadController = Boolean(navigator.serviceWorker.controller);", app_js)
+        self.assertIn('data.type === "GIR_SW_UPDATED" && hadController', app_js)
+        self.assertIn('aside[role="status"]', app_js)
+
+        # 7. Every built page carries data-edition-id on <body> for #pwa-offline-banner
+        for rel in ("index.html", "etfs.html", "screener.html", "charts.html", "channels.html", "guide.html", "scorecard.html", "archive.html", "reports/gold.html", "daily/gold-latest.html"):
+            page_txt = (self.reader_dir / rel).read_text(encoding="utf-8")
+            self.assertRegex(page_txt, r'<body\b[^>]*\bdata-edition-id="[^"]+"', f"Missing data-edition-id on {rel}")
+
 
 if __name__ == "__main__":
     unittest.main()

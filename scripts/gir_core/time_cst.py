@@ -12,7 +12,9 @@ HK = ZoneInfo("Asia/Hong_Kong")
 LONDON = ZoneInfo("Europe/London")
 UTC = timezone.utc
 
-EDITION_ID_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(0730|1130|1800)(?:_r([1-9]\d*))?$")
+EDITION_REVISION_PATTERN = r"(?:_r([2-9]|[1-9]\d+))?"
+EDITION_ID_RE = re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(0730|1130|1800){EDITION_REVISION_PATTERN}$")
+FLEXIBLE_SLOT_EDITION_ID_RE = re.compile(rf"^(\d{{4}}-\d{{2}}-\d{{2}})_(\d{{4}}){EDITION_REVISION_PATTERN}$")
 
 
 def now_cst() -> datetime:

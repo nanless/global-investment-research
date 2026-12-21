@@ -24,18 +24,33 @@ from uuid import uuid4
 
 if __package__:
     from . import edition_coordination as coordination, pages_release, review_evidence
-    from .gir_core.time_cst import edition_window
+    from .gir_core.git_env import (
+        STRIPPED_GITHUB_AUTH_VARS,
+        STRIPPED_GIT_ENV_VARS,
+        clean_git_env,
+        github_repository_from_remote,
+    )
+    from .gir_core.ledger_checks import preserves_order as _preserves_order
+    from .gir_core.ledger_checks import preserves_partitioned_order as _preserves_partitioned_order
+    from .gir_core.time_cst import EDITION_ID_RE as EDITION_RE, edition_window
     from .state_transaction import state_read_lock
 else:
     import edition_coordination as coordination
     import pages_release
     import review_evidence
-    from gir_core.time_cst import edition_window
+    from gir_core.git_env import (
+        STRIPPED_GITHUB_AUTH_VARS,
+        STRIPPED_GIT_ENV_VARS,
+        clean_git_env,
+        github_repository_from_remote,
+    )
+    from gir_core.ledger_checks import preserves_order as _preserves_order
+    from gir_core.ledger_checks import preserves_partitioned_order as _preserves_partitioned_order
+    from gir_core.time_cst import EDITION_ID_RE as EDITION_RE, edition_window
     from state_transaction import state_read_lock
 
 ROOT = Path(__file__).resolve().parent.parent
 BEIJING = timezone(timedelta(hours=8))
-EDITION_RE = re.compile(r"(\d{4}-\d{2}-\d{2})_(0730|1130|1800)(?:_r([2-9]|[1-9]\d+))?")
 PHASES = ("research", "gold", "equity", "publish")
 GOLD_HISTORY_LEDGERS = ("gold/daily/AUDIT_LOG.md", "gold/daily/CHANGELOG.md")
 SCHEDULED_RUNTIME_PATHS = (
@@ -57,16 +72,7 @@ REPOSITORY_RE = re.compile(r"[\w.-]+/[\w.-]+", re.ASCII)
 DEPLOY_JOB = "Deploy to GitHub Pages"
 PAGES_ACTIONS_PROBE_SECONDS = 15
 PAGES_PUBLIC_VERIFY_SECONDS = 100
-_STRIPPED_ENV_VARS = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_COMMON_DIR",
-    "GIT_INDEX_FILE",
-    "GITHUB_TOKEN",
-    "GH_TOKEN",
-    "GH_REPO",
-    "GIT_TERMINAL_PROMPT",
-)
+_STRIPPED_ENV_VARS = STRIPPED_GIT_ENV_VARS + STRIPPED_GITHUB_AUTH_VARS
 _PROXY_ENV_VARS = (
     "http_proxy",
     "https_proxy",
@@ -83,12 +89,7 @@ class DeploymentPending(ValueError):
 
 def _clean_env() -> dict[str, str]:
     """Return a sanitized subprocess environment isolated from inherited Git/GitHub overrides."""
-    env = os.environ.copy()
-    for key in _STRIPPED_ENV_VARS:
-        env.pop(key, None)
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    env["GH_PROMPT_DISABLED"] = "1"
-    return env
+    return clean_git_env(strip_github_auth=True)
 
 
 def _strip_proxy_env(env: dict[str, str]) -> dict[str, str]:
@@ -198,16 +199,7 @@ def git_value(*args: str) -> str:
 
 def github_repository(url: str) -> str:
     """Read a repository name from the GitHub URL forms used by Git."""
-    patterns = (
-        r"(?i:https://)(?:[^/@\s]+@)?(?i:github\.com)/([\w.-]+/[\w.-]+?)(?:\.git)?/?",
-        r"(?i:ssh://)(?:[\w.-]+@)?(?i:github\.com|[\w.-]*github[\w.-]*)(?::\d+)?/([\w.-]+/[\w.-]+?)(?:\.git)?/?",
-        r"(?:[\w.-]+@)?(?i:github\.com|[\w.-]*github[\w.-]*):([\w.-]+/[\w.-]+?)(?:\.git)?/?",
-    )
-    for pattern in patterns:
-        match = re.fullmatch(pattern, url.strip(), flags=re.ASCII)
-        if match:
-            return match[1]
-    raise ValueError("Publication requires an origin URL that identifies a github.com repository.")
+    return github_repository_from_remote(url, allow_ssh_aliases=True)
 
 
 def _git_object_exists(spec: str) -> bool:
@@ -803,7 +795,9 @@ def check_edition_reviews(
     research_coverage = None
     gold_book = gold_run = None
     for track, file in (("gold", "gold/daily/rsi_metrics.json"), ("equity", "equity/state/rsi_metrics.json")):
-        document = review_evidence.read_review_book(read_candidate(file))
+        document = review_evidence.read_review_book(
+            read_candidate(file), root=root, read_blob=read_candidate,
+        )
         reviews = document.get("runs") if isinstance(document, dict) else None
         matches = [
             review for review in reviews if isinstance(review, dict) and review.get("run_id") == edition
@@ -826,10 +820,15 @@ def check_edition_reviews(
                 gold_book, gold_run = document, matches[0]
                 closure = gold_run["review_closure"]
             else:
-                review_evidence.check_shared_review_history(document, gold_book)
-                closure = review_evidence.resolve_equity_receipt(matches[0], gold_run)
+                review_evidence.check_shared_review_history(
+                    document, gold_book, root=root, read_blob=read_candidate,
+                )
+                closure = review_evidence.resolve_equity_receipt(
+                    matches[0], gold_run, root=root, read_blob=read_candidate,
+                )
             review_evidence.validate_receipt(
                 closure, candidate, file, read=read_candidate, historical_changes=historical_changes,
+                root=root, read_blob=read_candidate,
             )
             if edition[:15] >= review_evidence.RESEARCH_REVIEW_CUTOVER:
                 coverage = {row["lane"]: row for row in closure["research_coverage"]}
@@ -969,54 +968,6 @@ def _ledger_indexed_lines(sha: str | None, path: str) -> list[tuple[int, bytes]]
 
 def _ledger_lines(sha: str | None, path: str) -> list[bytes]:
     return [line for _, line in _ledger_indexed_lines(sha, path)]
-
-
-def _preserves_order(prior: list[bytes], candidate_lines: list[bytes]) -> bool:
-    # Searching the remaining iterator consumes each match and preserves the old order.
-    remaining = iter(candidate_lines)
-    return all(line in remaining for line in prior)
-
-
-def _preserves_partitioned_order(
-    prior: list[bytes], first: list[bytes], second: list[bytes],
-) -> bool:
-    """True iff prior can be cleanly partitioned in order across subsequences of first and second."""
-    first_pos: dict[bytes, list[int]] = {}
-    for idx, line in enumerate(first):
-        first_pos.setdefault(line, []).append(idx)
-    second_pos: dict[bytes, list[int]] = {}
-    for idx, line in enumerate(second):
-        second_pos.setdefault(line, []).append(idx)
-
-    # Pareto frontier of reachable (next_first_idx, next_second_idx) cursors,
-    # kept sorted by ascending first cursor and strictly descending second cursor.
-    frontier: list[tuple[int, int]] = [(0, 0)]
-    for line in prior:
-        pos1 = first_pos.get(line)
-        pos2 = second_pos.get(line)
-        if not pos1 and not pos2:
-            return False
-        candidates: list[tuple[int, int]] = []
-        for i1, i2 in frontier:
-            if pos1:
-                k1 = bisect_left(pos1, i1)
-                if k1 < len(pos1):
-                    candidates.append((pos1[k1] + 1, i2))
-            if pos2:
-                k2 = bisect_left(pos2, i2)
-                if k2 < len(pos2):
-                    candidates.append((i1, pos2[k2] + 1))
-        if not candidates:
-            return False
-        candidates.sort()
-        pruned: list[tuple[int, int]] = []
-        best_i2 = len(second) + 1
-        for i1, i2 in candidates:
-            if i2 < best_i2:
-                pruned.append((i1, i2))
-                best_i2 = i2
-        frontier = pruned
-    return True
 
 
 def _archived_ledger_paths(sha: str | None, path: str) -> list[str]:

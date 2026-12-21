@@ -19,13 +19,13 @@ from zoneinfo import ZoneInfo
 if __package__:
     from . import equity_forward_trial as old
     from . import equity_trial_clock, quote_sessions, stock_news_trial
-    from .gir_core import news_materials, trial_clock
+    from .gir_core import cas, news_materials, trial_clock
     from .equity_market_challenger import interval_score
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import equity_forward_trial as old
     import equity_trial_clock, quote_sessions, stock_news_trial
-    from gir_core import news_materials, trial_clock
+    from gir_core import cas, news_materials, trial_clock
     from equity_market_challenger import interval_score
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -153,10 +153,10 @@ def _frozen_bytes(root, path, digest):
         raise ValueError("前瞻输入摘要无效")
     if path == old.stocks.ARCHIVE:
         return old.stocks.frozen_bytes(root / path, digest)
-    raw = (root / path / (digest + ".json")).read_bytes()
-    if sha256(raw).hexdigest() != digest:
-        raise ValueError("前瞻输入原件摘要不符")
-    return raw
+    try:
+        return cas.read_cas_bytes(root / path, digest)
+    except ValueError as exc:
+        raise ValueError("前瞻输入原件摘要不符") from exc
 
 
 def _frozen_input(root, path, digest):

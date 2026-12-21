@@ -724,6 +724,67 @@ class TestVerifyCardEvidenceAndPublishSiteProfile(unittest.TestCase):
         self.assertIn("python3 scripts/lint_site.py _site --strict --profile reader", wf)
         self.assertIn('--profile lab', wf)
 
+    def test_build_site_defaults_to_reader_reexports_submodules_and_shortcircuits_stale_tape(self) -> None:
+        import inspect
+        from scripts.site_builder import config as sb_config, link_rewrite as sb_lr, pwa as sb_pwa, shell as sb_shell
+
+        # 1. Python API defaults to profile="reader"
+        self.assertEqual(inspect.signature(build_site.build_site).parameters["profile"].default, "reader")
+        self.assertEqual(inspect.signature(build_site._render_site).parameters["profile"].default, "reader")
+        self.assertEqual(inspect.signature(build_site.render_page_shell).parameters["site_profile"].default, "reader")
+
+        # 2. All moved symbols are cleanly re-exported on scripts.build_site for 100% backwards compatibility
+        self.assertIs(build_site.PROFILE_READER, sb_config.PROFILE_READER)
+        self.assertIs(build_site.PROFILE_LAB, sb_config.PROFILE_LAB)
+        self.assertIs(build_site.LAB_ONLY_HTML_PAGES, sb_config.LAB_ONLY_HTML_PAGES)
+        self.assertIs(build_site.READER_ALLOWED_PATHS, sb_config.READER_ALLOWED_PATHS)
+        self.assertIs(build_site._LAB_HREF_RE, sb_lr._LAB_HREF_RE)
+        self.assertIs(build_site._rewrite_lab_href_for_reader, sb_lr._rewrite_lab_href_for_reader)
+        self.assertIs(build_site._strip_lab_links_for_reader, sb_lr._strip_lab_links_for_reader)
+        self.assertIs(build_site._scrub_reader_scorecard_md, sb_lr._scrub_reader_scorecard_md)
+        self.assertIs(build_site.render_manifest_json, sb_pwa.render_manifest_json)
+        self.assertIs(build_site.render_service_worker_js, sb_pwa.render_service_worker_js)
+        self.assertIs(build_site.build_service_worker_js, sb_pwa.render_service_worker_js)
+        self.assertIs(build_site.assemble_app_css, sb_shell.assemble_app_css)
+        self.assertIs(build_site.render_pwa_status_shell, sb_shell.render_pwa_status_shell)
+
+        # 3. _tape_may_exceed_formal short-circuits stale observation packets before gzip decompression
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            obs_dir = repo / "research" / "market-observations"
+            obs_dir.mkdir(parents=True)
+            (obs_dir / "2026-12-05-1651.json").write_text(
+                json.dumps({"schema_version": 1, "observed_through": "2026-12-05T16:51:37+08:00"}),
+                encoding="utf-8",
+            )
+            self.assertFalse(build_site._tape_may_exceed_formal(repo, "2026-12-21T18:00:00+08:00"))
+            self.assertTrue(build_site._tape_may_exceed_formal(repo, "2026-12-05T12:00:00+08:00"))
+            # Earlier of eq_state["as_of_cst"] and current_brief["as_of"]; missing brief_as_of returns True
+            self.assertFalse(
+                build_site._tape_may_exceed_formal(repo, "2026-12-21T18:00:00+08:00", "2026-12-21T18:00:00+08:00")
+            )
+            self.assertTrue(
+                build_site._tape_may_exceed_formal(repo, "2026-12-21T18:00:00+08:00", "2026-12-05T12:00:00+08:00")
+            )
+            self.assertTrue(
+                build_site._tape_may_exceed_formal(repo, "2026-12-21T18:00:00+08:00", None)
+            )
+            self.assertTrue(
+                build_site._tape_may_exceed_formal(repo, "2026-12-21T18:00:00+08:00", "")
+            )
+
+        # 4. build_site passes MasterReportContext cleanly (no R.gold_report global mutation)
+        bs_src = (ROOT / "scripts" / "build_site.py").read_text(encoding="utf-8")
+        self.assertIn("R.gold_report.MasterReportContext.from_snapshot(g_snap_master)", bs_src)
+        self.assertNotIn("R.gold_report.SNAP =", bs_src)
+        self.assertNotIn("R.gold_report.REPORT_TIMESTAMP =", bs_src)
+        self.assertNotIn("R.gold_report.REPORT_SHORT_DATE =", bs_src)
+
+        # 5. _fmt_due_edition forbids _r0/_r1 while allowing _r2+
+        self.assertIn("计划于 12/21 18:00 晚报复查", build_site._fmt_due_edition("2026-12-21_1800_r2"))
+        self.assertNotIn("计划于", build_site._fmt_due_edition("2026-12-21_1800_r0"))
+        self.assertNotIn("计划于", build_site._fmt_due_edition("2026-12-21_1800_r1"))
+
 
 if __name__ == "__main__":
     unittest.main()

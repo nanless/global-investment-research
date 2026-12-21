@@ -859,6 +859,46 @@ class P4GovernanceSizeBudgetTests(unittest.TestCase):
             f"exceeding 125 KiB budget ({125 * 1024} bytes). Breakdown: {breakdown}",
         )
 
+    def test_gold_daily_spec_size_budget(self) -> None:
+        agents_path = REPO_ROOT / "gold" / "daily" / "AGENTS.md"
+        spec_path = REPO_ROOT / "gold" / "daily" / "DAILY_FORMAT_SPEC.md"
+        self.assertTrue(agents_path.is_file(), "Missing gold/daily/AGENTS.md")
+        self.assertTrue(spec_path.is_file(), "Missing gold/daily/DAILY_FORMAT_SPEC.md")
+
+        agents_size = agents_path.stat().st_size
+        spec_size = spec_path.stat().st_size
+        combined = agents_size + spec_size
+
+        self.assertLessEqual(
+            agents_size,
+            int(4.5 * 1024),
+            f"gold/daily/AGENTS.md is {agents_size} bytes ({agents_size / 1024:.2f} KiB), exceeding 4.5 KiB budget.",
+        )
+        self.assertLessEqual(
+            spec_size,
+            19 * 1024,
+            f"gold/daily/DAILY_FORMAT_SPEC.md is {spec_size} bytes ({spec_size / 1024:.2f} KiB), exceeding 19 KiB budget.",
+        )
+        self.assertLessEqual(
+            combined,
+            23 * 1024,
+            f"Combined gold/daily governance is {combined} bytes ({combined / 1024:.2f} KiB), exceeding 23 KiB budget.",
+        )
+
+        combined_txt = agents_path.read_text(encoding="utf-8") + "\n" + spec_path.read_text(encoding="utf-8")
+        for required_marker in (
+            "CONVERGED_CUTOVER = 2026-11-26_1800",
+            "GOLD_EDITION_CHANGELOG",
+            "GOLD_LEDGER_ENTRY",
+            "GOLD_SETTLEMENT",
+            "GOLD_EDITION_REVIEW",
+            "LOW_FEE_GOLD_CODES",
+            "518660",
+            "518850",
+            "银发〔2026〕42号",
+        ):
+            self.assertIn(required_marker, combined_txt, f"Missing required marker {required_marker!r} in gold/daily specs")
+
 
 if __name__ == "__main__":
     unittest.main()

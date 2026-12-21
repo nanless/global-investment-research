@@ -15,10 +15,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import re
 import statistics
 from datetime import date
 from pathlib import Path
+from typing import Any, Mapping
 
 from build_daily import (
     HALO,
@@ -37,11 +39,61 @@ DEFAULT_MASTER_SNAPSHOT = OUT_DIR / "master_snapshot.json"
 
 MASTER_BASELINE_RE = re.compile(r"<!--\s*MASTER_BASELINE\s*(\{.*?\})\s*-->", re.DOTALL)
 
-# Runtime state populated by caller — zero import-time filesystem I/O
+# Legacy compatibility state — prefer passing MasterReportContext explicitly.
 SNAP: dict = {}
 REPORT_VERSION = "黄金跨世纪周期全景配置指南"
 REPORT_TIMESTAMP = "2026年11月24日（周二）16:30"
 REPORT_SHORT_DATE = "2026-11-24 16:30"
+
+
+@dataclass(frozen=True)
+class MasterReportContext:
+    """Immutable rendering context for the Gold Cross-Century Master Report."""
+
+    snap: Mapping[str, Any]
+    report_version: str = "黄金跨世纪周期全景配置指南"
+    report_timestamp: str = "2026年11月24日（周二）16:30"
+    report_short_date: str = "2026-11-24 16:30"
+
+    @classmethod
+    def from_snapshot(
+        cls,
+        snap: Mapping[str, Any],
+        *,
+        report_version: str | None = None,
+        report_timestamp: str | None = None,
+        report_short_date: str | None = None,
+    ) -> "MasterReportContext":
+        return cls(
+            snap=snap,
+            report_version=(
+                report_version
+                if report_version is not None
+                else str(snap.get("master_version", "黄金跨世纪周期全景配置指南"))
+            ),
+            report_timestamp=(
+                report_timestamp
+                if report_timestamp is not None
+                else str(snap.get("as_of_bjt", "2026年11月24日（周二）16:30"))
+            ),
+            report_short_date=(
+                report_short_date
+                if report_short_date is not None
+                else str(snap.get("as_of_short", "2026-11-24 16:30"))
+            ),
+        )
+
+
+def _resolve_context(ctx: MasterReportContext | None = None) -> MasterReportContext:
+    """Return an explicit context or fall back to legacy module-level bindings."""
+    if ctx is not None:
+        return ctx
+    return MasterReportContext(
+        snap=SNAP,
+        report_version=REPORT_VERSION,
+        report_timestamp=REPORT_TIMESTAMP,
+        report_short_date=REPORT_SHORT_DATE,
+    )
 
 
 def parse_master_baseline(md_text: str) -> dict:
@@ -85,9 +137,10 @@ def load_master_snapshot(
     return snap, snap_path
 
 
-def _as_of_meta() -> tuple[str, int, int, int, str, str, bool, str]:
-    """Return (as_short, yr, mo, dy, mmdd, cn_date, is_am, time_word) dynamically from SNAP."""
-    as_short = str(SNAP.get("as_of_short", "2026-11-24 16:30"))
+def _as_of_meta(ctx: MasterReportContext | None = None) -> tuple[str, int, int, int, str, str, bool, str]:
+    """Return (as_short, yr, mo, dy, mmdd, cn_date, is_am, time_word) dynamically from context."""
+    snap = _resolve_context(ctx).snap
+    as_short = str(snap.get("as_of_short", "2026-11-24 16:30"))
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2}))?", as_short.strip())
     if m:
         yr, mo, dy = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -101,20 +154,21 @@ def _as_of_meta() -> tuple[str, int, int, int, str, str, bool, str]:
     return as_short, yr, mo, dy, mmdd, cn_date, is_am, time_word
 
 
-def _ny_close_date() -> date | None:
+def _ny_close_date(ctx: MasterReportContext | None = None) -> date | None:
     """A report can be reviewed days after the last completed New York session."""
+    snap = _resolve_context(ctx).snap
     try:
-        return date.fromisoformat(str(SNAP.get("spot_gold_ny_close_date")))
+        return date.fromisoformat(str(snap.get("spot_gold_ny_close_date")))
     except ValueError:
         return None
 
 
-def _ny_close_label() -> str:
-    day = _ny_close_date()
+def _ny_close_label(ctx: MasterReportContext | None = None) -> str:
+    day = _ny_close_date(ctx)
     return f"{day:%m/%d} 纽约日收" if day else "纽约日收"
 
 
-def _tier_dot_color(snap: dict) -> tuple[str, str]:
+def _tier_dot_color(snap: Mapping[str, Any]) -> tuple[str, str]:
     """Return (hex_color, css_class) from explicit tier_code first, falling back to tier_label."""
     code = str(snap.get("tier_code", "")).strip().upper()
     if code == "TIER 0":
@@ -144,20 +198,23 @@ def _pending_chart(fig_num: int, topic: str) -> str:
             '<text x="22" y="42" font-size="13" fill="#475569">本期资料不足，暂不绘制。</text></svg></div>')
 
 
-def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
+def svg_chart_real_vs_nominal(fig_num: int = 1, *, ctx: MasterReportContext | None = None) -> str:
     """Nominal vs Constant CPI-Adjusted Real Gold Price (1971–Present)."""
-    spot = int(SNAP["spot_gold_ny_close_rounded"])
-    if not SNAP.get("cpi_u_index") or not SNAP.get("cpi_1980_anchor_usd"):
+    resolved = _resolve_context(ctx)
+    snap = resolved.snap
+    spot = int(snap["spot_gold_ny_close_rounded"])
+    if not snap.get("cpi_u_index") or not snap.get("cpi_1980_anchor_usd"):
         return _pending_chart(fig_num, "购买力基准")
-    cpi_u = float(SNAP["cpi_u_index"])
+    cpi_u = float(snap["cpi_u_index"])
     # Rebase the archived, rounded real-price series as a single series.
     # 337.511 is the historical CPI base of that table, never a live fallback.
     def rebase(original: float) -> int:
         return round(original * cpi_u / 337.511)
-    anchor_1980 = float(SNAP["cpi_1980_anchor_usd"])
+    anchor_1980 = float(snap["cpi_1980_anchor_usd"])
     anchor_1980_r = round(anchor_1980)
     dev_1980 = ((spot - anchor_1980) / anchor_1980) * 100.0
-    close_day = _ny_close_date()
+    close_day = _ny_close_date(resolved)
+    ny_label = _ny_close_label(resolved)
     cur_lbl = f"{close_day:%m/%d}" if close_day else "纽约日收"
     end_date = f"{close_day:%Y.%m.%d}" if close_day else "最近纽约日收"
     pts = [
@@ -203,7 +260,7 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
         stem_y1, stem_y2 = round(y_spot + 5.0, 1), round(y_spot + 14.0, 1)
 
     direction = "高" if dev_1980 >= 0 else "低"
-    chart_title = esc(f"图 {fig_num}：按相同购买力折算，{_ny_close_label()}比 1980 年高点{direction} {abs(dev_1980):.1f}%")
+    chart_title = esc(f"图 {fig_num}：按相同购买力折算，{ny_label}比 1980 年高点{direction} {abs(dev_1980):.1f}%")
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
@@ -224,7 +281,7 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
         <text x="506" y="{round(y_coord(rebase(5807))-9,1)}" text-anchor="end" font-size="11" fill="#1e3a8a" font-weight="800" {HALO}>2026年1月真实顶 ${rebase(5807):,}</text>
         <line x1="596" y1="{stem_y1}" x2="596" y2="{stem_y2}" stroke="#d97706" stroke-width="1.3"/>
         <rect x="482" y="{box_y}" width="138" height="34" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.1" rx="4"/>
-        <text x="551" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.8" fill="#92400e" font-weight="800">{_ny_close_label()} ${spot:,}</text>
+        <text x="551" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.8" fill="#92400e" font-weight="800">{ny_label} ${spot:,}</text>
         <text x="551" y="{round(box_y+28,1)}" text-anchor="middle" font-size="10.2" fill="#b45309">较 1980 年 {dev_1980:+.1f}%</text>
         <line x1="58" y1="12" x2="76" y2="12" stroke="#1e3a8a" stroke-width="2.6"/>
         <text x="82" y="16" font-size="10.8" fill="#1e293b" font-weight="700">真实购买力金价（按今日物价折算）</text>
@@ -236,17 +293,20 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
     '''
 
 
-def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
+def svg_chart_2026_bear_and_vacuum(fig_num: int = 2, *, ctx: MasterReportContext | None = None) -> str:
     """Monthly Candles (dynamic rollover-safe candles + clean zero-occlusion labels)."""
-    spot = int(SNAP["spot_gold_ny_close_rounded"])
-    peak_26 = float(SNAP["spot_gold_2026_peak_usd"])
+    resolved = _resolve_context(ctx)
+    snap = resolved.snap
+    spot = int(snap["spot_gold_ny_close_rounded"])
+    peak_26 = float(snap["spot_gold_2026_peak_usd"])
     dd_pct = ((spot - peak_26) / peak_26) * 100.0
-    close_day = _ny_close_date()
-    _, yr, mo, *_ = _as_of_meta()
+    close_day = _ny_close_date(resolved)
+    ny_label = _ny_close_label(resolved)
+    _, yr, mo, *_ = _as_of_meta(resolved)
     if close_day:
         yr, mo = close_day.year, close_day.month
 
-    snap_candles = SNAP.get("monthly_candles")
+    snap_candles = snap.get("monthly_candles")
     if isinstance(snap_candles, list) and snap_candles:
         months = [
             (str(c["label"]), float(c["o"]), float(c["h"]), float(c["l"]), float(c["c"]))
@@ -283,9 +343,9 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
             grid += f'<line x1="54" y1="{y}" x2="624" y2="{y}" stroke="#e2e8f0" stroke-width="0.8"/>'
             grid += f'<text x="48" y="{y+4}" text-anchor="end" font-size="10.8" fill="#64748b">${val:,}</text>'
 
-    if not SNAP.get("etf_2y_avg_cost_usd"):
+    if not snap.get("etf_2y_avg_cost_usd"):
         return _pending_chart(fig_num, "基金成本")
-    etf_cost = int(round(float(SNAP["etf_2y_avg_cost_usd"])))
+    etf_cost = int(round(float(snap["etf_2y_avg_cost_usd"])))
     y_trap_top = y_p(4873)
     y_trap_bot = y_p(4135)
     y_vac_top = y_p(3880)
@@ -318,7 +378,7 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">{svg_esc(mo_span_lbl)}国际现货金月度走势（{_ny_close_label()} ${spot:,}）｜ 红涨 / 绿跌</div>
+      <div class="chart-sub">{svg_esc(mo_span_lbl)}国际现货金月度走势（{ny_label} ${spot:,}）｜ 红涨 / 绿跌</div>
       <svg viewBox="0 0 640 302" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="302" fill="#ffffff" rx="6"/>
         <rect x="54" y="{y_trap_top}" width="570" height="{round(y_trap_bot - y_trap_top,1)}" fill="#fee2e2" opacity="0.45"/>
@@ -332,17 +392,18 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
         <text x="60" y="{round(y_base_bot-5,1)}" font-size="10.6" fill="#065f46" font-weight="800" {HALO}>2025 年历史成交区间 $3,121–$3,467，仍有跌破风险</text>
         {candles}
         <rect x="{last_x-200}" y="{box_y}" width="176" height="20" fill="#ffffff" stroke="{last_col}" stroke-width="1.1" rx="3"/>
-        <text x="{last_x-112}" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.4" fill="{last_col}" font-weight="800">{_ny_close_label()} ${spot:,}</text>
+        <text x="{last_x-112}" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.4" fill="{last_col}" font-weight="800">{ny_label} ${spot:,}</text>
         <line x1="{last_x-24}" y1="{round(box_y+10,1)}" x2="{last_x-12}" y2="{y_spot}" stroke="{last_col}" stroke-width="1.3"/>
       </svg>
-      <div class="chart-note">数据来源：国际现货金月度行情与世界黄金协会（WGC）基金流向数据。{esc(live_mo_lbl)} 的最低价为 ${last_l:,}，带星号的月线暂以 {_ny_close_label()} 为终点。</div>
+      <div class="chart-note">数据来源：国际现货金月度行情与世界黄金协会（WGC）基金流向数据。{esc(live_mo_lbl)} 的最低价为 ${last_l:,}，带星号的月线暂以 {ny_label} 为终点。</div>
     </div>
     '''
 
 
-def svg_chart_china_tax_channels(fig_num: int = 5) -> str:
+def svg_chart_china_tax_channels(fig_num: int = 5, *, ctx: MasterReportContext | None = None) -> str:
     """Compare the worked example separately from undated historical samples."""
-    ch = SNAP["rmb_channels"]
+    snap = _resolve_context(ctx).snap
+    ch = snap["rmb_channels"]
     base = float(ch["etf_base_rmb"])
     brand = int(ch["brand_store_rmb"])
     bank_bar = int(ch["bank_bar_rmb"])
@@ -401,8 +462,9 @@ def svg_chart_china_tax_channels(fig_num: int = 5) -> str:
     '''
 
 
-def svg_chart_48h_crash_and_weekend(fig_num: int = 3) -> str:
+def svg_chart_48h_crash_and_weekend(fig_num: int = 3, *, ctx: MasterReportContext | None = None) -> str:
     """Render the original Nov 18–24, 2026 historical price samples."""
+    _ = ctx
     case_peak = 3690
     case_spot = 3635
     case_fair_usd = 3690
@@ -472,16 +534,18 @@ def _top_round_path(x: float, y: float, w: float, h: float, r: float = 6.0) -> s
     )
 
 
-def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
+def svg_chart_mechanical_clock_and_switch(fig_num: int = 4, *, ctx: MasterReportContext | None = None) -> str:
     """Dynamic 2x2 Mechanical Calendar + Data-Driven 4-Step Traffic Light."""
-    passed = int(SNAP.get("tier1_passed", 1))
-    total = int(SNAP.get("tier1_total", 4))
-    _, _, _, _, _, _, _, time_word = _as_of_meta()
-    tier_sub = svg_esc(SNAP.get("tier_status_sub", f"{time_word}仅过 {passed}/{total} 关 · 红灯停，暂不新买"))
-    dot_col, _ = _tier_dot_color(SNAP)
+    resolved = _resolve_context(ctx)
+    snap = resolved.snap
+    passed = int(snap.get("tier1_passed", 1))
+    total = int(snap.get("tier1_total", 4))
+    _, _, _, _, _, _, _, time_word = _as_of_meta(resolved)
+    tier_sub = svg_esc(snap.get("tier_status_sub", f"{time_word}仅过 {passed}/{total} 关 · 红灯停，暂不新买"))
+    dot_col, _ = _tier_dot_color(snap)
 
-    cal_cards = SNAP.get("mechanical_calendar")
-    gates = SNAP.get("tier1_gates")
+    cal_cards = snap.get("mechanical_calendar")
+    gates = snap.get("tier1_gates")
     if not cal_cards or len(cal_cards) != 4 or not gates or len(gates) != 4:
         return _pending_chart(fig_num, "日历及四关")
 
@@ -543,13 +607,16 @@ def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
     '''
 
 
-def svg_chart_institutional_targets(fig_num: int = 7) -> str:
+def svg_chart_institutional_targets(fig_num: int = 7, *, ctx: MasterReportContext | None = None) -> str:
     """Global Audited Institutions — data-driven rows, separated * vs † legend symbols, dynamic collision avoidance."""
-    spot = int(SNAP["spot_gold_ny_close_rounded"])
-    _, _, _, _, _, cn_date, _, _ = _as_of_meta()
+    resolved = _resolve_context(ctx)
+    snap = resolved.snap
+    spot = int(snap["spot_gold_ny_close_rounded"])
+    _, _, _, _, _, cn_date, _, _ = _as_of_meta(resolved)
+    ny_label = _ny_close_label(resolved)
 
     COL_MAP = {"pt": "#0f766e", "avg": "#b45309", "horizon": "#475569", "stale": "#64748b"}
-    banks = SNAP.get("institutional_targets")
+    banks = snap.get("institutional_targets")
     if not banks:
         return _pending_chart(fig_num, "机构预测样本")
     pt_vals = [int(b["base"]) for b in banks if b.get("kind") == "pt"]
@@ -639,7 +706,7 @@ def svg_chart_institutional_targets(fig_num: int = 7) -> str:
         <rect x="0" y="0" width="640" height="{vb_h}" fill="#ffffff" rx="6"/>
         {grid}
         <line x1="{x_spot}" y1="{ref_y1}" x2="{x_spot}" y2="{bot_y}" stroke="#b91c1c" stroke-width="1.6" stroke-dasharray="5,3"/>
-        <text x="{x_spot_lbl}" y="{y_spot_lbl}" text-anchor="middle" font-size="10.4" fill="#b91c1c" font-weight="800">{_ny_close_label()} ${spot:,}</text>
+        <text x="{x_spot_lbl}" y="{y_spot_lbl}" text-anchor="middle" font-size="10.4" fill="#b91c1c" font-weight="800">{ny_label} ${spot:,}</text>
         <line x1="{x_avg27}" y1="{ref_y1}" x2="{x_avg27}" y2="{bot_y}" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4,3"/>
         <text x="{round(x_avg27-6,1)}" y="{y_med_lbl}" text-anchor="end" font-size="10.2" fill="#b45309" font-weight="700">均价记录中位 ${avg_med:,.0f}</text>
         <line x1="{x_pt27}" y1="{ref_y1}" x2="{x_pt27}" y2="{bot_y}" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="4,3"/>
@@ -648,25 +715,28 @@ def svg_chart_institutional_targets(fig_num: int = 7) -> str:
         <rect x="14" y="{leg_y}" width="612" height="20" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9" rx="4"/>
         <text x="320" y="{leg_y+14}" text-anchor="middle" font-size="10.0" fill="#334155">● 年末目标：{len(pt_vals)} 条记录 ｜ ◆ 全年均价：{len(avg_vals)} 条记录 ｜ 灰色为其他期限或旧稿</text>
       </svg>
-      <div class="chart-note">机构预测沿用 2026 年 11 月 24 日留存的记录。主报告于 {esc(cn_date)}复核，红线取 {_ny_close_label()}。{esc(extra_avg_note)}花旗的 6–12 个月目标和德银旧稿均未计入中位数。</div>
+      <div class="chart-note">机构预测沿用 2026 年 11 月 24 日留存的记录。主报告于 {esc(cn_date)}复核，红线取 {ny_label}。{esc(extra_avg_note)}花旗的 6–12 个月目标和德银旧稿均未计入中位数。</div>
     </div>
     '''
 
 
-def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
+def svg_chart_fx_and_cross_ratios(fig_num: int = 6, *, ctx: MasterReportContext | None = None) -> str:
     """FX Ledger (exact spot %, sorted/deduped FX, dynamic scale) + 50Y Cross-Asset Ratios (both +/- capped with // slashes)."""
-    base_rmb = float(SNAP["rmb_channels"]["etf_base_rmb"])
-    fx_now = float(SNAP["usd_cny_short"])
-    fx_med = float(SNAP["bank_2027_fx_median"])
-    spot_exact = float(SNAP.get("spot_gold_ny_close_usd", SNAP["spot_gold_ny_close_rounded"]))
-    ye_med = float(SNAP["bank_2027_yearend_median_usd"])
+    resolved = _resolve_context(ctx)
+    snap = resolved.snap
+    base_rmb = float(snap["rmb_channels"]["etf_base_rmb"])
+    fx_now = float(snap["usd_cny_short"])
+    fx_med = float(snap["bank_2027_fx_median"])
+    spot_exact = float(snap.get("spot_gold_ny_close_usd", snap["spot_gold_ny_close_rounded"]))
+    ye_med = float(snap["bank_2027_yearend_median_usd"])
     usd_up = ((ye_med - spot_exact) / spot_exact) * 100.0
-    cr = SNAP.get("cross_ratios", {})
-    _, _, _, _, mmdd, _, _, time_word = _as_of_meta()
-    brent_v = float(SNAP["brent_settle_usd"])
-    wti_v = float(SNAP["wti_settle_usd"])
-    silver_v = float(SNAP["spot_silver_usd"])
-    spx_v = float(SNAP["spx_close"])
+    cr = snap.get("cross_ratios", {})
+    _, _, _, _, mmdd, _, _, time_word = _as_of_meta(resolved)
+    ny_label = _ny_close_label(resolved)
+    brent_v = float(snap["brent_settle_usd"])
+    wti_v = float(snap["wti_settle_usd"])
+    silver_v = float(snap["spot_silver_usd"])
+    spx_v = float(snap["spx_close"])
 
     raw_fx = [
         ("6.25（若人民币强升）", 6.25, "#c2410c", False),
@@ -785,19 +855,20 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
         <text x="14" y="221" font-size="11.2" fill="#1e3a8a" font-weight="800">二、黄金与其他资产的比价相对原刊参考值的偏离幅度</text>
         {bot_bars}
       </svg>
-      <div class="chart-note">上图以 {_ny_close_label()} ${spot_exact:,.2f} 乘以 {mmdd} 在岸汇率约 {fx_now:.2f}，再除以 31.1035，得到理论平价 {parity_base_rmb:.1f} 元/克。专题六的表格改用上金所日收 {base_rmb:.2f} 元/克，两者的涨跌幅会有差别。下图比较布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f} 与标普 {spx_v:,.0f} 等，各市场收盘时间不同。原刊参考值按图中顺序为 16.2、1、17、62.3、0.725，未经完整历史序列复核。</div>
+      <div class="chart-note">上图以 {ny_label} ${spot_exact:,.2f} 乘以 {mmdd} 在岸汇率约 {fx_now:.2f}，再除以 31.1035，得到理论平价 {parity_base_rmb:.1f} 元/克。专题六的表格改用上金所日收 {base_rmb:.2f} 元/克，两者的涨跌幅会有差别。下图比较布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f} 与标普 {spx_v:,.0f} 等，各市场收盘时间不同。原刊参考值按图中顺序为 16.2、1、17、62.3、0.725，未经完整历史序列复核。</div>
     </div>
     '''
 
 
-def make_sequential_chart_map() -> dict:
+def make_sequential_chart_map(ctx: MasterReportContext | None = None) -> dict:
     """Assign strictly sequential 图 1 .. 图 7 based on actual appearance order in the Master Markdown."""
+    resolved = _resolve_context(ctx)
     counter = [0]
 
     def _wrap(fn):
         def _run():
             counter[0] += 1
-            return fn(fig_num=counter[0])
+            return fn(fig_num=counter[0], ctx=resolved)
         return _run
 
     return {
@@ -816,27 +887,34 @@ def make_sequential_chart_map() -> dict:
 # 2. MARKDOWN TO HTML CONVERTER (Uses Shared Parser from build_daily.py!)
 # ==============================================================================
 
-def convert_md_to_html_body(md_text: str, docx_mode: bool = False) -> tuple[str, list[tuple[str, str]]]:
+def convert_md_to_html_body(
+    md_text: str,
+    docx_mode: bool = False,
+    *,
+    ctx: MasterReportContext | None = None,
+) -> tuple[str, list[tuple[str, str]]]:
     _, _, body_html, docx_charts = parse_markdown_to_html(
         md_text,
         docx_mode=docx_mode,
         break_layer3=True,
-        chart_map=make_sequential_chart_map(),
+        chart_map=make_sequential_chart_map(ctx),
         skip_doc_title=True,
     )
     return body_html, docx_charts
 
 
-def build_cover_html() -> str:
-    ch = SNAP["rmb_channels"]
-    spot = int(SNAP["spot_gold_ny_close_rounded"])
-    peak_26 = float(SNAP["spot_gold_2026_peak_usd"])
+def build_cover_html(ctx: MasterReportContext | None = None) -> str:
+    resolved = _resolve_context(ctx)
+    snap = resolved.snap
+    ch = snap["rmb_channels"]
+    spot = int(snap["spot_gold_ny_close_rounded"])
+    peak_26 = float(snap["spot_gold_2026_peak_usd"])
     dd_pct = abs((spot - peak_26) / peak_26) * 100.0
-    dfii_live = SNAP.get("dfii10_live_pct")
-    dfii_fred = SNAP.get("dfii10_fred_official_pct")
+    dfii_live = snap.get("dfii10_live_pct")
+    dfii_fred = snap.get("dfii10_fred_official_pct")
     dfii = float(dfii_live if dfii_live is not None else dfii_fred)
-    dfii_lvl = str(SNAP.get("dfii10_level_short", "20年高位"))
-    dfii_tdate = str(SNAP.get("dfii10_treasury_date") or "").strip()
+    dfii_lvl = str(snap.get("dfii10_level_short", "20年高位"))
+    dfii_tdate = str(snap.get("dfii10_treasury_date") or "").strip()
     m_td = re.match(r"^\d{4}-(\d{2})-(\d{2})$", dfii_tdate) if dfii_live is not None else None
     dfii_badge = f"{m_td.group(1)}/{m_td.group(2)} 财政部" if m_td else dfii_lvl
     dfii_sub = (
@@ -844,21 +922,22 @@ def build_cover_html() -> str:
         if m_td
         else "扣通胀存钱利息过高，压住金价上限"
     )
-    passed = int(SNAP["tier1_passed"])
-    total = int(SNAP["tier1_total"])
-    ye_med = int(SNAP["bank_2027_yearend_median_usd"])
-    fx_med = float(SNAP["bank_2027_fx_median"])
+    passed = int(snap["tier1_passed"])
+    total = int(snap["tier1_total"])
+    ye_med = int(snap["bank_2027_yearend_median_usd"])
+    fx_med = float(snap["bank_2027_fx_median"])
     ye_rmb_med = int(round((ye_med / 31.1035) * fx_med))
-    tier_lbl = str(SNAP.get("tier_label", "红灯停")).split("（")[0]
-    tier_cover_sub = str(SNAP.get("tier_cover_sub") or SNAP.get("tier_status_sub") or "暂不新买 · 按四步红绿灯执行")
-    _, dot_cls = _tier_dot_color(SNAP)
+    tier_lbl = str(snap.get("tier_label", "红灯停")).split("（")[0]
+    tier_cover_sub = str(snap.get("tier_cover_sub") or snap.get("tier_status_sub") or "暂不新买 · 按四步红绿灯执行")
+    _, dot_cls = _tier_dot_color(snap)
+    ny_label = _ny_close_label(resolved)
 
     return f"""
 <div class="cover-banner" style="border-bottom:4px solid #b45309;">
-  <div class="cover-tag">黄金跨世纪周期全景指南（1971–2030） ｜ 数据基线 {esc(REPORT_SHORT_DATE)}</div>
+  <div class="cover-tag">黄金跨世纪周期全景指南（1971–2030） ｜ 数据基线 {esc(resolved.report_short_date)}</div>
   <h1 class="cover-title">黄金跨世纪周期与普通人全景配置指南（1971–2030）</h1>
   <div class="cover-meta">
-    <strong>基准时点</strong>：{esc(REPORT_TIMESTAMP)} &nbsp;|&nbsp;
+    <strong>基准时点</strong>：{esc(resolved.report_timestamp)} &nbsp;|&nbsp;
     <strong>阅读建议</strong>：前 5 分钟看清结论、买金通道与钱包账，后面按需深读宏观原理与专业复核数据
   </div>
   <div class="kpi-strip">
@@ -870,7 +949,7 @@ def build_cover_html() -> str:
     <div class="kpi-card">
       <div class="kpi-label">国际现货金（美元/盎司）</div>
       <div class="kpi-val">${spot:,}</div>
-      <div class="kpi-sub">{_ny_close_label()} · 较年初高点回落 {dd_pct:.0f}%</div>
+      <div class="kpi-sub">{ny_label} · 较年初高点回落 {dd_pct:.0f}%</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">买金四步红绿灯</div>

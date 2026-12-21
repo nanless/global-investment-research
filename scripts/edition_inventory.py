@@ -14,12 +14,12 @@ import re
 from urllib.parse import urlencode
 
 if __package__:
-    from .gir_core.time_cst import edition_window, parse_edition_id
+    from .gir_core.time_cst import EDITION_ID_RE, EDITION_REVISION_PATTERN, edition_window, parse_edition_id
     from .fund_observations import current_fund_evidence, premium_observation
     from . import non_equity_funds as funds
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
-    from gir_core.time_cst import edition_window, parse_edition_id
+    from gir_core.time_cst import EDITION_ID_RE, EDITION_REVISION_PATTERN, edition_window, parse_edition_id
     from fund_observations import current_fund_evidence, premium_observation
     import non_equity_funds as funds
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -32,7 +32,7 @@ SZSE = "https://www.szse.cn/api/report/ShowReport/data"
 
 
 def edition_name(edition):
-    if not re.fullmatch(r"\d{4}-\d\d-\d\d_(?:0730|1130|1800)(?:_r[1-9]\d*)?", edition):
+    if not isinstance(edition, str) or not EDITION_ID_RE.fullmatch(edition):
         raise ValueError("期号无效")
     return edition
 
@@ -228,15 +228,15 @@ def citation_day(root):
 
 def _prior_slot_rows(root, edition, cutoff):
     """Load checksum-verified rows from an earlier same-slot revision captured today <= cutoff."""
-    base_slot = re.sub(r"_r[1-9]\d*$", "", edition)
+    base_slot = re.sub(rf"{EDITION_REVISION_PATTERN}$", "", edition)
     parent = root / DIR
     if not parent.is_dir():
         return {}
     best = None
     for sibling in sorted(parent.iterdir()):
-        if not sibling.is_dir() or sibling.name == edition:
+        if not sibling.is_dir() or sibling.name == edition or not EDITION_ID_RE.fullmatch(sibling.name):
             continue
-        if re.sub(r"_r[1-9]\d*$", "", sibling.name) != base_slot:
+        if re.sub(rf"{EDITION_REVISION_PATTERN}$", "", sibling.name) != base_slot:
             continue
         try:
             selected = select_as_of(sibling, cutoff)

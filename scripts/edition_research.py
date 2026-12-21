@@ -24,6 +24,7 @@ if __package__:
     from . import freeze_research_inputs as frozen_inputs
     from .gir_core import news_materials
     from .gir_core.cas import cas_path, checked_object_bytes
+    from .gir_core.git_env import clean_git_env
     from .gir_core.time_cst import edition_window
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
@@ -35,6 +36,7 @@ else:
     import freeze_research_inputs as frozen_inputs
     from gir_core import news_materials
     from gir_core.cas import cas_path, checked_object_bytes
+    from gir_core.git_env import clean_git_env
     from gir_core.time_cst import edition_window
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -51,6 +53,7 @@ NEWS_CANDIDATES_TIMEOUT = 35.0
 NEWS_CANDIDATES_WALL_TIME = 25.0
 NEWS_CANDIDATES_REFRESH_AGE = timedelta(minutes=30)
 GLOBAL_NEWS_DISCOVERY_FROM = "2026-12-04_0730"
+SECTOR_DRIVERS_V2_CUTOVER = "2026-12-17_0000"
 
 # One fixed command per call keeps the automatic client's 300-second limit per tool call.
 # CLI arguments containing dates are calculated locally from the actual collection time.
@@ -251,7 +254,7 @@ def commands(edition, now, state, root=ROOT):
         "reconcile-public": ["edition_public_claims.py", "reconcile", "--edition", edition],
         "seal-public": ["edition_public_claims.py", "seal", "--edition", edition],
         "filings": ["edition_disclosures.py", "capture", "--edition", edition],
-        "capture-inputs": ["freeze_research_inputs.py", "--capture"],
+        "capture-inputs": ["freeze_research_inputs.py", "--capture", "--edition", edition],
         "edition-markets": ["market_observations.py", "--refresh"],
         "events": ["company_event_research.py", "sync"],
         "cross-market": ["forecast_research.py", "refresh-cross-market"],
@@ -609,11 +612,16 @@ def fingerprints(root, edition):
     # an older observation time. The run receipt and the captured source are deliberately separate.
     state_dir = MARKET.parent
     state = json.loads((root / MARKET).read_bytes())
+    drivers_file = (
+        "sector_drivers_v2.json"
+        if edition[:15] >= SECTOR_DRIVERS_V2_CUTOVER and (root / state_dir / "sector_drivers_v2.json").is_file()
+        else "sector_drivers.json"
+    )
     primary = [
         "market_observations.json", "a_share_industries.json", "company_research.json", "event_research.json",
         "forecast_research.json", "forecast_research_cross_market.json", "forecast_research_ledger.jsonl",
         "market_accuracy_audit.json", "market_accuracy_audit_quotes.json", "stock_accuracy.json",
-        "published_equity_accuracy.json", "sector_drivers.json", "valuation_bases.json", "klines/manifest.json",
+        "published_equity_accuracy.json", drivers_file, "valuation_bases.json", "klines/manifest.json",
     ]
     if edition[:15] >= CHALLENGERS_FROM:
         primary.extend(["market_challenger.json", "sector_challenger.json", "stock_challenger.json",
@@ -818,8 +826,11 @@ def verify_archived(root, edition, expected_sha256=None, *, legacy_commit=None):
         if (edition[:15] >= VERSIONED_SEALS_FROM or not re.fullmatch("[0-9a-f]{40}", legacy_commit)):
             raise ValueError("历史来源须为旧格式期号的完整 Git 提交")
         def original(name):
-            return subprocess.check_output(["git", "-C", str(root), "cat-file", "blob", f"{legacy_commit}:{name}"],
-                                           timeout=15)
+            return subprocess.check_output(
+                ["git", "-C", str(root), "cat-file", "blob", f"{legacy_commit}:{name}"],
+                env=clean_git_env(),
+                timeout=15,
+            )
         raw = original(relative)
     else:
         raw = (root / relative).read_bytes()
@@ -931,7 +942,11 @@ class ResearchStepBusy(RuntimeError):
 
 @contextlib.contextmanager
 def step_lock(root, step):
-    gitdir = subprocess.check_output(["git", "-C", str(root), "rev-parse", "--absolute-git-dir"], text=True).strip()
+    gitdir = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "--absolute-git-dir"],
+        env=clean_git_env(),
+        text=True,
+    ).strip()
     folder = Path(gitdir) / "edition-research-locks"
     folder.mkdir(exist_ok=True)
     with (folder / step).open("a") as lock:

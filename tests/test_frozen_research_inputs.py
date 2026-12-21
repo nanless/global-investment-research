@@ -214,6 +214,72 @@ class FrozenInputsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "摘要"):
             review_evidence.snapshot(self.edition, read, names)
 
+    def test_sector_drivers_v2_cutover_capture_and_freeze_without_split_brain(self):
+        v1_doc = {
+            "industries": [{"market": "a-share", "industry": "银行"}],
+            "factor_families": [{"name": "估值"}],
+        }
+        v2_doc = {
+            "schema_version": 2,
+            "industries": [{"market": "a-share", "industry": "银行"}],
+            "csi_industries": [{"industry": "中证金融"}],
+            "factor_families": [{"name": "估值"}, {"name": "政策"}],
+        }
+        self.write(fr.STATIC_FILES["sector_drivers"], v1_doc)
+        self.write(fr.SECTOR_DRIVERS_V2, v2_doc)
+        # Step 1 collect runs at 2026-12-17T07:30:00+08:00 while market_state.json still holds 2026-12-16_0730.
+        self.write(
+            fr.MARKET_STATE,
+            {"edition_id": "2026-12-16_0730", "as_of_cst": "2026-12-16T07:30:00+08:00"},
+        )
+
+        class CutoverMorningClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                fixed = datetime(2026, 12, 17, 7, 30, tzinfo=fr.CST).astimezone(timezone.utc)
+                return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+
+        with patch.object(fr, "datetime", CutoverMorningClock):
+            # Explicit pre-cutover edition still resolves v1 even after cutover wall-clock.
+            self.assertEqual(
+                fr._sector_drivers_relative_path(self.root, edition_id="2026-12-16_0730"),
+                fr.STATIC_FILES["sector_drivers"],
+            )
+            self.assertEqual(
+                fr._sector_drivers_relative_path(self.root, edition_id="2026-12-17_0730"),
+                fr.SECTOR_DRIVERS_V2,
+            )
+            # Bare capture() without --edition uses now_cst >= 2026-12-17T00:00:00+08:00 and captures v2.
+            captured_path = fr.capture(self.root)
+            captured_receipt = fr.read_json(captured_path)
+            sec_group = captured_receipt["groups"]["sector_drivers"]
+            self.assertEqual(sec_group["status"], "available")
+            self.assertEqual(sec_group["count"], 2)
+            self.assertEqual(sec_group["factor_families"], 2)
+            self.assertEqual(self.data(sec_group), v2_doc)
+
+            # Step 4 updates market_state.json to 2026-12-17_0730, then freeze() freezes v2 cleanly.
+            self.write(
+                fr.MARKET_STATE,
+                {"edition_id": "2026-12-17_0730", "as_of_cst": "2026-12-17T07:30:00+08:00"},
+            )
+            frozen = fr.run(self.root, "2026-12-17_0730", "freeze")
+            frozen_sec = frozen["groups"]["sector_drivers"]
+            self.assertEqual(frozen_sec["status"], "available")
+            self.assertEqual(frozen_sec["sha256"], sec_group["sha256"])
+            self.assertEqual(self.data(frozen_sec), v2_doc)
+
+        # Pre-cutover clock + pre-cutover market_state stays strictly on v1.
+        pre_now = datetime(2026, 12, 16, 18, 0, tzinfo=fr.CST)
+        self.write(
+            fr.MARKET_STATE,
+            {"edition_id": "2026-12-16_1800", "as_of_cst": "2026-12-16T18:00:00+08:00"},
+        )
+        self.assertEqual(
+            fr._sector_drivers_relative_path(self.root, now_cst=pre_now),
+            fr.STATIC_FILES["sector_drivers"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,8 +15,19 @@ from pathlib import Path
 import re
 from uuid import uuid4
 
+if __package__:
+    from .gir_core.time_cst import EDITION_ID_RE
+else:
+    from gir_core.time_cst import EDITION_ID_RE
+
 ACTIVE_LEASE_VERSION = 2
 DEFAULT_LEASE_TTL_SECONDS = 7200
+
+
+def _validate_edition_id(edition: object) -> str:
+    if not isinstance(edition, str) or EDITION_ID_RE.fullmatch(edition) is None:
+        raise ValueError(f"Invalid edition_id for coordination: {edition!r}")
+    return edition
 
 
 def _utc_now(now: datetime | None = None) -> datetime:
@@ -83,6 +94,7 @@ def locked(folder):
 
 
 def check(folder, common, edition, *, allow_reclaim_stale=False, now=None):
+    _validate_edition_id(edition)
     if (folder / (edition + ".json")).exists():
         raise ValueError(f"{edition} already completed on this host. Use a new revision.")
     lease = folder / "active.json"
@@ -171,6 +183,7 @@ def heartbeat(
     allow_adopt_legacy=False,
     now=None,
 ):
+    _validate_edition_id(edition)
     with locked(folder):
         if (folder / (edition + ".json")).exists():
             raise ValueError(f"{edition} already completed on this host. Use a new revision.")
@@ -218,7 +231,10 @@ def heartbeat(
 
 
 def check_receipt(folder, receipt):
-    target = folder / (receipt["edition"] + ".json")
+    if not isinstance(receipt, dict):
+        raise ValueError("Invalid receipt payload for coordination.")
+    edition = _validate_edition_id(receipt.get("edition"))
+    target = folder / (edition + ".json")
     if target.exists():
         existing = json.loads(target.read_bytes())
         if any(existing[k] != receipt[k] for k in ("edition", "repository", "pushed_sha", "deployed_sha")):
@@ -231,11 +247,21 @@ def check_receipt(folder, receipt):
 
 
 def store_receipt(folder, receipt):
+    if not isinstance(receipt, dict):
+        raise ValueError("Invalid receipt payload for coordination.")
+    edition = _validate_edition_id(receipt.get("edition"))
     if check_receipt(folder, receipt):
-        _save(folder, receipt["edition"] + ".json", receipt)
+        _save(folder, edition + ".json", receipt)
 
 
 def finish(folder, common, edition, receipt=None, *, expected_fencing_token=None):
+    _validate_edition_id(edition)
+    if receipt is not None:
+        if not isinstance(receipt, dict):
+            raise ValueError("Invalid receipt payload for coordination.")
+        receipt_edition = _validate_edition_id(receipt.get("edition"))
+        if receipt_edition != edition:
+            raise ValueError(f"Receipt edition {receipt_edition!r} does not match finish edition {edition!r}.")
     with locked(folder):
         lease = folder / "active.json"
         if receipt is not None:
@@ -251,6 +277,7 @@ def finish(folder, common, edition, receipt=None, *, expected_fencing_token=None
 
 
 def proof(row, manifest_digest=None):
+    _validate_edition_id(row["edition"])
     if not re.fullmatch(r"[a-f0-9]{40}", row["sha"]) or not re.fullmatch(r"[a-f0-9]{40}", row["deployed_sha"]):
         raise ValueError("Bad completion commit")
     if manifest_digest is not None and not re.fullmatch(r"[a-f0-9]{64}", manifest_digest):
