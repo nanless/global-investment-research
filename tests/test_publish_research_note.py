@@ -536,6 +536,75 @@ class PublishResearchNoteTests(unittest.TestCase):
             self.assertEqual(len(rep_late["missing_sources"]), 1)
             self.assertEqual(rep_late["missing_sources"][0]["reason"], "received_after_cutoff")
 
+    def test_post_cutover_note_enforces_gold_and_crypto_compliance_firewall(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging = root / "staging"
+            staging.mkdir()
+            cutoff = "2026-12-17T03:30:00+08:00"
+            raw_bytes = b"Official benchmark report payload."
+            urls = {
+                "domestic": "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/dec17.html",
+                "funds": "https://www.csrc.gov.cn/csrc/c100028/dec17.shtml",
+                "us": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261217a.htm",
+                "gold": "https://www.sge.com.cn/sjzx/mrhq/20261217.html",
+            }
+            entries = [
+                {"url": u, "received_at": "2026-12-17T03:10:00+08:00", "body_b64": b64encode(raw_bytes).decode(), "media": "text"}
+                for u in urls.values()
+            ]
+            mpath = staging / "manifest.json"
+            mpath.write_text(json.dumps({"entries": entries}), encoding="utf-8")
+            prn.archive_sources(root, mpath)
+            raw_sha = sha256(raw_bytes).hexdigest()
+
+            def make_draft(gold_para: str, us_para: str) -> dict:
+                desks = {}
+                for k, u in urls.items():
+                    para = gold_para if k == "gold" else (us_para if k == "us" else f"[来源]({u}) 正常核对。")
+                    desks[k] = {
+                        "title": f"{k} 标题",
+                        "as_of": "2026-12-17T03:20:00+08:00",
+                        "lead": "本专题不授予任何新增仓位或交易授权。",
+                        "sources": [{"name": k, "url": u, "known_at": "2026-12-17T03:15:00+08:00", "sha256": raw_sha}],
+                        "sections": [{"title": "证据", "paragraphs": [para]}],
+                    }
+                return {
+                    "title": "合规防火墙检验专题",
+                    "summary": "核验黄金与加密红线。",
+                    "invalidation": "收盘后重评。",
+                    "cutoff": cutoff,
+                    "highlights": [{"label": n, "value": "1", "basis": "盘中"} for n in ("甲", "乙", "丙")],
+                    "desks": desks,
+                }
+
+            # 1. Unauthorized gold Track A cap violates compliance firewall
+            bad_gold = make_draft(
+                f"[上金所]({urls['gold']}) 左侧实物底仓轨（上限7%）建议买入黄金。",
+                f"[美联储]({urls['us']}) 正常观察。",
+            )
+            bad_gold_review = {"draft_sha256": prn.digest(bad_gold), "reviewed_at": cutoff, "blocking": [], "checks": ["ok"]}
+            with self.assertRaisesRegex(ValueError, "合规防火墙"):
+                prn.install(root, bad_gold, bad_gold_review)
+
+            # 2. PBOC Doc 42 crypto recommendation violates compliance firewall
+            bad_crypto = make_draft(
+                f"[上金所]({urls['gold']}) 本专题不授予任何新增仓位或交易授权。",
+                f"[美联储]({urls['us']}) 建议配置比特币与加密资产仓位。",
+            )
+            bad_crypto_review = {"draft_sha256": prn.digest(bad_crypto), "reviewed_at": cutoff, "blocking": [], "checks": ["ok"]}
+            with self.assertRaisesRegex(ValueError, "合规防火墙"):
+                prn.install(root, bad_crypto, bad_crypto_review)
+
+            # 3. Clean compliant draft passes install & check
+            clean = make_draft(
+                f"[上金所]({urls['gold']}) 本专题不授予任何新增仓位或交易授权，新增额度按0%计。",
+                f"[美联储]({urls['us']}) 正常观察，不涉及加密资产配置。",
+            )
+            clean_review = {"draft_sha256": prn.digest(clean), "reviewed_at": cutoff, "blocking": [], "checks": ["ok"]}
+            key = prn.install(root, clean, clean_review)
+            self.assertIn(key, prn.check(root))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -131,6 +131,7 @@ def fetch_event_source(
     stage_only: bool = False,
     timeout: float | int = 15,
     preview_chars: int = 400,
+    referer: str | None = None,
     headers: dict[str, str] | None = None,
     opener: Callable[..., Any] | None = None,
     reader: Callable[..., bytes] | None = None,
@@ -141,17 +142,33 @@ def fetch_event_source(
     if not is_https_source(cleaned_url, published_source=True, direct=True):
         raise ValueError(f"URL must be a direct public HTTPS document source: {url!r}")
 
-    raw, receipt = fetch_with_receipt(
-        cleaned_url,
-        headers=headers,
-        timeout=timeout,
-        max_bytes=MAX_SOURCE_BYTES,
-        follow_redirects=False,
-        pin_public_ip=True,
-        opener=opener,
-        reader=reader,
-        now_fn=now_fn,
-    )
+    req_headers: dict[str, str] = dict(headers) if headers else {}
+    if referer is not None and str(referer).strip():
+        cleaned_ref = str(referer).strip()
+        if not is_https_source(cleaned_ref, published_source=True, direct=False):
+            raise ValueError(f"Referer must be a public HTTPS origin/URL: {referer!r}")
+        req_headers.setdefault("Referer", cleaned_ref)
+
+    try:
+        raw, receipt = fetch_with_receipt(
+            cleaned_url,
+            headers=req_headers or None,
+            timeout=timeout,
+            max_bytes=MAX_SOURCE_BYTES,
+            follow_redirects=False,
+            pin_public_ip=True,
+            opener=opener,
+            reader=reader,
+            now_fn=now_fn,
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if "198.18." in msg or "198.19." in msg:
+            raise ValueError(
+                f"{msg} (Detected RFC 2544 Fake-IP transparent proxy DNS 198.18.0.0/15; "
+                "configure an explicit HTTPS_PROXY/ALL_PROXY or bypass Fake-IP DNS for official domains.)"
+            ) from exc
+        raise
     if not raw or len(raw) > MAX_SOURCE_BYTES:
         raise ValueError(f"Fetched source bytes empty or exceed {MAX_SOURCE_BYTES} byte limit.")
 
@@ -251,6 +268,11 @@ def main(argv: list[str] | None = None) -> int:
         default=400,
         help="Maximum visible text preview characters (default: 400).",
     )
+    parser.add_argument(
+        "--referer",
+        default=None,
+        help="Optional public HTTPS Referer header required by official exchange APIs.",
+    )
     args = parser.parse_args(argv)
     try:
         result = fetch_event_source(
@@ -260,6 +282,7 @@ def main(argv: list[str] | None = None) -> int:
             stage_only=args.stage_only,
             timeout=args.timeout,
             preview_chars=args.preview_chars,
+            referer=args.referer,
         )
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)

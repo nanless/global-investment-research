@@ -10,13 +10,18 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 from urllib.parse import urlsplit
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 if __package__:
     from . import pages_release, state_transaction
-    from .gir_core import cas
+    from .gir_core import cas, compliance_firewall
     from .gir_core.json_io import canonical_bytes, sha256_bytes
     from .gir_core.time_cst import parse_iso_aware
     from .reader_edition_language import clean_reader_html
@@ -24,13 +29,12 @@ if __package__:
 else:
     import pages_release
     import state_transaction
-    from gir_core import cas
+    from gir_core import cas, compliance_firewall
     from gir_core.json_io import canonical_bytes, sha256_bytes
     from gir_core.time_cst import parse_iso_aware
     from reader_edition_language import clean_reader_html
     from source_links import is_https_source
 
-ROOT = Path(__file__).resolve().parents[1]
 NOTES = Path("equity/state/research_notes")
 EVENT_SOURCES = Path("equity/state/event_sources")
 NOTE_CAS_REQUIRED_FROM = "2026-12-17-0000-cross-market"
@@ -527,6 +531,23 @@ def verify_sources(root, key=None):
     }
 
 
+def _check_note_compliance(rendered_html, key):
+    """Fail-closed Gold Dual-Track & PBOC Doc 42 Crypto firewall check for post-cutover research notes."""
+    if key < NOTE_CAS_REQUIRED_FROM:
+        return
+    gold_hits = [
+        h for h in compliance_firewall.scan_gold_violations(rendered_html, auth=None)
+        if not compliance_firewall.is_benign_gold_violation(h)
+    ] if hasattr(compliance_firewall, "is_benign_gold_violation") else compliance_firewall.scan_gold_violations(rendered_html, auth=None)
+    crypto_hits = compliance_firewall.scan_crypto_violations(rendered_html)
+    if gold_hits or crypto_hits:
+        details = "; ".join(
+            f"{h.get('rule', 'violation')}:{str(h.get('snippet', ''))[:40]}"
+            for h in (gold_hits + crypto_hits)[:5]
+        )
+        raise ValueError(f"专题 {key} 未通过合规防火墙校验（禁止未授权买金或加密资产导流）：{details}")
+
+
 def install(root, draft, review):
     now = datetime.now(CST)
     key = validate(draft, now)
@@ -538,7 +559,9 @@ def install(root, draft, review):
             raise ValueError(
                 f"专题 {key} 须先将全部来源原件归档至 {EVENT_SOURCES.as_posix()} CAS（缺失 {len(report['missing_sources'])} 项）"
             )
-    content = render(draft).encode()
+    rendered = render(draft)
+    _check_note_compliance(rendered, key)
+    content = rendered.encode()
     receipt = {"draft": draft, "review": review, "page_sha256": sha256(content).hexdigest()}
     writes = [(root / NOTES / f"{key}.json", encode(receipt)),
               (root / "research" / f"{key}.html", content)]
@@ -561,10 +584,12 @@ def check(root):
         key = validate(draft, now)
         review_ok(draft, record["review"], now)
         page = research_dir / f"{key}.html"
+        rendered = render(draft)
         if (path.stem != key or path.is_symlink() or page.is_symlink()
                 or sha256(page.read_bytes()).hexdigest() != record["page_sha256"]
-                or render(draft).encode() != page.read_bytes()):
+                or rendered.encode() != page.read_bytes()):
             raise ValueError(f"专题与来源记录不一致 {key}")
+        _check_note_compliance(rendered, key)
         if key >= NOTE_CAS_REQUIRED_FROM:
             if cas_index is None:
                 cas_index = _index_cas_sources(root)
@@ -627,6 +652,7 @@ def main(argv=None):
     if args.draft:
         draft = load(args.draft)
         key = validate(draft, datetime.now(CST))
+        _check_note_compliance(render(draft), key)
         print(key, digest(draft))
         if args.apply:
             if not args.review:
