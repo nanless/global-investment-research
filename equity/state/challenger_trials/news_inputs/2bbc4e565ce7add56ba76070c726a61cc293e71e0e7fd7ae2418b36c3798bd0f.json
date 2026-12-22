@@ -1,0 +1,632 @@
+{
+  "schema_version": "1.0",
+  "edition_id": "2026-12-22_1800",
+  "as_of_cst": "2026-12-22T21:30:00+08:00",
+  "horizon_days": 17,
+  "policy_briefs": [
+    {
+      "id": "us_s6088_export_bill_20261222",
+      "date_cst": "2026-12-22",
+      "region": "US",
+      "category": "regulation_trade",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "美国国会",
+      "headline": "美国参众两院通过S. 6088出口管制现代化法案并呈送签署，触发全球芯片股回调",
+      "summary": "12月22日美国国会完成S. 6088《出口管制现代化法案》参众两院表决程序并呈送签署，进一步收紧高端芯片与半导体设备出口审查。",
+      "market_impact": "引发全球科技链同步下挫：美盘前SOXX跌5.44%、英伟达跌5.27%、纳期跌1.36%，A股通信跌6.35%/电子跌4.22%，港股恒生科技跌2.66%，台韩股市双双跌逾2%。",
+      "affected_markets": [
+        "us_stock",
+        "a_share",
+        "hk_stock",
+        "non_us_global_satellite"
+      ],
+      "source_url": "https://www.congress.gov/bill/119th-congress/senate-bill/6088"
+    },
+    {
+      "id": "global_oil_gold_divergence_20261222",
+      "date_cst": "2026-12-22",
+      "time_cst": "21:06",
+      "region": "GLOBAL",
+      "category": "geopolitics_energy",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "国际能源与贵金属实时行情",
+      "headline": "霍尔木兹风险推升布油飙涨3.57%至91.75美元，现货金跌破3,600美元现油金背离",
+      "summary": "受霍尔木兹海峡航运紧张升级催化，21:06美盘前布伦特原油跳涨3.57%至91.75美元、WTI涨3.74%至84.72美元；同期高实际利率压制伦敦现货金跌1.19%至3,575.60美元。",
+      "market_impact": "能源大涨强化通胀粘性并抬升美债与实际利率预期，令黄金右侧维持过一关（1/4）红灯停，追涨、杠杆与金矿新增严锁0%，实际利率门槛与前高尚未过关。",
+      "affected_markets": [
+        "gold",
+        "us_stock",
+        "rates_bonds_core",
+        "a_share",
+        "hk_stock"
+      ],
+      "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-22&end_date=2026-12-22"
+    },
+    {
+      "id": "cn_qdii_16_halts_20261223",
+      "date_cst": "2026-12-22",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "上海证券交易所与深圳证券交易所",
+      "headline": "沪深16只跨境基金明日确认早盘临停（新增中韩半导体513310），收盘溢价仍高达8.60%至36.73%",
+      "summary": "沪深交易所晚间公告确认12月23日09:30–10:30共16只跨境基金开盘临停一小时，较今日新增溢价+10.08%的华泰柏瑞中韩半导体513310；今日收盘159509溢价+36.73%、513100溢价+18.59%。",
+      "market_impact": "叠今晚美盘前芯片重挫，高溢价美股与中韩半导体基金面临外盘净值回调与溢价坍塌双杀风险，严守2%溢价红线优先场外定投或折价东证513800（-0.54%）。",
+      "affected_markets": [
+        "a_share",
+        "us_stock",
+        "non_us_global_satellite"
+      ],
+      "source_url": "https://query.sse.com.cn/sseQuery/commonSoaQuery.do?sqlId=SSE_PL_JYTS_TFPXX_JJ&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=50&startDate=20261223&endDate=20261223"
+    },
+    {
+      "id": "cn_cb_127110_123092_20261223",
+      "date_cst": "2026-12-22",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "上市公司及交易所公告",
+      "headline": "明日广核转债127110迎最后交易日（128.70元对强赎100.19元）与天壕123092最后转股日",
+      "summary": "广核转债127110今日官收128.700元，明日（12月23日）为最后交易日、24日起停牌、强赎价仅100.19元含息税；天壕转债123092明日为最后转股日，转股价值仅约82.49元而到期兑付115元。",
+      "market_impact": "广核忘卖忘转将承受约22.15%强赎断崖亏损，天壕误操作转股将较到期兑付立亏约28.3%，持有人务必于明日15:00前逐笔核清。",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-22/1225735836.PDF"
+    },
+    {
+      "id": "hk_pboc_60b_cnh_bills_20261223",
+      "date_cst": "2026-12-22",
+      "region": "HK",
+      "category": "central_bank",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "香港金融管理局与港交所",
+      "headline": "人民银行明日在港发行600亿元央票，港股卖空占比跳升至18.83%且南向转净卖14.08亿",
+      "summary": "人民银行定于12月23日通过香港债务工具中央结算系统招标发行600亿元离岸人民币央票；今日港股主板缩量至1,698.75亿港元，官方指定证券卖空跳升3.03个百分点至18.83%，南向净卖出14.08亿港元。",
+      "market_impact": "离岸央票稳定跨年人民币汇率预期，但跨年两周港息5.26357%叠卖空抬升压制港股风险偏好，维持离岸35%/港股通25%防守上限。",
+      "affected_markets": [
+        "hk_stock",
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261221-3/",
+      "source_urls": [
+        "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261222e.htm"
+      ]
+    },
+    {
+      "id": "us_gdp_pce_confidence_20261222",
+      "date_cst": "2026-12-22",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "美国经济分析局与谘商会",
+      "headline": "今晚23:00美国消费信心与明晚21:30三季度经济终值及11月核心通胀接力大考",
+      "summary": "北京时间今晚23:00公布美国12月谘商会消费者信心指数，明晚（23日）21:30同步揭晓三季度国内生产总值终值与11月核心个人消费支出物价指数；盘前十年美债维持5.020%、纽约联储SOFR微降至4.17%。",
+      "market_impact": "平安夜半日薄盘前数据密集撞上油价破91美元与美债破五，直接决定美债是否逼近5.25%熔断线，维持美股28%防弹衣与科技新仓0%。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock"
+      ],
+      "source_url": "https://www.bea.gov/news/schedule",
+      "source_urls": [
+        "https://www.conference-board.org/topics/consumer-confidence"
+      ]
+    },
+    {
+      "id": "cn_000792_buyback_20261222",
+      "date_cst": "2026-12-22",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "home_featured": true,
+      "authority": "深圳证券交易所上市公司公告",
+      "headline": "盐湖股份000792拟15至20亿元回购股份注销，A股十二基准仅中证红利逆市收涨0.65%",
+      "summary": "盐湖股份晚间披露拟以15至20亿元自有资金回购股份并全部依法注销；今日A股沪深成交14,358.47亿元、4,404股下跌，仅中证红利收涨0.65%，食品饮料+1.59%、银行+1.44%领涨防御。",
+      "market_impact": "注销式回购夯实高现金流龙头底部回报，同时中金所四大期指前二十净空单日大减9,427手至87,067手，支持在40%红灯上限内聚焦红利与宽基底座。",
+      "affected_markets": [
+        "a_share"
+      ],
+      "source_url": "https://www.szse.cn/disclosure/listed/notice/index.html"
+    },
+    {
+      "id": "uk_q3_gdp_revision_20261222",
+      "date_cst": "2026-12-22",
+      "region": "UK",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "home_featured": true,
+      "authority": "英国国家统计局",
+      "headline": "英国三季度国内生产总值增速上修至+0.6%，支撑欧洲四大股指盘中集体走高",
+      "summary": "英国国家统计局公布三季度国民账户修订值，英国三季度经济增速上修至+0.6%，缓解市场对欧洲滞胀与利率高位滞后冲击的担忧。",
+      "market_impact": "带动富时100涨0.29%、德国DAX涨0.49%、法国CAC40涨0.60%、欧洲斯托克50涨0.11%，凸显跨区域分散价值，境内平价德国159561（+0.28%）具观察优势。",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.ons.gov.uk/economy/grossdomesticproduct/bulletins/quarterlynationalaccounts/julytoseptember2026"
+    },
+    {
+      "id": "cn_omo_20261222",
+      "date_cst": "2026-12-22",
+      "time_cst": "09:20",
+      "region": "CN",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "中国人民银行",
+      "headline": "央行开展2,470亿元隔夜逆回购净回笼1,490亿元，收盘GC001回落至1.130%",
+      "summary": "12月22日央行开展2,470亿元隔夜逆回购操作（利率1.25%），对冲到期3,960亿元后单日净回笼1,490亿元；收盘GC001报1.130%、R-001报1.105%、DR001报1.2563%。",
+      "market_impact": "跨年资金面保持平稳偏松，短钱继续优先短融511360与查清占款天数的交易所逆回购。",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026122208503927958/index.html"
+    },
+    {
+      "id": "cn_cgb_curve_20261222",
+      "date_cst": "2026-12-22",
+      "region": "CN",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "中央国债登记结算有限责任公司",
+      "headline": "12月22日中债十年期报1.5207%、三十年期降至1.9475%，曲线平坦化延续",
+      "summary": "中债国债收益率曲线最新显示，12月22日十年期微升至1.5207%，三十年期下行至1.9475%，30Y与10Y期限利差收窄至42.68个基点。",
+      "market_impact": "沪深300股债风险溢价报6.11%维持历史高位，中美十年利差倒挂约350基点，配置长久期债基仍须严控波动风险。",
+      "affected_markets": [
+        "rates_bonds_core",
+        "a_share"
+      ],
+      "source_url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH"
+    },
+    {
+      "id": "hk_hibor_yearend_spike_20261222",
+      "date_cst": "2026-12-22",
+      "time_cst": "11:15",
+      "region": "HK",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "香港银行公会",
+      "headline": "两周跨年港息急升至5.26357%、一月期4.20798%，金管局总结余稳守541.13亿港元",
+      "summary": "12月22日11:15香港银行公会定盘两周跨年港息飙至5.26357%、一个月期4.20798%，高出美元隔夜SOFR（4.17%）约3.80基点；收市总结余稳守541.13亿港元。",
+      "market_impact": "跨年港元资金骤紧与高息倒挂压制高估值科网股，但总结余远高于400亿港元警戒线未触发流动性熔断。",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.hkab.org.hk/api/hibor?year=2026&month=12&day=22"
+    },
+    {
+      "id": "cn_csrc_cewc_symposium_20261218",
+      "date_cst": "2026-12-18",
+      "region": "CN",
+      "category": "top_politics",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "中国证监会",
+      "headline": "证监会贯彻中央经济工作会议精神，部署稳市机制与严肃查处违法案",
+      "summary": "12月18日中国证监会召开专家企业家座谈会落实中央经济工作会议稳市要求，同日通报严肃查处中昊芯英、天普股份及相关主体重大违法案件。",
+      "market_impact": "强化中长期资金入市与资本市场法治防线，提示个人远离概念炒作与治理隐患标的，优先立足高现金流宽基与红利底座。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock"
+      ],
+      "source_url": "https://www.csrc.gov.cn/csrc/c100028/c7678684/content.shtml"
+    }
+  ],
+  "events": [
+    {
+      "event_id": "us_cb_consumer_conf_20261222",
+      "date_cst": "2026-12-22",
+      "end_date_cst": "2026-12-22",
+      "date_precision": "exact",
+      "time_cst": "23:00",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国12月谘商会消费者信心指数发布",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "北京时间今晚23:00公布美国12月谘商会消费者信心指数，检验高利率与年末消费景气。",
+      "market_transmission": "叠今晚布油跳涨与科技股回调，若信心与通胀预期偏强将推高美债收益率。",
+      "watch_triggers": {
+        "upside_bull": "消费信心温和回稳且通胀预期回落，缓和美债上行压力。",
+        "downside_bear": "通胀预期抬升叠加美债上破5.05%，进一步压制成长股与黄金。"
+      },
+      "pre_event_stance": "不赌单次数据方向，维持美股28%上限与黄金右侧0%新仓。",
+      "source_url": "https://www.conference-board.org/topics/consumer-confidence",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_qdii_16_halts_20261223",
+      "date_cst": "2026-12-23",
+      "end_date_cst": "2026-12-23",
+      "date_precision": "exact",
+      "time_cst": "09:30",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "title": "沪深16只跨境基金（含新增中韩半导体513310）开盘临停至10:30",
+      "affected_markets": [
+        "a_share",
+        "us_stock",
+        "non_us_global_satellite"
+      ],
+      "expected_consensus": "沪深交易所确认明日早盘16只高溢价跨境基金停牌一小时，今日收盘溢价介于+8.60%至+36.73%（159509 +36.73%、513100 +18.59%、513310 +10.08%）。",
+      "market_transmission": "叠美盘前芯片重挫，复牌后极易发生外盘净值下跌与溢价急缩双杀。",
+      "watch_triggers": {
+        "upside_bull": "复牌后理性远离高溢价筹码，改用场外限额基金或折价东证513800。",
+        "downside_bear": "盲目挂市价单抢跑复牌，承受净值回调与高溢价回吐双重亏损。"
+      },
+      "pre_event_stance": "严守2%溢价红线，16只临停复牌基金一律不追高。",
+      "source_url": "https://query.sse.com.cn/sseQuery/commonSoaQuery.do?sqlId=SSE_PL_JYTS_TFPXX_JJ&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=50&startDate=20261223&endDate=20261223",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_127110_last_trade_20261223",
+      "date_cst": "2026-12-23",
+      "end_date_cst": "2026-12-23",
+      "date_precision": "exact",
+      "time_cst": "15:00",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "title": "广核转债（127110）最后交易日与天壕转债（123092）最后转股日",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "广核转债12月22日官收128.700元，明日为最后交易日、24日起停牌、赎回价仅100.19元含息税；天壕转债明日为最后转股日，转股价值约82.49元远低于到期兑付115元。",
+      "market_transmission": "广核忘卖忘转将承受约22.15%强赎断崖亏损，天壕误操作转股将较到期兑付立亏约28.3%。",
+      "watch_triggers": {
+        "upside_bull": "广核持有人在明日15:00前从容卖出或核清转股，天壕持有人避免误转等待到期兑付。",
+        "downside_bear": "混淆强赎与到期兑付条款，遭受逾两成无谓本金损失。"
+      },
+      "pre_event_stance": "明日15:00前逐笔核对127110与123092持仓，严禁把到期兑付当作强赎误转股。",
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-22/1225735836.PDF",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_nov_pce_20261223",
+      "date_cst": "2026-12-23",
+      "end_date_cst": "2026-12-23",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "title": "美国三季度国内生产总值终值与11月核心个人消费支出物价指数",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock"
+      ],
+      "expected_consensus": "美国经济分析局定于美东08:30同步公布三季度经济终值与11月个人收入支出及核心通胀指标。",
+      "market_transmission": "十年期美债已重返5.02%且距5.25%熔断仅23个基点，通胀粘性将直接检验美股年线攻防与黄金实际利率门槛。",
+      "watch_triggers": {
+        "upside_bull": "核心通胀温和回落带动十年美债回落至4.90%下方，缓和估值压力。",
+        "downside_bear": "核心通胀反弹推升十年美债逼近或突破5.25%，触发跨市防守收紧。"
+      },
+      "pre_event_stance": "平安夜薄盘前绝不赌数据方向，维持美股28%上限与黄金右侧0%新仓。",
+      "source_url": "https://www.bea.gov/news/schedule",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "hk_pboc_60b_bills_20261223",
+      "date_cst": "2026-12-23",
+      "end_date_cst": "2026-12-23",
+      "date_precision": "window_tbd",
+      "time_cst": "上午招标",
+      "region": "HK",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "人民银行在港招标发行600亿元离岸人民币央行票据",
+      "affected_markets": [
+        "hk_stock",
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "中国人民银行通过香港债务工具中央结算系统发行600亿元离岸人民币央票。",
+      "market_transmission": "调节年末离岸人民币流动性并稳定汇率预期，同步关注11:15跨年港元拆息走势。",
+      "watch_triggers": {
+        "upside_bull": "中标利率平稳、离岸人民币汇率稳守6.71区间，缓和跨市汇兑波动。",
+        "downside_bear": "跨年资金收紧推高中标利率及港息，继续压制港股估值弹性。"
+      },
+      "pre_event_stance": "关注中标利率与离岸汇率反应，维持港股离岸35%/港股通25%防守上限。",
+      "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261221-3/",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "hk_global_christmas_holiday_20261225",
+      "date_cst": "2026-12-24",
+      "end_date_cst": "2026-12-25",
+      "date_precision": "window_tbd",
+      "time_cst": "各市场分时",
+      "region": "HK",
+      "category": "holiday_schedule",
+      "impact_tier": "P1",
+      "title": "港股与美股平安夜半日市及圣诞节休市安排",
+      "affected_markets": [
+        "hk_stock",
+        "us_stock",
+        "a_share"
+      ],
+      "expected_consensus": "12月24日港股12:00结束持续交易（12:08至12:10随机收市且非交收日），美股美东13:00早收（北京次日02:00，债市03:00）；25日港美欧全休，A股正常。",
+      "market_transmission": "全年最薄交易窗口叠加缺乏现货锚，境内跨境基金极易出现溢价异动与节后补跌。",
+      "watch_triggers": {
+        "upside_bull": "节前盘面平稳交接，无流动性突紧或溢价失控。",
+        "downside_bear": "外盘休市期间境内情绪孤立拉抬跨境美基或白银基金溢价。"
+      },
+      "pre_event_stance": "提前核清交收日与现金安排，假期窗口严禁追买高溢价跨境基金。",
+      "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en",
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "cn_127110_last_20261224",
+      "date_cst": "2026-12-24",
+      "end_date_cst": "2026-12-24",
+      "date_precision": "window_tbd",
+      "time_cst": "开市起",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "title": "广核转债（127110）停止交易",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "停止交易后还有有限的转股窗口。12月28日为赎回登记日，29日起停止转股。",
+      "market_transmission": "赎回价每张100.19元含息税，与二级市场价格不同。",
+      "watch_triggers": {
+        "upside_bull": "在期限内完成有效申请，减少被动赎回风险。",
+        "downside_bear": "逾期未处理的债券将按公告价格赎回。"
+      },
+      "pre_event_stance": "核对转股申报时限、持仓账户及正股风险。",
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1215/2026121500388_c.pdf",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_164824_pause_20261225",
+      "date_cst": "2026-12-25",
+      "end_date_cst": "2026-12-28",
+      "date_precision": "window_tbd",
+      "time_cst": "全天暂停申赎",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "工银印度基金（164824）圣诞及节后暂停申赎与退市警示复核",
+      "affected_markets": [
+        "a_share",
+        "non_us_global_satellite"
+      ],
+      "expected_consensus": "工银印度164824于12月25日及28日暂停场内外申购与赎回，且涉及2026年8月7日征求意见稿中拟于2027年12月31日退市警示。",
+      "market_transmission": "暂停申赎期间套利机制中断，场内二级市场易脱离参考净值大幅波动。",
+      "watch_triggers": {
+        "upside_bull": "投资者提前绕开暂停申赎窗口与拟议退市产品，规避折溢价冲击。",
+        "downside_bear": "暂停申赎日场内资金炒作推高溢价，复牌或恢复申赎后快速回吐。"
+      },
+      "pre_event_stance": "审慎绕开164824场内追高，关注正式监管细则与场外替代渠道。",
+      "source_url": "https://fund.eastmoney.com/164824.html",
+      "monitor_window_min": 30
+    },
+    {
+      "event_id": "cn_pboc_mlf_dec_20261225",
+      "date_cst": "2026-12-25",
+      "end_date_cst": "2026-12-28",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "CN",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "中国人民银行 12 月中期借贷便利操作观察窗口",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "依据以往操作节奏设置月末观察窗。具体日期、期限、金额须待人民银行另行公告。",
+      "market_transmission": "锚定年末跨年银行间中长期资金成本与国债曲线中枢，辅助判断跨年流动性松紧。",
+      "watch_triggers": {
+        "upside_bull": "结合买断式逆回购实现年末平滑加量投放，稳定跨年回购与短债收益。",
+        "downside_bear": "缩量续作叠加跨年缴税与季节性取现，引发年末交易所逆回购短期跳升。"
+      },
+      "pre_event_stance": "年末跨年资金提前衔接逆回购与短融 511360，结合中央经济工作会议定调观察实际投放量。",
+      "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/index.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_127110_call_20261228",
+      "date_cst": "2026-12-28",
+      "end_date_cst": "2026-12-28",
+      "date_precision": "window_tbd",
+      "time_cst": "收市后",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "广核转债（127110）赎回登记",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "12月24日起停止交易，29日起停止转股，赎回价每张100.19元含息含税。",
+      "market_transmission": "剩余转股时间影响持有人的退出方式。",
+      "watch_triggers": {
+        "upside_bull": "转股办理及时并获确认。",
+        "downside_bear": "错过转股截止时点，按赎回价结算。"
+      },
+      "pre_event_stance": "向券商确认办理截止时间和实际到账日。",
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225726889.PDF",
+      "monitor_window_min": 60,
+      "received_at": "2026-12-16T09:40:10.785329+08:00",
+      "known_at": "2026-12-16T09:46:20+08:00",
+      "verified_at": "2026-12-16T09:46:20+08:00"
+    },
+    {
+      "event_id": "cn_nbs_pmi_dec_20261231",
+      "date_cst": "2026-12-31",
+      "end_date_cst": "2026-12-31",
+      "date_precision": "exact",
+      "time_cst": "09:30",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "中国12月官方制造业与非制造业采购经理指数发布",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "国家统计局于年末收官日上午09:30公布12月采购经理指数，重点检验新订单与价格分项能否企稳。",
+      "market_transmission": "决定年末内需修复预期与债市曲线斜率，直接影响顺周期与红利风格强弱。",
+      "watch_triggers": {
+        "upside_bull": "制造业新订单回升至荣枯线上方并带动A股顺周期与内需企稳。",
+        "downside_bear": "需求分项偏弱令资金继续抱团国债与中证红利防御。"
+      },
+      "pre_event_stance": "结合收官日成交量与次月期指贴水核验，不凭单月景气数据贸然加杠杆。",
+      "source_url": "https://www.stats.gov.cn/sj/zxfb/",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "hk_hkex_yearend_halfday_20261231",
+      "date_cst": "2026-12-31",
+      "end_date_cst": "2026-12-31",
+      "date_precision": "window_tbd",
+      "time_cst": "上午交易，下午休市",
+      "region": "HK",
+      "category": "holiday_schedule",
+      "impact_tier": "P1",
+      "title": "港交所年末仅开上午市，香港证券市场当日不交收",
+      "expected_consensus": "结算通告列明当日没有午市交易且为非交收日。",
+      "market_transmission": "半日交易减少连续交易时段，成交与可提资金时钟分离。",
+      "pre_event_stance": "查券商公布的当日结算和可转出日期。",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/HKSCC/2026/cc_HKSCC_CLR_047_2026.pdf",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若确需安排现金，核对券商交收日前的可用余额。",
+        "downside_bear": "若成交稀疏，比较相同半日时段的成交和价差。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "cn_personal_pension_2026_deadline_20261231",
+      "date_cst": "2026-12-31",
+      "end_date_cst": "2026-12-31",
+      "date_precision": "window_tbd",
+      "time_cst": "以开户行实际受理时间为准",
+      "region": "CN",
+      "category": "fiscal_policy",
+      "impact_tier": "P1",
+      "title": "个人养老金2026年度1.2万元抵税截止与公募销售费整改收官",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "距年底仅剩9天，个人养老金年度1.2万元税前扣除额度将于12月31日清零（领取单独按3%计税），同期公募基金销售费用存量整改收官。",
+      "market_transmission": "仅当前综合所得适用边际税率高于3%的纳税人缴存节税为正；销售费改后须重查赎回费与销售服务费条款。",
+      "watch_triggers": {
+        "upside_bull": "高税档家庭按期完成抵税入账，并利用费改红利降低长期持有成本。",
+        "downside_bear": "低税档家庭盲目锁资至退休反受3%领取税拖累，或压哨转账未及时入账。"
+      },
+      "pre_event_stance": "提前3个工作日核实个税边际税率与银行入账截点，勿拖至最后一日。",
+      "source_url": "https://szs.mof.gov.cn/zhengcefabu/202412/t20241213_3949608.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "global_new_year_20270101",
+      "date_cst": "2027-01-01",
+      "end_date_cst": "2027-01-01",
+      "date_precision": "window_tbd",
+      "time_cst": "全天休市及新规施行",
+      "region": "GLOBAL",
+      "category": "fiscal_policy",
+      "impact_tier": "P1",
+      "title": "中美港新年全休、5万美元外汇额度重置及资产管理信托与消费税新规施行",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "2027年1月1日中美港休市；个人5万美元年度便利化购结汇额度刷新；资产管理信托新规、社保第117号令及汽车与贵重首饰消费税后移正式施行。",
+      "market_transmission": "开年换汇潮与多项金融制度切换叠加，须防银行汇兑点差走阔与信托产品门槛合规变化。",
+      "watch_triggers": {
+        "upside_bull": "合规渠道平稳衔接新规，社保增量范围落地夯实长期配置底座。",
+        "downside_bear": "新年扎堆购汇叠加高溢价跨境美基，造成汇损与溢价双重亏损。"
+      },
+      "pre_event_stance": "开年换汇先比对银行现汇点差与外币资金真实用途，信托私募严核新规门槛。",
+      "source_url": "https://www.gov.cn/zhengce/content/202611/content_7085101.htm",
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "cn_safe_reserves_dec_20270107",
+      "date_cst": "2027-01-07",
+      "end_date_cst": "2027-01-07",
+      "date_precision": "window_tbd",
+      "time_cst": "16:00前后公布",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "国家外汇管理局公布2026年12月末外汇与黄金储备",
+      "affected_markets": [
+        "gold",
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "关注中国人民银行黄金储备在连续25个月增持（11月末7,894万盎司）后年末是否继续增储。",
+      "market_transmission": "官方购金节奏锚定黄金长期结构支撑，但不改变右侧四步红绿灯的利率与价格门槛。",
+      "watch_triggers": {
+        "upside_bull": "官方继续稳步增持夯实黄金长期底仓信心。",
+        "downside_bear": "阶段性暂停增持引发短线情绪波动，考验左侧低费实物底仓纪律。"
+      },
+      "pre_event_stance": "只以国家外汇管理局正式原表核销，严防未经证实的二手传闻。",
+      "source_url": "https://www.safe.gov.cn/safe/2026/1207/28214.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_bls_dec_nfp_20270108",
+      "date_cst": "2027-01-08",
+      "end_date_cst": "2027-01-08",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "title": "美国2026年12月非农就业报告与失业率发布",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock",
+        "a_share"
+      ],
+      "expected_consensus": "美国劳工统计局定于美东2027年1月8日08:30发布12月非农就业、失业率与时薪增速。",
+      "market_transmission": "作为2027年首份重磅就业考卷，直接定价美联储利率路径与十年期美债5%关口方向。",
+      "watch_triggers": {
+        "upside_bull": "就业与薪资温和降温拉低十年美债与实际利率，打开跨市场风险修复窗口。",
+        "downside_bear": "薪资或就业过热推升美债逼近5.25%熔断线，延长高息防守周期。"
+      },
+      "pre_event_stance": "开年首周维持纪律上限，数据落地并经常规收盘确认后再评估仓位。",
+      "source_url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+      "monitor_window_min": 90
+    }
+  ]
+}

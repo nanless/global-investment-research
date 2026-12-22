@@ -1,0 +1,120 @@
+{
+  "edition_id": "2026-12-22_1800",
+  "as_of_cst": "2026-12-22T21:30:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-12-22_1800_晚报_黄金深度研报.md",
+      "sha256": "b066e2119c83cccfad26548aa6465b2b423cd256e2e61d06a7ac13ac27afc560",
+      "judgment": "预计截至北京时间2026年12月25日18:00，在周三晚美国三季度国内生产总值终值、11月核心个人消费支出物价及欧美圣诞假期薄量窗口内，买金四步红绿灯仍难四关齐过，右侧追涨与全部金矿股及金矿基金继续严锁0%。",
+      "mechanism": "霍尔木兹海峡航运风险把布伦特原油推升至91.75美元并强化通胀黏性，把十年美债名义收益率钉在5.02%、实际收益率压在2.87%高位，叠加美股科技股抛压引发跨资产降杠杆，持续压制纽约现货金收复前高。",
+      "support": "12月21日美国财政部十年实际利率升至2.87%且美联储数据库12月18日官值2.84%高于2.72%门槛，12月22日15:30上金所纯金收跌1.43%至778.27元且21:06国际现货金跌破3,600美元至3,575.60美元。[美国财政部实际利率](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv) · [上金所12月22日日终表](https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-22&end_date=2026-12-22)",
+      "contrary": "美股恐慌实盘18.02仍远低于30且国内六只黄金基金放量折价无抢筹泡沫，但若周三晚美国11月核心通胀显著回落或中东油运骤然缓和带动美债收益率急挫，将削弱高实际利率压制并推动金价强势反抽。[芝加哥期权交易所恐慌日线](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv) · [美国财政部名义曲线](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv)",
+      "calculation": "12月22日15:30上金所纯金官收减去同分钟伦敦金按离岸汇率折算平价，价差为 `778.27 - 776.56 = 1.71` 元/克。该读数远低于每克5元警戒线，确认国内维持平水定价。",
+      "invalidation": "北京时间 2026-12-25 18:00 前，若美联储数据库十年实际利率降至 2.72% 及以下、两年期美债减有效联邦基金利率降至 55 基点以内、美股恐慌维持过关且同一行情表纽约现货金完整日收高于 3689.74 美元/盎司（四关齐过），则撤回右侧红灯延续判断并按动量预算重评右侧仓位；单项过关或圣诞薄量插针不自动开仓。",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-12-22_1800_a_share.md",
+      "sha256": "6911a347a67d92754846b7d9db748838f5a623791f129c885f2db5f3c264dea7",
+      "judgment": "截至北京时间 2026 年 12 月 22 日 21:30，美国出口法案引发科技硬件重挫但红利独涨、期指空头大幅回补，建议股票与转债基金继续守住四成红灯上限并以宽基高股息为主。",
+      "mechanism": "美债十年期利率高位与美国芯片出口管制法案叠加，抬升离岸算力链贴现率与政策折价，迫使资金撤离高估值通信电子板块，回流受境内低利率支撑的银行、煤炭与消费红利。",
+      "support": "12 月 22 日创业板指与科创 50 分别重挫 3.40% 与 3.73%，全市场 4,404 只股票下跌，沪深 300 收 3,956.55 点仍压在两百周均线下方，支持继续红灯防守。[中证指数沪深300日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261221&endDate=20261222)",
+      "contrary": "中金所前二十会员净空单在放量急跌中大幅回补 9,427 手，且 `IC2701` 与 `IC2702` 官方结算年化贴水双双降至 8% 以内，若外盘情绪企稳并带动两市放量普涨，将削弱当前防守判断。[中金所12月22日席位表](https://www.cffex.com.cn/sj/ccpm/202612/22/IC_1.csv)",
+      "calculation": "按沪深 300 滚动市盈率倒数盈利收益率 7.63% 减去今日十年期国债收益率 1.52% 计算，股权风险溢价为 `7.63% - 1.52% = 6.11%`。[中债收益率曲线](https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH)",
+      "invalidation": "北京时间 2026-12-25 18:00 前，若上证守住 3,500 点、沪深 300 官收高于 4,050 点、沪深两市成交连续两日超 18,000 亿元且中证 500 次月期指结算年化贴水低于 8%，则撤销防守；沪深 300 跌破 3,720 点暂停左侧分批。[中证500日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000905&startDate=20261221&endDate=20261222)",
+      "rules": [
+        {
+          "id": "20261222.eve.a_share.price",
+          "version": 1,
+          "session_date": "2026-12-23",
+          "expires_at": "2026-12-23T18:00:00+08:00",
+          "window_start": "2026-12-23T09:30:00+08:00",
+          "label": "次交易日沪深300收盘观察",
+          "target": "沪深300常规收盘",
+          "source_quote": "单独记录下一交易日收盘价格条件。按交易地日期，2026年12月23日若沪深300常规收盘严格高于4,050.00点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。该项只观察次日收盘，不代替综合防守判断。",
+          "rule": {
+            "type": "all",
+            "criteria": [
+              {
+                "series": "idx_sh000300",
+                "op": ">",
+                "threshold": 4050,
+                "unit": "点"
+              }
+            ]
+          },
+          "scenario_weight": null
+        }
+      ]
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-12-22_1800_hk_stock.md",
+      "sha256": "6ac0d48a033913c0e3e7499e04ac12955d9b7c1249950fc2fef559c6c65aab0a",
+      "judgment": "港股科技板块重挫叠加官方卖空占比重新突破警戒线且南向转为净流出，市场维持红灯防守，离岸港股上限三成半，内地港股通上限两成半，严禁追高硬科技股。",
+      "mechanism": "美国芯片出口管制法案升级叠十年期美债高企五厘、跨年港息维持高位，压制科技成长股风险偏好并推升机构借宽基和科技基金对冲卖空的力度。",
+      "support": "香港交易所 12 月 22 日收市日报表显示，主板成交缩至 1,698.75 亿港元，指定证券卖空占比跳升 3.03 个百分点至 18.83%，交易所买卖产品卖空飙升至 5.51%。[港交所收市日报表](https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261222e.htm)",
+      "contrary": "香港金管局流动资金日表显示，12 月 22 日银行体系收市总结余稳居 541.13 亿港元且未来三个交易日预计回升至 542.08 亿港元；若恒指与蓝筹在放量中带动科技企稳且卖空回落，将削弱当前防守判断。[金管局流动资金日表](https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?offset=0&pagesize=3&sortby=end_of_date&sortorder=desc)",
+      "calculation": "12 月 22 日港交所个股卖空占比加上交易所买卖产品卖空占比，合计指定证券官方卖空占比为 `13.32 + 5.51 = 18.83` 个百分点。[港交所收市日报表](https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261222e.htm)",
+      "invalidation": "北京时间 2026-12-24 18:00 前，若恒指官收高于 22,800 点、主板全日成交超 2,200 亿港元、官方卖空占比回落至 18% 以下且南向恢复剔除宽基基金后的净买入，则撤销防守重评；若总结余跌破 400 亿港元，立即暂停左侧分批。[港交所港股通成交表](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261222e.js)",
+      "rules": [
+        {
+          "id": "20261222.eve.hk_stock.price",
+          "version": 1,
+          "session_date": "2026-12-23",
+          "expires_at": "2026-12-23T18:00:00+08:00",
+          "window_start": "2026-12-23T09:30:00+08:00",
+          "label": "恒指能否上破两万二千五",
+          "target": "恒生指数常规收盘",
+          "source_quote": "单独核对圣诞节前上沿阻力。2026年12月23日按香港交易日计算，若恒生指数常规收盘严格高于22,500.00点，记为触发。等于或低于该值记为未触发，缺正式收盘则待核。这一项不能代替解除防守的全部条件。",
+          "rule": {
+            "type": "all",
+            "criteria": [
+              {
+                "series": "idx_hkHSI",
+                "op": ">",
+                "threshold": 22500,
+                "unit": "点"
+              }
+            ]
+          },
+          "scenario_weight": null
+        }
+      ]
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-12-22_1800_us_stock.md",
+      "sha256": "664eb4565181d3b479852180f2a2ef27b961ff10ed9419131c636817078fa095",
+      "judgment": "出口管制法案与高油价冲击美股盘前，十年期美债守在五厘上方，维持红灯防守与28%股票上限，科技追高新仓保持零，严避明日临停高溢价跨境基金。",
+      "mechanism": "出口管制法案直接压低半导体设备与算力盈利预期，同时霍尔木兹海峡风险推高原油逾3.5%并把十年期美债锁定在5.02%，压缩标普远期股权风险溢价至0.86%，制约高估值成长股修复。",
+      "support": "美国国会全票通过出口管制现代化法案并于12月22日呈送白宫，美国财政部12月21日十年期美债官收5.02%且十年实际利率报2.87%，标普500常规收盘7,349.16点仍低于200日均线0.45%。[美国政府出版局法案原文](https://www.govinfo.gov/app/details/BILLS-119s6088enr) · [美国财政部利率曲线](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv)",
+      "contrary": "芝加哥期权交易所恐慌指数12月21日官收17.00点远低于30点熔断线，且欧洲主要股指与日本东证指数日内均保持正收益；若明晚核心通胀显著降温并带动十年期美债回落，市场广度修复将削弱继续防守的依据。[芝加哥期权交易所波动率日线](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv)",
+      "calculation": "以点为单位，标普500常规收盘减去200日均线，`7349.16 - 7382.46 = -33.30`，仍低于年线33.30点。[美国财经频道常规收盘](https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=.SPX%7C.IXIC%7C.DJI%7C.NDX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json)",
+      "invalidation": "北京时间2026-12-24 18:00前，若标普500常规收盘连续两日高于7,382.46点、十年期美债官表低于4.70%且恐慌指数官收低于20点，则撤销防守判断；若十年期美债升破5.25%或恐慌指数连两日高于30点，暂停左侧接货。[芝加哥期权交易所波动率日线](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv)",
+      "rules": [
+        {
+          "id": "20261222.eve.us_stock.price",
+          "version": 1,
+          "session_date": "2026-12-22",
+          "expires_at": "2026-12-23T06:00:00+08:00",
+          "window_start": "2026-12-22T22:30:00+08:00",
+          "label": "标普站上200日年线",
+          "target": "标普500常规收盘",
+          "source_quote": "单独核验一项价格条件。按美东12月22日常规收盘，标普500严格高于7,382.46点记为触发，等于或低于该值记为未触发。缺正式收盘则待核。单日站上年线不能单独解除防守。",
+          "rule": {
+            "type": "all",
+            "criteria": [
+              {
+                "series": "idx_SPX",
+                "op": ">",
+                "threshold": 7382.46,
+                "unit": "点"
+              }
+            ]
+          },
+          "scenario_weight": null
+        }
+      ]
+    }
+  },
+  "sealed_at": "2026-12-22T14:09:02.718910+00:00"
+}

@@ -10285,6 +10285,23 @@
         "authority": "中国人民银行",
         "available_at": "2026-12-22T12:10:50.984844+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:cn_omo_20261222",
+        "title": "央行开展2,470亿元隔夜逆回购净回笼1,490亿元，收盘GC001回落至1.130%",
+        "detail": "12月22日央行开展2,470亿元隔夜逆回购操作（利率1.25%），对冲到期3,960亿元后单日净回笼1,490亿元；收盘GC001报1.130%、R-001报1.105%、DR001报1.2563%。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026122208503927958/index.html",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "中国人民银行",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "brief:cn_lpr_20261221": [
@@ -10445,6 +10462,23 @@
         "authority": "香港银行公会",
         "available_at": "2026-12-22T12:10:50.984844+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:hk_hibor_yearend_spike_20261222",
+        "title": "两周跨年港息急升至5.26357%、一月期4.20798%，金管局总结余稳守541.13亿港元",
+        "detail": "12月22日11:15香港银行公会定盘两周跨年港息飙至5.26357%、一个月期4.20798%，高出美元隔夜SOFR（4.17%）约3.80基点；收市总结余稳守541.13亿港元。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://www.hkab.org.hk/api/hibor?year=2026&month=12&day=22",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "香港银行公会",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "brief:hk_pboc_cnh_bills_20261221": [
@@ -10542,6 +10576,24 @@
         "scheduled_time_cst": "15:00",
         "date_precision": "exact",
         "available_at": "2026-12-22T12:10:50.984844+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:cn_127110_last_trade_20261223",
+        "title": "广核转债（127110）最后交易日与天壕转债（123092）最后转股日",
+        "detail": "广核转债12月22日官收128.700元，明日为最后交易日、24日起停牌、赎回价仅100.19元含息税；天壕转债明日为最后转股日，转股价值约82.49元远低于到期兑付115元。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-22/1225735836.PDF",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-23",
+        "scheduled_time_cst": "15:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
         "provenance": "现行政策日历"
       }
     ],
@@ -10650,6 +10702,248 @@
         "scheduled_time_cst": "21:30",
         "date_precision": "exact",
         "available_at": "2026-12-22T12:10:50.984844+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_s6088_export_bill_20261222": [
+      {
+        "event_id": "brief:us_s6088_export_bill_20261222",
+        "title": "美国参众两院通过S. 6088出口管制现代化法案并呈送签署，触发全球芯片股回调",
+        "detail": "12月22日美国国会完成S. 6088《出口管制现代化法案》参众两院表决程序并呈送签署，进一步收紧高端芯片与半导体设备出口审查。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.congress.gov/bill/119th-congress/senate-bill/6088",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "美国国会",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:global_oil_gold_divergence_20261222": [
+      {
+        "event_id": "brief:global_oil_gold_divergence_20261222",
+        "title": "霍尔木兹风险推升布油飙涨3.57%至91.75美元，现货金跌破3,600美元现油金背离",
+        "detail": "受霍尔木兹海峡航运紧张升级催化，21:06美盘前布伦特原油跳涨3.57%至91.75美元、WTI涨3.74%至84.72美元；同期高实际利率压制伦敦现货金跌1.19%至3,575.60美元。",
+        "category": "geopolitics_energy",
+        "status": "已公布",
+        "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-22&end_date=2026-12-22",
+        "markets": [
+          "gold",
+          "us_stock",
+          "rates_bonds_core",
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "国际能源与贵金属实时行情",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_qdii_16_halts_20261223": [
+      {
+        "event_id": "brief:cn_qdii_16_halts_20261223",
+        "title": "沪深16只跨境基金明日确认早盘临停（新增中韩半导体513310），收盘溢价仍高达8.60%至36.73%",
+        "detail": "沪深交易所晚间公告确认12月23日09:30–10:30共16只跨境基金开盘临停一小时，较今日新增溢价+10.08%的华泰柏瑞中韩半导体513310；今日收盘159509溢价+36.73%、513100溢价+18.59%。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://query.sse.com.cn/sseQuery/commonSoaQuery.do?sqlId=SSE_PL_JYTS_TFPXX_JJ&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=50&startDate=20261223&endDate=20261223",
+        "markets": [
+          "a_share",
+          "us_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "上海证券交易所与深圳证券交易所",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_cb_127110_123092_20261223": [
+      {
+        "event_id": "brief:cn_cb_127110_123092_20261223",
+        "title": "明日广核转债127110迎最后交易日（128.70元对强赎100.19元）与天壕123092最后转股日",
+        "detail": "广核转债127110今日官收128.700元，明日（12月23日）为最后交易日、24日起停牌、强赎价仅100.19元含息税；天壕转债123092明日为最后转股日，转股价值仅约82.49元而到期兑付115元。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-22/1225735836.PDF",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "上市公司及交易所公告",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_pboc_60b_cnh_bills_20261223": [
+      {
+        "event_id": "brief:hk_pboc_60b_cnh_bills_20261223",
+        "title": "人民银行明日在港发行600亿元央票，港股卖空占比跳升至18.83%且南向转净卖14.08亿",
+        "detail": "人民银行定于12月23日通过香港债务工具中央结算系统招标发行600亿元离岸人民币央票；今日港股主板缩量至1,698.75亿港元，官方指定证券卖空跳升3.03个百分点至18.83%，南向净卖出14.08亿港元。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261221-3/",
+        "markets": [
+          "hk_stock",
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "香港金融管理局与港交所",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_gdp_pce_confidence_20261222": [
+      {
+        "event_id": "brief:us_gdp_pce_confidence_20261222",
+        "title": "今晚23:00美国消费信心与明晚21:30三季度经济终值及11月核心通胀接力大考",
+        "detail": "北京时间今晚23:00公布美国12月谘商会消费者信心指数，明晚（23日）21:30同步揭晓三季度国内生产总值终值与11月核心个人消费支出物价指数；盘前十年美债维持5.020%、纽约联储SOFR微降至4.17%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.bea.gov/news/schedule",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "美国经济分析局与谘商会",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_000792_buyback_20261222": [
+      {
+        "event_id": "brief:cn_000792_buyback_20261222",
+        "title": "盐湖股份000792拟15至20亿元回购股份注销，A股十二基准仅中证红利逆市收涨0.65%",
+        "detail": "盐湖股份晚间披露拟以15至20亿元自有资金回购股份并全部依法注销；今日A股沪深成交14,358.47亿元、4,404股下跌，仅中证红利收涨0.65%，食品饮料+1.59%、银行+1.44%领涨防御。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.szse.cn/disclosure/listed/notice/index.html",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "深圳证券交易所上市公司公告",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:uk_q3_gdp_revision_20261222": [
+      {
+        "event_id": "brief:uk_q3_gdp_revision_20261222",
+        "title": "英国三季度国内生产总值增速上修至+0.6%，支撑欧洲四大股指盘中集体走高",
+        "detail": "英国国家统计局公布三季度国民账户修订值，英国三季度经济增速上修至+0.6%，缓解市场对欧洲滞胀与利率高位滞后冲击的担忧。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.ons.gov.uk/economy/grossdomesticproduct/bulletins/quarterlynationalaccounts/julytoseptember2026",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "英国国家统计局",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_cgb_curve_20261222": [
+      {
+        "event_id": "brief:cn_cgb_curve_20261222",
+        "title": "12月22日中债十年期报1.5207%、三十年期降至1.9475%，曲线平坦化延续",
+        "detail": "中债国债收益率曲线最新显示，12月22日十年期微升至1.5207%，三十年期下行至1.9475%，30Y与10Y期限利差收窄至42.68个基点。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH",
+        "markets": [
+          "rates_bonds_core",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-22",
+        "authority": "中央国债登记结算有限责任公司",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_cb_consumer_conf_20261222": [
+      {
+        "event_id": "schedule:us_cb_consumer_conf_20261222",
+        "title": "美国12月谘商会消费者信心指数发布",
+        "detail": "北京时间今晚23:00公布美国12月谘商会消费者信心指数，检验高利率与年末消费景气。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.conference-board.org/topics/consumer-confidence",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-22",
+        "scheduled_time_cst": "23:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_qdii_16_halts_20261223": [
+      {
+        "event_id": "schedule:cn_qdii_16_halts_20261223",
+        "title": "沪深16只跨境基金（含新增中韩半导体513310）开盘临停至10:30",
+        "detail": "沪深交易所确认明日早盘16只高溢价跨境基金停牌一小时，今日收盘溢价介于+8.60%至+36.73%（159509 +36.73%、513100 +18.59%、513310 +10.08%）。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://query.sse.com.cn/sseQuery/commonSoaQuery.do?sqlId=SSE_PL_JYTS_TFPXX_JJ&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=50&startDate=20261223&endDate=20261223",
+        "markets": [
+          "a_share",
+          "us_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-23",
+        "scheduled_time_cst": "09:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:hk_pboc_60b_bills_20261223": [
+      {
+        "event_id": "schedule:hk_pboc_60b_bills_20261223",
+        "title": "人民银行在港招标发行600亿元离岸人民币央行票据",
+        "detail": "中国人民银行通过香港债务工具中央结算系统发行600亿元离岸人民币央票。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261221-3/",
+        "markets": [
+          "hk_stock",
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-23",
+        "scheduled_time_cst": "上午招标",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-22T21:51:35.910891+08:00",
         "provenance": "现行政策日历"
       }
     ]

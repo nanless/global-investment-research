@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-22_1800",
+  "step": "equity-settle",
+  "attempts": [
+    {
+      "started_at": "2026-12-22T22:10:46+08:00",
+      "finished_at": "2026-12-22T22:11:00+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_forward_trial.py",
+        "settle"
+      ],
+      "output_sha256": "54eccad11f9b940e2355ce31456a15b01fd9166f23285d654afebde6f4e9a508",
+      "summary": "新增结算或有凭据排除 0 条\n{\n  \"n_resolved\": 1014,\n  \"n_scored\": 1014\n}"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "edition_id": "2026-12-22_1800",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-22T21:03:48+08:00",
+      "finished_at": "2026-12-22T21:05:02+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-22",
+        "--hk-stock",
+        "2026-12-22",
+        "--us-stock",
+        "2026-12-21"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-22T21:05:13+08:00",
+      "finished_at": "2026-12-22T21:06:25+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-22",
+        "--hk-stock",
+        "2026-12-22",
+        "--us-stock",
+        "2026-12-21"
+      ],
+      "output_sha256": "4b21922b18c8aa4530f99eb96f78b0f8cabdf9e508b3b249169d441335deb658",
+      "summary": "A/H 池外 A 股收盘凭证 2/2\n2026-12-22T21:06:25.738828+08:00 231 {'双源相符': 231} {'同日有分歧': 143, '同日相符': 88} {'已按全年稀释收益复算': 132, '年度后拆股需调整': 3, '按股本调整估算': 1, '未核年报每股收益': 92, '年度盈利非正': 3}"
+    }
+  ]
+}
