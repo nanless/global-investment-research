@@ -2293,7 +2293,13 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
             live_gold_locked = (
                 gold_obj.get("tier_code") == "Tier 0" or gold_obj.get("new_buy_allowed") is False
             )
-            gold_obj.update(edition_id=mid_ed, as_of_short="2099-12-31 11:30")
+            gold_obj.update(
+                edition_id=mid_ed,
+                as_of_short="2099-12-31 11:30",
+                as_of_cst="2099-12-31T11:30:00+08:00",
+            )
+            if "as_of_bjt" in gold_obj:
+                gold_obj["as_of_bjt"] = "2099-12-31 11:30 CST"
             (sandbox / "gold/data_snapshot.json").write_text(json.dumps(gold_obj, ensure_ascii=False), encoding="utf-8")
             ms_obj = json.loads((sandbox / "equity/state/market_state.json").read_text(encoding="utf-8"))
             ms_obj.update(edition_id=mid_ed, as_of_cst="2099-12-31T11:30:00+08:00")
