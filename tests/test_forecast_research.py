@@ -420,6 +420,44 @@ class WalkForwardTests(unittest.TestCase):
         missing=asia.run(core,cn,days[-1],asia.SESSION_RULES)[0]
         self.assertFalse({"2026-11-19","2026-11-20"} & {r["target_date"] for r in missing["samples"]})
 
+    def test_cross_market_get_inputs_snaps_holiday_start_to_prior_cn_trading_day(self):
+        # When first US bar - 14 days lands on a Chinese holiday (2026-05-05),
+        # CSI index-perf echoes a duplicate 2026-05-06 bar on 2026-05-05; snapping
+        # startDate to the prior A-share trading day (2026-04-30) keeps rows exact.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "equity/state/klines").mkdir(parents=True)
+            core = {"series": {
+                "idx_SPX": {"bars": [["2026-05-19", 100, 101, 99, 100]]},
+                "idx_SOX": {"bars": [["2026-05-19", 200, 202, 198, 200]]},
+            }}
+            (root / "equity/state/klines/core.json").write_text(json.dumps(core))
+            obs = {"markets": {"a_share": {"benchmark": {"series": [
+                ["2026-04-29", 6328.36], ["2026-04-30", 6342.26], ["2026-05-06", 6465.6],
+            ]}}}}
+            (root / "equity/state/market_observations.json").write_text(json.dumps(obs))
+            seen_urls = []
+            class FakeResp:
+                def __init__(self, body): self._body = body
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+                def read(self): return self._body
+            def fake_urlopen(req, timeout=15):
+                url = req.full_url
+                seen_urls.append(url)
+                code = "000985" if "000985" in url else "000993"
+                self.assertIn("startDate=20260430", url)
+                data = [
+                    {"tradeDate": "20260430", "indexCode": code, "open": 6335.2, "high": 6355.88, "low": 6320.11, "close": 6342.26},
+                    {"tradeDate": "20260506", "indexCode": code, "open": 6404.75, "high": 6485.9, "low": 6400.53, "close": 6465.6},
+                ]
+                return FakeResp(json.dumps({"data": data}).encode())
+            with patch.object(cross, "urlopen", side_effect=fake_urlopen):
+                got = cross.get_inputs(root, NOW)
+            self.assertEqual(got["start"], "2026-04-30")
+            self.assertEqual([r[0] for r in got["series"]["000985"]["rows"]], ["2026-04-30", "2026-05-06"])
+            self.assertEqual(len(seen_urls), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

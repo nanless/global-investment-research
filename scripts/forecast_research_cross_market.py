@@ -24,7 +24,11 @@ def get_inputs(root: Path, fetched_at: datetime) -> dict:
     cn = json.loads((state / "market_observations.json").read_text())["markets"]["a_share"]
     end = cn["benchmark"]["series"][-1][0]
     first = min(core[key]["bars"][0][0] for key in ("idx_SPX", "idx_SOX"))
-    start = (date.fromisoformat(first) - timedelta(days=14)).isoformat()
+    target_start = (date.fromisoformat(first) - timedelta(days=14)).isoformat()
+    # Snap startDate to an actual A-share trading day so CSI index-perf never
+    # receives a public holiday and synthesizes a duplicate next-session bar.
+    prior_cn = [d for d, _ in cn["benchmark"]["series"] if d <= target_start]
+    start = prior_cn[-1] if prior_cn else target_start
 
     def get(code):
         url = f"{SOURCE}?indexCode={code}&startDate={start.replace('-', '')}&endDate={end.replace('-', '')}"
