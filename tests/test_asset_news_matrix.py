@@ -193,21 +193,25 @@ class AssetNewsMatrixTests(TestCase):
         self.assertEqual(item["material_receipt_sha256"], path.stem)
 
     def test_sector_drivers_v2_cutover_registers_65_sectors_and_links(self):
-        # Pre-cutover (2026-12-16_0730) keeps frozen sector_drivers.json (54 sectors).
-        self.assertIn("equity/state/sector_drivers.json", self.inventory["inventory_inputs"])
-        self.assertEqual(self.inventory["statistics"]["sector_catalogue"], 54)
-
-        # Post-cutover (>= 2026-12-17_0000) loads unified sector_drivers_v2.json (65 sectors + event_mechanism_links).
         orig_read = matrix.read
 
-        def patched_read(root, relative):
-            doc = orig_read(root, relative)
-            if isinstance(doc, dict) and "edition_id" in doc:
-                doc = dict(doc)
-                doc["edition_id"] = "2026-12-17_0730"
-            return doc
+        def patched_read(edition_override):
+            def _read(root, relative):
+                doc = orig_read(root, relative)
+                if isinstance(doc, dict) and "edition_id" in doc:
+                    doc = dict(doc)
+                    doc["edition_id"] = edition_override
+                return doc
+            return _read
 
-        with patch.object(matrix, "read", side_effect=patched_read):
+        # Pre-cutover (2026-12-16_0730) keeps frozen sector_drivers.json (54 sectors).
+        with patch.object(matrix, "read", side_effect=patched_read("2026-12-16_0730")):
+            pre = matrix.build_matrix(ROOT, include_models=False)
+        self.assertIn("equity/state/sector_drivers.json", pre["inventory_inputs"])
+        self.assertEqual(pre["statistics"]["sector_catalogue"], 54)
+
+        # Post-cutover (>= 2026-12-17_0000) loads unified sector_drivers_v2.json (65 sectors + event_mechanism_links).
+        with patch.object(matrix, "read", side_effect=patched_read("2026-12-17_0730")):
             post = matrix.build_matrix(ROOT, include_models=False)
         self.assertIn("equity/state/sector_drivers_v2.json", post["inventory_inputs"])
         self.assertEqual(post["statistics"]["sector_catalogue"], 65)

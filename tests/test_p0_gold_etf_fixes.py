@@ -856,6 +856,10 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
             r"收盘\s*(?P<price>[\d.]+)\s*元，同刻参考净值(?:（IOPV）)?\s*(?P<iopv>[\d.]+)\s*元，"
             r"折溢价\s*(?P<pct>[+-]?[\d.]+)%"
         )
+        midday_quote = re.compile(
+            r"(?P<code>\d{6})\s+(?P<month>\d{1,2})月(?P<day>\d{1,2})日\s*(?P<hhmm>\d{2}:\d{2})\s*午盘"
+            r"[^。\n]*?(?:折溢价|溢价|折价)\s*(?P<pct>[+-]?[\d.]+)%"
+        )
         for raw, rendered in zip(rows, view["qdii_channel_comparison"], strict=True):
             label = raw["on_exchange_code"]
             codes = re.findall(r"(?<!\d)\d{6}(?!\d)", label)
@@ -866,12 +870,27 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
                     self.assertIsNone(raw["on_exchange_premium_pct"])
                     self.assertIsNone(rendered["on_exchange_premium_pct"])
                 quoted = {match["code"]: match for match in quote.finditer(note)}
+                midday = {match["code"]: match for match in midday_quote.finditer(note)}
                 self.assertEqual(len(quoted), len(re.findall(r"\d{2}/\d{2} \d{2}:\d{2}\s+收盘\s*\d", note)))
                 self.assertTrue(quoted.keys() <= set(codes))
                 for code in codes:
                     self.assertIn(code, rendered["on_exchange_premium_note"])
                     obs = fund_observations.premium_observation(funds.get(code, {}), day, cutoff)
                     if obs or raw["on_exchange_premium_pct"] is not None:
+                        if code not in quoted and close_day != day and code in midday:
+                            mm = midday[code]
+                            m_stamp = datetime.strptime(
+                                f"{day[:4]}/{int(mm['month']):02d}/{int(mm['day']):02d} {mm['hhmm']}+0800",
+                                "%Y/%m/%d %H:%M%z",
+                            )
+                            self.assertEqual(m_stamp.date().isoformat(), day)
+                            self.assertLessEqual(m_stamp, datetime.fromisoformat(cutoff))
+                            self.assertEqual(Decimal(mm["pct"]), Decimal(str(raw["on_exchange_premium_pct"])))
+                            self.assertIsNone(obs, code)
+                            self.assertFalse(rendered["paired_iopv_available"])
+                            self.assertIsNone(rendered["on_exchange_premium_pct"])
+                            self.assertIn(f"{code} 当期同刻折溢价待核", rendered["on_exchange_premium_note"])
+                            continue
                         self.assertIn(code, quoted)
                     if code not in quoted:
                         self.assertIn(f"{code} 当期同刻折溢价待核", rendered["on_exchange_premium_note"])
