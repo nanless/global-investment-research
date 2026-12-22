@@ -6,14 +6,14 @@
 [![Cadence](https://img.shields.io/badge/Cadence-On--Demand_CST_Slots-b45309?style=flat-square)](#质量防线与快速上手--quality-gates--quick-start)
 [![K-Line Terminal](https://img.shields.io/badge/K--Line_Terminal-480%2B_Instruments-0284c7?style=flat-square)](#核心架构--architecture-d1d5)
 
-**按需刊发**。四轨日刊沿用每周 11 班参考命名（北京时间 07:30、18:00，兼容手动 11:30）。[跨日即时专题](docs/CODEX_RUNBOOK.md#跨日即时专题)按实际截点独立发布，保留日刊原文，不续期或新增交易授权。
+**按需刊发**。四轨日刊沿用 11 班/周参考命名（CST 07:30、18:00，兼容手动 11:30）。[跨日即时专题](docs/CODEX_RUNBOOK.md#跨日即时专题)按实际截点独立发布，留日刊原文且不增交易授权。
 
 ## 在线门户导航 · Live Portal
 
 | 页面 | 入口 | 核心功能 |
 | :--- | :--- | :--- |
-| **首页驾驶舱** | [index.html](https://nanless.github.io/global-investment-research/) | Layer 1 宏观条、Layer 2 `3×2` 六市场、`#sec-policy-calendar` 6–9 条精选、K 线切换、钱包试算、自选 `★` |
-| **全屏 K 线终端** | [charts.html](https://nanless.github.io/global-investment-research/charts.html) | 480+ 标的静态分片、HiDPI Canvas、`MA`/`BOLL`/`EMA`/安全锚 + 6 副图、10 秒白话体检 |
+| **首页驾驶舱** | [index.html](https://nanless.github.io/global-investment-research/) | Layer 1 宏观条、Layer 2 `3×2` 六市场、观望护栏卡、`#sec-policy-calendar` 精选、钱包试算、自选 X-Ray 透视 `★` |
+| **全屏 K 线终端** | [charts.html](https://nanless.github.io/global-investment-research/charts.html) | 480+ 标的静态分片、HiDPI Canvas、策略叠层（`MA`/`BOLL`/`EMA`/安全锚 + 7 常驻/2 条件副图）、10 秒白话体检 |
 | **新手指南** | [guide.html](https://nanless.github.io/global-investment-research/guide.html) | 四笔钱框架、7+1 套纯本地家庭理财与外币打平精算器、四灯四色速读、54 词术语速查 |
 | **12 渠道 / ETF / 231 股** | [channels.html](https://nanless.github.io/global-investment-research/channels.html) · [etfs.html](https://nanless.github.io/global-investment-research/etfs.html) · [screener.html](https://nanless.github.io/global-investment-research/screener.html) | 12 渠道独立页（含 10 元起 QDII）+ 打新/风控墙、正交 ETF 雷达、27 对 A/H 税后矩阵与 7 维档案 |
 | **记分卡 / 档案** | [scorecard.html](https://nanless.github.io/global-investment-research/scorecard.html) · [archive.html](https://nanless.github.io/global-investment-research/archive.html) | 查阅兑现记录、时间凭证、历史日刊与跨日专题 |
@@ -22,17 +22,20 @@
 
 - **D1** 黄金实物底仓与动量分轨核验。硬暂停、产品资格和账户剩余额度优先于研究评分。
 - **D2** 按需启动，分别校验黄金和权益截点。可用 `scripts/realtime_monitor.py` 只读监测。
-- **D3** `reader` 发布读者站，`lab` 另含来源覆盖、研究和精度核查页。
+- **D3** `reader` 发布读者站（WCAG 2.2 AA、4 分片 CI + 夜间 Playwright E2E），`lab` 含来源、研究与精度页。
 - **D4** 标准库负责税制、估值、事件原句核验及模型晋升。实审与方向授权分别报告。
-- **D5** 一手来源及发现线索分级，披露实收时间、缺数和代理。见[代码与规范索引](docs/INDEX.md)。
+- **D5** 20 项 L1 官方源与发现线索分级，披露实收时间、缺数和代理。见[代码与规范索引](docs/INDEX.md)。
 
 ## 质量防线与快速上手 · Quality Gates & Quick Start
 
-黄金、权益及生成站点均要求严检零错误、零警告。使用 Python 3.12+。原件解码、前端和浏览器测试的依赖见[操作手册](docs/CODEX_RUNBOOK.md)。
+黄金、权益及站点均须严检 0/0。需 Python 3.12+，其余依赖见[操作手册](docs/CODEX_RUNBOOK.md)。
 
 ```bash
 python3 -m unittest discover -s tests
 python3 scripts/install_sidecars.py --dry-run
+python3 scripts/publish_research_note.py --check
+python3 -m scripts.gir_core.correction_registry --verify
+python3 scripts/compact_rsi_metrics.py --verify
 python3 scripts/build_site.py --out _site --profile reader && python3 scripts/lint_site.py _site --strict
 python3 scripts/realtime_monitor.py --doctor
 ```

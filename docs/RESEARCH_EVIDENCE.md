@@ -51,7 +51,7 @@
 
 - `research/current-analysis/`（由 [`scripts/asset_research_brief.py`](../scripts/asset_research_brief.py) 读取）保存具唯一标识、原件与时钟的专题核查材料（更正记 `revised_events`，撤回记 `withdrawn_events`）；`research/market-observations/`（由 [`scripts/market_observation_tape.py`](../scripts/market_observation_tape.py) 复算）保存盘中/盘后报价原件。历史封存离线验真使用 `python3 scripts/edition_research.py --check-archived <期号> [--seal-sha256 <凭证摘要>]`。
 
-代码入口见 [事件证据选择](../scripts/gir_core/events.py)、[事件原句核验](../scripts/events/verify_event_claims.py)、[L1 官源注册表](../scripts/providers/l1_registry.py)、[8 范式估值引擎](../scripts/valuation/engine.py)、[6 门晋升门禁](../scripts/models_v2/promotion_gate.py)、[政策日历补丁](../scripts/patch_state_dbs.py)、[模型输入封存](../scripts/freeze_research_inputs.py) 和 [当班运行手册](CODEX_RUNBOOK.md)。
+代码入口见 [事件证据选择](../scripts/gir_core/events.py)、[事件原件 CAS 抓取](../scripts/events/fetch_event_source.py)、[事件原句核验](../scripts/events/verify_event_claims.py)、[L1 官源注册表](../scripts/providers/l1_registry.py)、[L1 官源扩展解析包](../scripts/providers/l1_official_pack.py)、[声明式勘误注册表](../scripts/gir_core/correction_registry.py)、[8 范式估值引擎](../scripts/valuation/engine.py)、[6 门晋升门禁](../scripts/models_v2/promotion_gate.py)、[晋升实证评估](../scripts/models_v2/promotion_evidence.py)、[无损 RSI 压缩](../scripts/compact_rsi_metrics.py)、[政策日历补丁](../scripts/patch_state_dbs.py)、[模型输入封存](../scripts/freeze_research_inputs.py) 和 [当班运行手册](CODEX_RUNBOOK.md)。
 
 ### SEC 申报索引与发行人副本
 

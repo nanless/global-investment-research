@@ -6,7 +6,7 @@
 
 简报分别核对公布时刻、首次实收 `received_at`、实际知悉 `known_at` 和原件核验 `verified_at`，以最晚可证时刻判断黄金、权益各自能否采用。若只有发布时间，最早只能按政策日历的截点展示。独立审稿的 `checked_at` 单列。见[逐条回执及回放规则](EDITION_INTEGRITY.md)。
 
-`collect` 运行发现源采集（当前 `scripts/news_candidates.py` 登记 50 个 `SOURCE_NAMES` 覆盖 14 个主题）。有效首包保留原始收件时间和摘要。距正文截点已达 30 分钟，或当班发现有新纳入的定向标的时，常规 `edition` 阶段在原有预算内补查一次。该阶段没有首包时也会补一次。成功的补查另存一份凭证，按原封口一并核验。采集最多等 25 秒，超时来源逐项记录，已经收到的资料保留。若所有已查来源均失败，单独保留失败尝试，同班可重试。已封口时停止追加（运行期已取消挂钟班次窗口阻断，仍保留 `cutoff <= now` PIT 约束）。
+`collect` 运行发现源采集（当前 `scripts/news_candidates.py` 登记 74 个 `SOURCE_NAMES`（33 个 `FEEDS` + 41 个 `PUBLIC_SEARCHES`）覆盖 14 个主题）。有效首包保留原始收件时间和摘要。距正文截点已达 30 分钟，或当班发现有新纳入的定向标的时，常规 `edition` 阶段在原有预算内补查一次。该阶段没有首包时也会补一次。成功的补查另存一份凭证，按原封口一并核验。采集最多等 25 秒，超时来源逐项记录，已经收到的资料保留。若所有已查来源均失败，单独保留失败尝试，同班可重试。已封口时停止追加（运行期已取消挂钟班次窗口阻断，仍保留 `cutoff <= now` PIT 约束）。
 
 采集器会用最近七天已登记的研究条目选择最多两只深市 A 股和两只列入风险或关注的深市 ETF，按代码查询深交所公告。同日候选以目录原有顺序分批核查。新增、取数失败或仅查到部分窗口的代码，补查仍使用首轮完整窗口。自动定向只核实际选中的代码，首屏之外及其他交易所的逐标的缺口仍需人工查证。遇机构维护或临时网络故障，可在手动 `collect` 或 `edition` 调用加 `--skip-news-candidates`，独立记录手工覆盖和未核范围。
 
@@ -45,7 +45,7 @@
 
 ## 正式事件的原件与效期
 
-研究员用现有官源取数程序直接取得原始字节，保留它返回的 `FetchReceipt`。只采用合法可在仓内留存的原件。保留 URL、实际收件时刻、原件 SHA-256 和字节数，不从索引发布时间、文件修改时间或他人转引推算收件。原件通过现有 `patch_state_dbs.py --apply` 路径与事件一起原子提交。
+研究员用现有官源取数程序直接取得原始字节，保留它返回的 `FetchReceipt`；零摩擦事件原件抓取与 CAS 封存入口为 `python3 scripts/events/fetch_event_source.py <URL> [--referer <HTTPS_ORIGIN>] [--media auto|html|text|pdf]`（支持交易所接口 `--referer`、将确定性 `.json.gz` 写入 `equity/state/event_sources/<sha[:2]>/<sha>.json.gz`，并自动检测 RFC 2544 Fake-IP `198.18.0.0/15` 代理污染）。只采用合法可在仓内留存的原件。保留 URL、实际收件时刻、原件 SHA-256 和字节数，不从索引发布时间、文件修改时间或他人转引推算收件。原件通过现有 `patch_state_dbs.py --apply` 路径与事件一起原子提交。
 
 - 在当班 `_edition_patch.json` 的 `policy_calendar.event_materials` 列表交 `{receipt, media, body_b64}`。原件 `media` 为 `html`、`text` 或 `pdf`，`receipt` 是 `FetchReceipt.as_dict()`。用 `scripts.gir_core.news_materials.prepare_material` 计算应引用的档案文件，文件名的 SHA-256 是归档回执摘要。无法复取原文或解读格式时保留待核。
 - 在同一 `policy_calendar.event_records_append` 登记事件版本。正式事件的标题和事实摘要须与主要原文中的摘录一致。事件 `material` 含 `schema_version: 1`、实际 `verified_at`、核证文件数组 `documents` 和 `binding_sha256`。每个文件记 `role`、`receipt_sha256` 和原文中的 `quote`。用 `news_materials.binding_sha256(event, material)` 绑定核证资料和该事件的内容、版本、方向假设与效期。材料存在和摘要相符证明归档链路。经济传导仍由研究员提出，再由独立审稿核对。

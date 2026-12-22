@@ -9,9 +9,9 @@
 
 | 层级 | 可优化对象 | 权限与强制防退化护栏 |
 | :--- | :--- | :--- |
-| **Tier A（每刊自动）** | `state/RSI_PLAYBOOK.md`、`state/rsi_metrics.json` | 全自动落盘；手册 ≤180 行；JSON 经 `--append-equity-rsi` 无损追加（支持同 `run_id` 新 `candidate_sha256` 自动归档至 `superseded_reviews`）、`total_score == sum(scores)`、`max_score == 30` |
+| **Tier A（每刊自动）** | `state/RSI_PLAYBOOK.md`、`state/rsi_metrics.json` | 全自动落盘；手册 ≤180 行；JSON 经 `--append-equity-rsi` 无损追加（Wave 4 紧凑单行 + `review_receipts/` CAS + 跨轨 `gold_source_receipt_sha256` 去重，经 `compact_rsi_metrics.py --verify` 核验；同 `run_id` 新 `candidate_sha256` 归档至 `superseded_reviews`）、`total_score == sum(scores)`、`max_score == 30` |
 | **Tier B（按需慎改）** | `equity/edition_plan.py`、`lint_equity.py`、`DAILY_REPORT_SPEC.md` 及站内图表/样式模块 | 仅交互维护会话独立提交（无人值守与正式发刊严禁夹带代码补丁）；限复现确凿 Bug 时 ≤40 行最小补丁（禁放宽红线）；改后必过 `lint_equity.py --strict` + 静态站构建严检 + 单元测试，**任一步失败立即回滚** |
-| **Tier C（永不自改）** | `<REPO_ROOT>/AGENTS.md`、`GEMINI.md`、核心风控红线、统一工作区 Skill（`../../.agents/skills/`）、`../../automations/`、`../../scripts/install_sidecars.py` | 严禁无人值守自改；仅写提案至第四节待用户交互审批 |
+| **Tier C（无人值守永不自改）** | `<REPO_ROOT>/AGENTS.md`、`GEMINI.md`、核心风控红线、统一工作区 Skill（`../../.agents/skills/`）、`../../automations/`、`../../scripts/install_sidecars.py` | 严禁自主/无人值守 RSI 静默修改（仅写提案至第四节待审批）；交互会话中用户明确委派的研报、专题、代码或治理变更，过全部严检与测试后直推并线上验真 |
 
 ---
 
@@ -23,12 +23,14 @@
   - 三库与 `policy_calendar.json` 写 `_edition_patch.json` 走 `patch_state_dbs.py --apply`；查库用 `--inspect <target>`（**`--inspect review-candidate` 不接受 `--edition-id` 参数**，自动解析当前期号）；审计/滚存/RSI 分走 `--prepend-equity-audit` / `--rollover-equity-month` / `--append-equity-rsi`；单轮禁并发 >2 个大 `write_file`。
   - **RSI `findings[].evidence` 严格类型校验**：`resolved` 填非空字符串；`deferred_data` 必为 JSON 对象 `{disposition, source(http/https), due_edition(>run_id)}`；`disclosed_caveat` 必为 JSON 对象 `{disposition, opt source, opt due_edition(>run_id)}`。
 - **K 线先刷、封口前 S1–S7 预检、严格 DAG 波次与 CSIndex 缓冲 URL**：
-  - `edition` 前（或最迟 `close` 前）运行 `fetch_kline_data.py --scope all` 确保 480 只 K 线与 `SOX`/`SPX` 交易日历对齐；**首次 `close` 封存 `evidence.json` 前必先跑 `build_site.py --out _site --profile reader && lint_site.py _site --strict`（S1–S7 全扫）** 提前排雷；
+  - `edition` 前（或最迟 `close` 前）运行 `fetch_kline_data.py --scope all` 确保 480 只 K 线与 `SOX`/`SPX` 交易日历对齐；`build_site.py`/`publish_site.py` CLI 默认 `--profile reader`，**首次 `close` 封存 `evidence.json` 前必先跑 `build_site.py --out _site --profile reader && lint_site.py _site --strict`（S1–S7 全扫）**，涵盖 `correction_registry.py --verify`（Gate S6）、WCAG 2.2 AA + `#sec-do-not-act` + `@layer` CSS + K 线键盘/表格切换（Gate S5）以及统一 `compliance_firewall.py` / `leak_patterns.py`（禁 `*.gz`、`A2/P2级` 信用评级豁免）；
   - **`close` 阶段严守 DAG 波次**：必须先完成 `stock-study` 再运行 `stock-challenger` 与 `challenger-trials`，杜绝逐股输入摘要错配触发 `_r2`；
   - **`market_accuracy_audit.py` CSIndex CDN 缓冲 URL**：`verify_saved_quotes` 支持 `shift_days=(0,1,2,3)` 起始日缓冲参数以绕过中证 CDN 缓存，复核时切勿手工删改该参数。
 - **发行人分层、精度与日历铁律**：
   - 写入 `market_state.json` 与日报 `index_matrix.previous_value` 须保留与 `klines/core.json` 完全一致的小数精度（如北证 50 `879.503` 不可截断）；美股 `idx_RUT` 统一锁定 `IWM` 标的口径（`RUT` 指数正文并列）；ETF 严分固定费率 vs 综合费率及月度规模 vs 日度 NAV；境外基金分开总资产/AUM/净资产/每份净值，LSE 美元柜台单绑 LSE API；`IAUM` 核 ID `306979` + SEC 10-Q；美股半日市标 `quote_status="官收"`；周末刊 `## 周末新增与下一交易日预期` 须至少有一行同时含核心事实与非裸首页 HTTPS 直链，日历表禁裸首页。
   - **跨库兄弟字段全域扫雷（Run #30 & #32 固化）**：更新 `multi_asset_channels.json` `headline`/`macro_anchors`/`summary` 时，须同轮联扫顶层 `subtitle`、`beginner_action_lights`、`qdii_channel_comparison`、`risk_warning_wall` 及全部 12 渠道的 `today_alert`/`badge`/`yield_range`/`liquidity`/`products` 倒计时（并核 `market_state.json` 辅助字段如 `us30y_treasury_official_pct`、`macro_index_matrix.*.previous_observation_date`、`policy_radars`）；局部更新 `etf_universe.json` / `deep_dossiers.json` 须同轮联扫兄弟字段（`yield_or_pe`/`aum`/`bear_case`/`action_etf`/停牌相对时间词）与顶层 `as_of_label`；三市日报 `失效条件` 截止时刻须与 `SCORECARD.md` `验真节点` 1:1 对齐，历史复盘直抄 `SCORECARD.md` 终审标签。
+- **Wave 4–5 数据切换与专题防火墙**：`sector_drivers_v2.json` 已于 `2026-12-17_0000` 切换为 65 板块；旧 v1 `equity_forward_trial.py` 已冻结，新前瞻试验统一走四臂 v5（`issuer-news-four-arm-v5`）；跨市专题自 `2026-12-17-0000-cross-market` 起强制 CAS 归档（`--archive-sources`/`--verify-sources`）并内置 `compliance_firewall`；`fetch_event_source.py` 支持 `--referer` 与 RFC 2544 Fake-IP `198.18.0.0/15` 诊断。
+- **常驻端到端自动交付闭环**：交互会话中完成日刊、跨市专题或代码/规则修改并通过本地严检与测试后，直接自动完成 `git commit → git push → 盯 CI 至绿 → --verify-live / edition_run.py complete <token>`，严禁中途停下询问用户是否推送。
 
 ### 2. 全资产左右双轨、税费红线与小白三层写作
 - **D1 左右双轨与黄金锁**：右侧红灯下同步呈现 Layer-0 硬排雷 + Layer-1 左侧分批抄底（四大核心市场对称深坑阶梯）+ Layer-2 右侧防守；黄金右侧红灯时全部 13 只涉金 ETF 保持 `asset_class=="gold" <=> gold_locked=True` 且金矿股/矿基严锁 `0%` 禁标绿，仅经 `gold_dual_track_authorization` 核验 `mode=="left_base_only"` 时允许用 `gold_left_track_a_clause_allowed` 受控表述实物金 Track A 左侧底仓上限（`footer_note` 与 `avoid_if` 按门禁要求写清右侧红灯停追涨）；BTC 严守 `银发〔2026〕42号` 中国大陆 0% 只读。

@@ -22,15 +22,17 @@
 | --- | --- |
 | 草稿 | `cutoff` 不晚于当前时刻。`title`、`summary`、`invalidation` 分别给出标题、摘要和需要重评的条件。`highlights` 恰好三项，逐项填 `label`、`value`、`basis`。 |
 | `desks` | `domestic`、`funds`、`us`、`gold` 四部分分别填 `title`、`lead`、`as_of`、`sources` 和 `sections`。各部分截点可不同，均不得晚于 `cutoff`。 |
-| `sources` | 每部分至少有一条来源。逐条填写 `name`、`url`、`known_at`。知悉时间不得晚于该部分的 `as_of`。可附原件的 `sha256`，格式为 64 位小写十六进制。独立审稿时另核对原件内容。 |
+| `sources` | 每部分至少有一条来源。逐条填写 `name`、`url`、`known_at`。知悉时间不得晚于该部分的 `as_of`。自 `2026-12-17-0000-cross-market`（`NOTE_CAS_REQUIRED_FROM`）起强制每条来源均为直达公开 HTTPS 原件（`published_source=True, direct=True`），且已归档至 `equity/state/event_sources/<sha[:2]>/<sha>.json.gz` 并核验 64 位小写 `sha256`、`url` 与 `received_at <= cutoff`；历史免归档稿仅限此前已刊版本。 |
 | `sections` | 各节有 `title` 和非空文字数组 `paragraphs`。可选 `table` 须有 `headers` 与列数与表头一致的 `rows`。每部分在导语、段落或表格内至少用一次 Markdown 链接，链接的 URL 必须逐一出现在本部分来源中。 |
 
-预检根据北京时间截点生成分钟级标识，并对规范化后的草稿计算摘要。复核文件的 `draft_sha256` 原样取预检结果。`reviewed_at` 在专题截点与当前时刻之间。`checks` 逐条写明实际核过的对象、依据和发现，`blocking` 有未结项时不写入。完成后，`--check` 重建各稿页面并逐字节核对，检查网页、签收与存档是否一一对应。相同分钟不能覆盖，修订要有新截点。
+原件取证统一使用 `python3 scripts/events/fetch_event_source.py <URL> [--referer <HTTPS_ORIGIN>] [--media auto|html|text|pdf]`（`--referer` 供官方交易所接口校验来源；自动诊断 RFC 2544 Fake-IP `198.18.0.0/15` 代理污染并按确定性 gzip 写入 `equity/state/event_sources/`）。也可通过 `python3 scripts/publish_research_note.py --archive-sources <PATH>` 批量归档草稿全部来源，并用 `python3 scripts/publish_research_note.py --verify-sources [KEY]` 离线核验 CAS 一致性。脚本在 `--draft`、`--apply`、`--check` 全路径内置 fail-closed `_check_note_compliance`（调用 `compliance_firewall`，按黄金双轨 `auth=None` 与央行 `银发〔2026〕42号` 加密资产红线扫描，违规即拒绝生成）。
+
+预检根据北京时间截点生成分钟级标识，并对规范化后的草稿计算摘要。复核文件的 `draft_sha256` 原样取预检结果。`reviewed_at` 在专题截点与当前时刻之间。`checks` 逐条写明实际核过的对象、依据和发现，`blocking` 有未结项时不写入。完成后，`--check` 重建各稿页面并逐字节核对，检查网页、签收、合规防火墙与 CAS 存档是否一一对应。相同分钟不能覆盖，修订要有新截点。
 
 ### 发布后核对与失败恢复
 
 1. 日刊在两轨独立签收后进入 `publish`。记录内容提交号与期号，再用原令牌 `complete` 核对该提交的 Actions 部署、构建清单摘要及 Pages 实际文件。返回 2 表示部署待核，继续查看 `status`，在部署完成后用原令牌重试 `complete`。已有推送意图或回执时保留该尝试，不重复发刊或用 `fail` 清锁。
-2. 专题先在 reader 与 lab 两种构建中核对首页、归档与专题正文，分别跑网站严检。合入主线后检查对应提交的 Actions 构建、测试及部署。当专题比日刊权益截点更新且仍为最新专题时，从待验收提交运行 `--verify-live`。它核对线上 `assets/release.json` 的 `commit`、`site_profile`、专题及两个入口的文件摘要、链接与正文。另对照 Actions 构建日志核验清单摘要，并从首页和归档打开正文验读。新日刊或更新专题接替首页入口后，旧稿从归档及当次部署凭证核验。清单中的四轨期号仍指日刊，专题按自身路径和提交核对，不写日刊完成回执。
+2. 专题先在 reader 与 lab 两种构建中核对首页、归档与专题正文，分别跑网站严检。面向用户委托的专题与正式日刊，在独立复核及全部严检通过后须自动执行端到端发布闭环，不在中途停问推送或发布权限：`git add`（仅纳入专题 JSON、`research/<标识>.html` 与 `equity/state/event_sources/` CAS 对象，临时草稿与复核 JSON 置仓库外或提交前删除）→ `git commit` → `git push origin main` → `gh run watch`（确认 `deploy-pages.yml` 全绿）→ 当专题比日刊权益截点更新且仍为最新专题时，在对应提交的工作树运行 `python3 scripts/publish_research_note.py --verify-live "$NOTE"`。`--verify-live` 核对线上 `assets/release.json` 的 `commit`、`site_profile`、专题及两个入口的文件摘要、链接与正文。另对照 Actions 构建日志核验清单摘要，并从首页和归档打开正文验读。新日刊或更新专题接替首页入口后，旧稿从归档及当次部署凭证核验。清单中的四轨期号仍指日刊，专题按自身路径和提交核对，不写日刊完成回执。
 3. 分别报告已生成、已严检、已推送、部署成功和线上验读结果。若部署或摘要核对失败，保存提交号、失败步骤和差异文件。历史首发按各自版本的主稿和部署证明逐一判断，缺证据的版本单列，禁止借用修订稿的公开时刻。
 
 ## 72 项审计的复查索引
@@ -59,7 +61,7 @@
 
 ## 归档
 
-混合原件按外层摘要核验，内层按实际格式读取。先用 `scripts/offload_to_archive_branch.py --dry-run` 和 `--verify-only` 检查计划、归档清单及覆盖数。归档与移除分阶段执行。先在隔离副本完成旧刊、测试夹具与公开引用的恢复验证，再讨论物理回收。仅本地存在的归档、未知类型或尚有引用的原件不得视作可安全删除。
+混合原件按外层摘要核验，内层按实际格式读取。历史大对象卸载至孤儿分支 `archive/editions`，通过纯 git plumbing 操作而不触碰当前工作树与索引：先用 `python3 scripts/offload_to_archive_branch.py --dry-run` 审计候选并生成计划，用 `--apply` 将历史快照与封存写入 `archive/editions`，用 `--verify-only` 复核归档清单与覆盖数；在独立推送 `archive/editions` 并于隔离副本完成旧刊、测试夹具与公开引用的恢复验证后，方可运行 `--apply --prune --manifest <PATH>` 按清单逐字节 SHA-256 一致性校验执行物理清理。仅本地存在的归档、未知类型或尚有引用的原件不得视作可安全删除。
 
 ## 新闻收件及按刊回放
 
@@ -84,3 +86,5 @@ python3 scripts/us_factor_replay.py --edition 2026-12-14_1800 --known-at '2026-1
 - 年度自由现金流证据为可选补充，具体字段见 `scripts/gir_core/annual_cash_flow.py`。年度经营现金净流入减当年现金资本开支，按同币种、同一普通股类别及未复权价格计算。季报、跨财年或未经核实的股数不能替代年报分母。原件缺数时仍然留空。
 - 当权益审查与黄金审查确实复用同一候选的来源包时，权益复盘补丁使用 `reuse_gold_source_evidence: true`。先验签，再保存对黄金签收记录的摘要引用。两轨保留各自核算、发现、异议及待补事项。历史双份签收按原始字节保留。
 - 新增个股行情档案按未压缩原件的摘要寻址，再采用确定性压缩。已有的未压缩对象继续读取，禁止仅因格式不同重写旧档。
+- **声明式勘误注册表**：所有历史读者视图勘误与盘后补证清单统一声明于 `equity/state/corrections/*.json`，逐条绑定磁盘原件的 `target_source_sha256` 与清单校验和；离线核验运行 `python3 -m scripts.gir_core.correction_registry --verify`，并由 `lint_site.py` 在站点构建后强制门控。
+- **无损 RSI 账本压缩**：`gold/daily/rsi_metrics.json` 与 `equity/state/rsi_metrics.json` 经 `python3 scripts/compact_rsi_metrics.py --verify` 校对无损压缩与跨轨去重（保留近 5 刊内联，历史大块证据分片归档至 `equity/state/review_receipts/<sha[:2]>/<sha>.json.gz`，按原 JSON 字节 SHA-256 逐条可还原）。

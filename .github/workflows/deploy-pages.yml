@@ -50,6 +50,9 @@ jobs:
       - name: Check published research notes
         run: python3 scripts/publish_research_note.py --check
 
+      - name: Verify lossless RSI compaction and CAS receipts
+        run: python3 scripts/compact_rsi_metrics.py --verify
+
       - name: Strict lint gold and equity manuscripts
         run: python3 scripts/publish_site.py --check-manuscripts
 

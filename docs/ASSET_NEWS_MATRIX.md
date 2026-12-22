@@ -97,6 +97,8 @@ cmp /tmp/gir-rebuilt-public-late.json research/market-source-audits/2026-12-04-h
 
 新版入口从 2026 年 12 月 4 日早班起，在沪、深、北、港、美、日、台各安排一个逐代码查证名额，另留一个基金管理人公告入口。股票和基金按班次轮换，并尝试读取当班全部 231 只三市股票的目录收件结果。查询结束后按源记实际完成情况。12 月 3 日晚班仍按旧入口留存，表中的 33 个来源和 185 条线索均为该班实际收件。常规采集入口现按 `scripts/news_candidates.py` 的动态来源目录（合并实时与研究 `FEEDS`、免密钥官方 `PUBLIC_SEARCHES`、逐市场定向焦点查询与全池公告批次）运行，当班实际尝试来源数与线索数以每次 `collect_candidates()` 实收摘要为准，不再写死静态总数。部分官方源若在隔离环境连接未完成或返回访问拒绝，均在 `sources[].state` 与 `error_kind` 中如实留痕。
 
+> **第五阶段后目录基线**：`scripts/news_candidates.py` 登记 **74 项 `SOURCE_NAMES`**（`33 FEEDS` + `41 PUBLIC_SEARCHES`）；`scripts/providers/l1_registry.py` 与 `scripts/providers/l1_official_pack.py` 登记 **20 项 L1 官方源**（12 项核心 + 8 项扩展）、1 项 L2 参考与 10 项 L4 停用条目；`equity/state/sector_drivers_v2.json`（`2026-12-17_0000` 切换）覆盖 **65 个行业**（54 项主覆盖行业 + 11 项中证行业）。
+
 第二次检索可用同一班次截点前已取得的异动证据，在同一交易地优先补查一只证券，其他交易地和基金管理人照常查。新加入的证券、上次取数失败或时窗未查全的证券从原窗口起点查起。时间窗和原收件保留，候选标题还须核对正文。
 
 ### 从价格异常找到需要补核的新闻

@@ -45,6 +45,34 @@
       "base_url": "https://api.day.app",
       "device_key": "REPLACE_WITH_YOUR_BARK_DEVICE_KEY"
     },
+    "feishu_webhook": {
+      "enabled": false,
+      "min_severity": "P1",
+      "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/REPLACE_WITH_YOUR_FEISHU_HOOK",
+      "secret": "REPLACE_WITH_YOUR_FEISHU_SECRET",
+      "msg_type": "interactive"
+    },
+    "dingtalk_webhook": {
+      "enabled": false,
+      "min_severity": "P1",
+      "webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=REPLACE_WITH_YOUR_DINGTALK_TOKEN",
+      "secret": "REPLACE_WITH_YOUR_DINGTALK_SECRET",
+      "msgtype": "markdown"
+    },
+    "smtp_email": {
+      "enabled": false,
+      "min_severity": "P0",
+      "host": "REPLACE_WITH_YOUR_SMTP_HOST",
+      "port": 465,
+      "tls_mode": "ssl",
+      "username": "REPLACE_WITH_YOUR_SMTP_USER",
+      "password": "REPLACE_WITH_YOUR_SMTP_PASSWORD",
+      "from_addr": "REPLACE_WITH_YOUR_FROM_ADDR",
+      "to_addrs": [
+        "REPLACE_WITH_YOUR_TO_ADDR"
+      ],
+      "subject_prefix": "[GIR]"
+    },
     "macos_osascript": {
       "enabled": true,
       "min_severity": "P1"

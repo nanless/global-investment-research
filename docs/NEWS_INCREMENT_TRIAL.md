@@ -50,4 +50,4 @@ python3 -B scripts/news_paired_archive.py --archive "$trial_archive" report --kn
 
 登记和结算都以首次本地提交时的系统时钟记账。模型代码、输入、双臂、原件和终值各留摘要。先取得终值、过一段时间才落账的情况，从实际落账起才计入样本。重复提交相同材料可重试，改变已登记数值会被拒绝。这是合作写入下的本机账本，外部时间公证须另有独立见证。完整文件构造示例和更换报价单位、证券、目标日及原件的拒绝用例见[专测](../tests/test_news_increment_trial.py)。
 
-四组独立归档把目标 `protocol` 写为 `four-arm-news-holdout-v2`，模型文件使用本入口识别的规范 JSON `{"algorithm":"issuer-guidance-four-arm-v4","prior":10}`。当前只接纽约现金市场 1 或 5 日方向。冻结价格和财务观察的逐期结果、真实到件与首发截止，登记时离线复算四组。归档方负责保留所列来源的实际响应，结构化历史计数需要独立取证。终值附可执行报价时，`execution` 同时绑定挂牌、币种、价格口径、报价方向、数量、时间和明确的费用。缺少该字段仍可结算价格目标，净收益保持待核。 [四组命令夹具](../tests/test_news_increment_trial.py)
+四组独立归档支持两套规范协议与模型 JSON：`v4` 将目标 `protocol` 写为 `four-arm-news-holdout-v2`、模型写 `{"algorithm":"issuer-guidance-four-arm-v4","prior":10}`（仅接纽约现金市场 1 或 5 日方向）；第五阶段升级的 `v5` 将目标 `protocol` 写为 `four-arm-news-holdout-v5`（或 `issuer-news-four-arm-v5`）、模型写 `{"algorithm":"issuer-news-four-arm-v5","prior":10}`，覆盖美/港/A 三市现金市场（`us-stock` / `hk-stock` / `a-share`）。冻结价格和财务观察的逐期结果、真实到件与首发截止，登记时离线复算四组。归档方负责保留所列来源的实际响应，结构化历史计数需要独立取证。终值附可执行报价时，`execution` 同时绑定挂牌、币种、价格口径、报价方向、数量、时间和明确的费用。缺少该字段仍可结算价格目标，净收益保持待核。 [四组命令夹具](../tests/test_news_increment_trial.py)

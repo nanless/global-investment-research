@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- |
 | **Tier A（每刊自动）** | 本手册 `RSI_PLAYBOOK.md` + `rsi_metrics.json`（检索词、避坑清单、写作精进、上期预判回验） | 全自动落盘，下班次立即继承 | 手册 ≤180 行滚动精炼（硬上限 200 行）；JSON 经 `--append-gold-rsi` 无损追加 |
 | **Tier B（按需慎改）** | 工作区质检/校验脚本（`lint_readability.py` / `edition_validation.py` / `chart_input.py`）与 `DAILY_FORMAT_SPEC.md` | 仅交互维护会话独立提交（无人值守与正式发刊严禁夹带代码补丁）；限复现确凿 Bug 时最小补丁（≤40 行） | **只允许加固门禁或修 Bug，严禁删禁词/放宽误差**；改后必过 `--strict` + 静态站构建严检 + 单元测试，**任一步失败立即回滚** |
-| **Tier C（永不自改）** | 核心金融策略红线（10%–15% 仓位、D1 双轨与四步红绿灯阈值、`30%+45%+25%` / `30%+40%+30%`、60 日新高止损、深熊红线）、`<REPO_ROOT>/AGENTS.md`、`gold/AGENTS.md`、`../../.agents/skills/`、`../../automations/`、`../../scripts/install_sidecars.py` | **仅输出提案**写入下方第四节并呈报用户 | 严禁静默修改；须等用户在交互会话审批 |
+| **Tier C（无人值守永不自改）** | 核心金融策略红线（10%–15% 仓位、D1 双轨与四步红绿灯阈值、`30%+45%+25%` / `30%+40%+30%`、60 日新高止损、深熊红线）、`<REPO_ROOT>/AGENTS.md`、`gold/AGENTS.md`、`../../.agents/skills/`、`../../automations/`、`../../scripts/install_sidecars.py` | **仅限无人值守/自主 RSI 运行**：只输出提案写入下方第四节并呈报审批；**交互会话中用户明确下达的研报、专题、代码或治理任务**，通过全部严检与测试后直通闭环（`git add → commit → push → Actions 绿灯 → 线上验真`），严禁中途停下二次询问 | 无人值守严禁静默修改；交互会话按用户明确委托全自动交付 |
 
 ---
 
@@ -26,7 +26,7 @@
 - **PIT 截点对齐与次级快照联动**：
   - 运行期已取消挂钟时间窗阻断，但 Gate 5（`edition_validation.py`）仍严检 `as_of_short` 落于档期 `[-5 分钟, +6 小时]` 且黄金截点 ≤ 权益 ≤6h；滞后官表（COT/EFFR/SOFR/TGA/VIX CSV）顺调至官发后首个可核验班次。
   - **次级快照字段同轮配平（Run #30 & #32 固化）**：更新顶层金银价、汇率或 `index_matrix` 时，必同步核查 **Gate G6 衍生字段**（`fair_value_rmb`、`dfii10_implied_estimate`、`gdx_gld_ratio`、`spot_gold_live_change_pct`）及次级字段（`shfe_silver_day_rmb_kg`、`sge_agtd_day_rmb_kg`、`rmb_channels.etf_base_rmb`、`observation_notes.{currencies,cross_ratios}`、`gates_detail[].reading`、`gold_mcap_to_us_m2_pct`），杜绝主次字段撕裂。
-  - **档位变动与主报告触发全域联扫**：黄金过关数变化或触发主报告 5 大条件（含国内料价偏离 ≥25 元/克）时，须按语义逐字段同步联扫正文、双快照、主报告四关自查表/C 类刚需金条金店价、权益 12 渠道、13 只涉金 ETF 及 7 只涉金股档案（严禁全局字符串盲替换）。
+  - **档位变动与主报告触发全域联扫**：黄金过关数变化或触发主报告 5 大条件（含国内料价偏离 ≥25 元/克）时，须按语义逐字段同步联扫正文、双快照、主报告四关自查表/C 类刚需金条金店价、权益 12 渠道、13 只涉金 ETF 及 17 只涉金股档案（7 核心锁仓 + 10 扩展，见 `gold_authorization.py`；严禁全局字符串盲替换）。
 
 ### 2. 小白友好三层写作、D1 双轨边界与一次过 `--strict` 避坑
 - **汇率熔断方向与 D1 双轨句号隔离**：日元套息熔断第 2 线必写 **`日元 3 日急升超 3%（即美元兑日元 3 日急跌超 3%）`**；红灯下同时陈述 `left_base_only` 实物金 ETF Track A（`30%+40%+30%` ≤7%）与右侧 `0%` 禁追涨/金矿股锁仓时，**必须用句号 `。` 彻底隔开 Track A 与金矿/杠杆/追涨词**，确保通过 `gold_left_track_a_clause_allowed`。
@@ -39,6 +39,8 @@
 ### 3. 640px 零碰撞矢量图、封口前预检与 DAG 波次
 - **封面与信息图**：4 张核心 KPI 卡（`sub` ≤17 汉字当量），H1 ≤34 字；每刊嵌 1–2 张 `DAILY_VISUAL`（柱状图标题渠道数须与 `items` 条数 1:1）；图 1 相邻高点配负/正 `dx` 分流；**图 2（`DAILY_CHART_CROSS`）严格按数值降序**、`label` ≤8.5 汉字当量、仅主角黄金 `"highlight": true`。
 - **封口前预检与严格 DAG 波次**：首次 `close` 封存 `evidence.json` 前，**务必先跑 `build_site.py --out _site --profile reader && lint_site.py _site --strict`（S1–S7 全扫）** 提前排雷，避免封口后被迫 `_r2` 返工；`close` 阶段严守 DAG 波次（先 `stock-study` 再 `stock-challenger` → `challenger-trials`）；盲审使用 `patch_state_dbs.py --inspect review-candidate`（无 `--edition-id` 参数）。
+- **统一防火墙与 CAS 核验**：合规与防泄露统一走 `compliance_firewall.py` + `leak_patterns.py`（禁露 `*.gz` 归档后缀，豁免 `A2/P2级`/`A2/P2评级` 信用评级）；复盘与勘误落盘前核验 `compact_rsi_metrics.py --verify`（`review_receipts/` CAS）与 `correction_registry.py --verify`。
+- **跨市即时专题 CAS 归档**：`NOTE_CAS_REQUIRED_FROM`（`2026-12-17-0000-cross-market` 起）强制全源入 `event_sources/` CAS（遇防盗链用 `fetch_event_source.py --referer`，出现 Fake-IP `198.18.0.0/15` 须先排查代理再复抓，并过 `--archive-sources`/`--verify-sources`）。
 
 ---
 
