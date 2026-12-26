@@ -3240,6 +3240,7 @@ def _validate_screener_json(
         )
 
     ah_lookup: dict[str, float | None] = {}
+    ah_quote_dates: dict[str, str] = {}
     if isinstance(market_state, dict):
         ah_rows = (
             (market_state.get("cross_market_linkages") or {})
@@ -3267,6 +3268,7 @@ def _validate_screener_json(
             errors.append("[S6] screener.html: invalid A/H quote comparison payload")
         elif matrix:
             compared: dict[str, float | None] = {}
+            compared_dates: dict[str, str] = {}
             for row in matrix:
                 if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("a_code", "h_code")):
                     errors.append("[S6] screener.html: malformed A/H quote comparison row")
@@ -3275,11 +3277,16 @@ def _validate_screener_json(
                 if pct is not None and not _s7_number(pct):
                     errors.append("[S6] screener.html: non-finite A/H quote comparison")
                     continue
+                qdate = str(row.get("quote_date") or "").strip()
                 for key in ("a_code", "h_code"):
-                    compared[row[key].upper()] = pct
+                    code_up = row[key].upper()
+                    compared[code_up] = pct
+                    if qdate:
+                        compared_dates[code_up] = qdate
             if not ah_lookup.keys() <= compared.keys():
                 errors.append("[S6] screener.html: A/H comparison is missing configured pairs")
             ah_lookup = compared
+            ah_quote_dates = compared_dates
 
     actual_by_market: dict[str, int] = {"a-share": 0, "hk-stock": 0, "us-stock": 0}
     benchmarks: dict[str, str] = {}
@@ -3355,6 +3362,10 @@ def _validate_screener_json(
         # Compare with the same-day matrix; older test/legacy artifacts can use the snapshot.
         if code in ah_lookup:
             expected_ah = ah_lookup[code]
+            matrix_qdate = ah_quote_dates.get(code, "")
+            card_pdate = str(entry.get("price_updated_at") or "").strip()
+            if raw_matrix and matrix_qdate and card_pdate and card_pdate != matrix_qdate:
+                expected_ah = None
             card_ah = entry.get("ah_pct")
             if (expected_ah is None and card_ah is not None) or (
                 expected_ah is not None and (not _s7_number(card_ah) or abs(float(card_ah) - expected_ah) > (0.005 if raw_matrix else 0.6))

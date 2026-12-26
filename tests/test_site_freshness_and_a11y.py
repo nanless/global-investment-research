@@ -787,6 +787,72 @@ class TestScreenerCurrencyPeAhAnchorAndSanitizer(unittest.TestCase):
         self.assertTrue(any("badge contradiction" in e and "600938" in e for e in errs), errs)
         self.assertTrue(any("omits urgent placement/chase-buy warning" in e and "01088.HK" in e for e in errs), errs)
 
+        # Cross-day holiday check (e.g. A-share open 12-25 while HK closed, matrix quote_date 12-24):
+        # HK card matching quote_date must match matrix ah_pct; A-share card on newer date must stay None.
+        cross_payload = [
+            {
+                "market": "a-share",
+                "sector": "石油",
+                "name": "中国海油",
+                "code": "600938",
+                "price": "27.44 元",
+                "price_updated_at": "2026-12-25",
+                "valuation": "10.5x",
+                "ah_pct": None,
+                "color": "y",
+                "action_label": "观望",
+                "summary": "跨日休市不填溢价",
+                "benchmark_time": benchmarks["a-share"],
+                "dossier": _dos("跨日休市说明。"),
+            },
+            {
+                "market": "hk-stock",
+                "sector": "石油",
+                "name": "中国海洋石油",
+                "code": "00883.HK",
+                "price": "24.80 港元",
+                "price_updated_at": "2026-12-24",
+                "valuation": "8.2x",
+                "ah_pct": 28.9,
+                "color": "y",
+                "action_label": "观望",
+                "summary": "同日匹配",
+                "benchmark_time": benchmarks["hk-stock"],
+                "dossier": _dos("同日匹配说明。"),
+            },
+        ]
+        ah_matrix = [
+            {"a_code": "600938", "h_code": "00883.HK", "quote_date": "2026-12-24", "ah_premium_pct": 28.9}
+        ]
+        cross_html = (
+            "<!doctype html><html><body><h1>筛选器</h1>"
+            f"<p>{benchmarks['a-share']} {benchmarks['hk-stock']} {benchmarks['us-stock']}</p>"
+            f'<script id="ah-matrix-data" type="application/json">{json.dumps(ah_matrix, ensure_ascii=False)}</script>'
+            f'<script id="screener-data" type="application/json">{json.dumps(cross_payload, ensure_ascii=False)}</script>'
+            "</body></html>"
+        )
+        cross_doc = lint_site.parse_html_file("screener.html", Path("screener.html"), cross_html)
+        cross_errs: list[str] = []
+        lint_site._validate_screener_json(
+            cross_doc, {"a-share": 1, "hk-stock": 1, "us-stock": 0}, cross_errs, gold_new_buy_blocked=True, market_state=ms
+        )
+        self.assertFalse(any("ah_pct parity mismatch" in e for e in cross_errs), cross_errs)
+        # Tampering A-share cross-day card with stale 12-24 ah_pct must be rejected.
+        cross_payload[0]["ah_pct"] = 28.9
+        bad_cross_html = (
+            "<!doctype html><html><body><h1>筛选器</h1>"
+            f"<p>{benchmarks['a-share']} {benchmarks['hk-stock']} {benchmarks['us-stock']}</p>"
+            f'<script id="ah-matrix-data" type="application/json">{json.dumps(ah_matrix, ensure_ascii=False)}</script>'
+            f'<script id="screener-data" type="application/json">{json.dumps(cross_payload, ensure_ascii=False)}</script>'
+            "</body></html>"
+        )
+        bad_cross_doc = lint_site.parse_html_file("screener.html", Path("screener.html"), bad_cross_html)
+        bad_cross_errs: list[str] = []
+        lint_site._validate_screener_json(
+            bad_cross_doc, {"a-share": 1, "hk-stock": 1, "us-stock": 0}, bad_cross_errs, gold_new_buy_blocked=True, market_state=ms
+        )
+        self.assertTrue(any("ah_pct parity mismatch" in e and "600938" in e for e in bad_cross_errs), bad_cross_errs)
+
         # Duplicate caveat check on daily/*-latest.html + permanent invariant scan on guide.html & reports/*.html
         daily_dup = (
             "<!doctype html><html><body><h1>早报</h1>"
