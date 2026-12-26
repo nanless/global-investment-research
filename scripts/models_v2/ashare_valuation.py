@@ -150,7 +150,10 @@ def splice_long_history_klines(
     new_series: dict[str, Any] = {}
     any_spliced = False
     for k, entry in raw_series.items():
-        raw_bars = list(entry.get("bars") or [])
+        if not isinstance(entry, dict) or not isinstance(entry.get("bars"), list):
+            new_series[k] = entry
+            continue
+        raw_bars = list(entry["bars"])
         if cutoff_day is not None:
             core_bars = [b for b in raw_bars if isinstance(b, list) and b and str(b[0])[:10] <= cutoff_day]
         else:
@@ -174,7 +177,11 @@ def splice_long_history_klines(
             continue
         need = max(0, max_bars - len(core_bars))
         if need <= 0:
-            new_series[k] = entry
+            if truncated:
+                new_series[k] = {**entry, "bars": core_bars}
+                any_spliced = True
+            else:
+                new_series[k] = entry
             continue
         chosen_days = prefix_days[-need:]
         prefix_bars = [[d, hist_by_key[k][d], hist_by_key[k][d], hist_by_key[k][d], hist_by_key[k][d]] for d in chosen_days]
