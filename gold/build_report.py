@@ -24,6 +24,7 @@ from typing import Any, Mapping
 
 from build_daily import (
     HALO,
+    darken_text_hex,
     esc,
     parse_markdown_to_html,
     sanitize_hex_color,
@@ -195,6 +196,7 @@ def _pending_chart(fig_num: int, topic: str) -> str:
     title = esc(f"图 {fig_num}：{topic}待核")
     return (f'<div class="chart-box"><div class="chart-title">{title}</div>'
             f'<svg viewBox="0 0 640 72" role="img" aria-label="{title}" xmlns="http://www.w3.org/2000/svg">'
+            '<rect x="0" y="0" width="640" height="72" rx="6" fill="#ffffff"/>'
             '<text x="22" y="42" font-size="13" fill="#475569">本期资料不足，暂不绘制。</text></svg></div>')
 
 
@@ -243,7 +245,7 @@ def svg_chart_real_vs_nominal(fig_num: int = 1, *, ctx: MasterReportContext | No
     for val in range(0, int(y_cap) + 1, step):
         y = y_coord(val)
         grid_lines += f'<line x1="56" y1="{y}" x2="622" y2="{y}" stroke="#e2e8f0" stroke-width="0.9"/>'
-        grid_lines += f'<text x="50" y="{y+4}" text-anchor="end" font-size="10.8" fill="#64748b">${val:,}</text>'
+        grid_lines += f'<text x="50" y="{y+4}" text-anchor="end" font-size="10.8" fill="#475569">${val:,}</text>'
 
     dots = ""
     for lbl, x, n, r in pts:
@@ -253,11 +255,14 @@ def svg_chart_real_vs_nominal(fig_num: int = 1, *, ctx: MasterReportContext | No
         dots += f'<circle cx="{x}" cy="{yn}" r="3.4" fill="#d97706"/>'
 
     if y_spot > 195.0:
-        box_y = round(y_spot - 48.0, 1)
+        box_y = round(y_spot - 50.0, 1)
         stem_y1, stem_y2 = round(y_spot - 14.0, 1), round(y_spot - 5.0, 1)
     else:
         box_y = round(y_spot + 14.0, 1)
         stem_y1, stem_y2 = round(y_spot + 5.0, 1), round(y_spot + 14.0, 1)
+
+    y_lbl_1999 = round(min(256.0, max(y_coord(rebase(512)) + 16.0, y_coord(253) + 15.0)), 1)
+    y_lbl_2015 = round(min(256.0, max(y_coord(rebase(1493)) + 16.0, y_coord(1046) + 15.5)), 1)
 
     direction = "高" if dev_1980 >= 0 else "低"
     chart_title = esc(f"图 {fig_num}：按相同购买力折算，{ny_label}比 1980 年高点{direction} {abs(dev_1980):.1f}%")
@@ -275,14 +280,14 @@ def svg_chart_real_vs_nominal(fig_num: int = 1, *, ctx: MasterReportContext | No
         <polyline fill="none" stroke="#d97706" stroke-width="2.0" stroke-dasharray="4,3" points="{nom_poly}"/>
         {dots}
         <text x="142" y="{round(y_coord(anchor_1980_r)-9,1)}" text-anchor="middle" font-size="10.8" fill="#1e3a8a" font-weight="700" {HALO}>${anchor_1980_r:,}</text>
-        <text x="216" y="{round(y_coord(rebase(512))-9,1)}" text-anchor="middle" font-size="10.2" fill="#64748b" font-weight="600" {HALO}>${rebase(512):,}</text>
+        <text x="216" y="{y_lbl_1999}" text-anchor="middle" font-size="10.2" fill="#1e3a8a" font-weight="700" {HALO}>${rebase(512):,}</text>
         <text x="290" y="{round(y_coord(rebase(2856))-9,1)}" text-anchor="middle" font-size="10.6" fill="#1e3a8a" font-weight="600" {HALO}>${rebase(2856):,}</text>
-        <text x="362" y="{round(y_coord(rebase(1493))-9,1)}" text-anchor="middle" font-size="10.2" fill="#64748b" font-weight="600" {HALO}>${rebase(1493):,}</text>
+        <text x="362" y="{y_lbl_2015}" text-anchor="middle" font-size="10.2" fill="#1e3a8a" font-weight="700" {HALO}>${rebase(1493):,}</text>
         <text x="506" y="{round(y_coord(rebase(5807))-9,1)}" text-anchor="end" font-size="11" fill="#1e3a8a" font-weight="800" {HALO}>2026年1月真实顶 ${rebase(5807):,}</text>
         <line x1="596" y1="{stem_y1}" x2="596" y2="{stem_y2}" stroke="#d97706" stroke-width="1.3"/>
-        <rect x="482" y="{box_y}" width="138" height="34" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.1" rx="4"/>
+        <rect x="482" y="{box_y}" width="138" height="36" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.1" rx="4"/>
         <text x="551" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.8" fill="#92400e" font-weight="800">{ny_label} ${spot:,}</text>
-        <text x="551" y="{round(box_y+28,1)}" text-anchor="middle" font-size="10.2" fill="#b45309">较 1980 年 {dev_1980:+.1f}%</text>
+        <text x="551" y="{round(box_y+30,1)}" text-anchor="middle" font-size="10.2" fill="#92400e">{f'较 1980 年 {dev_1980:+.1f}%'}</text>
         <line x1="58" y1="12" x2="76" y2="12" stroke="#1e3a8a" stroke-width="2.6"/>
         <text x="82" y="16" font-size="10.8" fill="#1e293b" font-weight="700">真实购买力金价（按今日物价折算）</text>
         <line x1="292" y1="12" x2="312" y2="12" stroke="#d97706" stroke-width="2.2" stroke-dasharray="4,2.5"/>
@@ -341,7 +346,7 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2, *, ctx: MasterReportContext
         y = y_p(val)
         if 24.0 <= y <= 270.0:
             grid += f'<line x1="54" y1="{y}" x2="624" y2="{y}" stroke="#e2e8f0" stroke-width="0.8"/>'
-            grid += f'<text x="48" y="{y+4}" text-anchor="end" font-size="10.8" fill="#64748b">${val:,}</text>'
+            grid += f'<text x="48" y="{y+4}" text-anchor="end" font-size="10.8" fill="#475569">${val:,}</text>'
 
     if not snap.get("etf_2y_avg_cost_usd"):
         return _pending_chart(fig_num, "基金成本")
@@ -432,7 +437,7 @@ def svg_chart_china_tax_channels(fig_num: int = 5, *, ctx: MasterReportContext |
     for price in range(0, max_scale + 1, 300 if max_scale <= 1500 else 500):
         x = x0 + width(price)
         ticks += f'<line x1="{x}" y1="29" x2="{x}" y2="158" stroke="#e2e8f0" stroke-width="0.8"/>'
-        ticks += f'<text x="{x}" y="175" text-anchor="middle" font-size="10.2" fill="#64748b">{price:,}元</text>'
+        ticks += f'<text x="{x}" y="175" text-anchor="middle" font-size="10.2" fill="#475569">{price:,}元</text>'
 
     bars = ""
     for i, (name, price, note, color) in enumerate(items):
@@ -488,7 +493,7 @@ def svg_chart_48h_crash_and_weekend(fig_num: int = 3, *, ctx: MasterReportContex
     for val in [3500, 3600, 3700, 3800, 3900]:
         y = y_w(val)
         grid += f'<line x1="54" y1="{y}" x2="624" y2="{y}" stroke="#e2e8f0" stroke-width="0.9"/>'
-        grid += f'<text x="48" y="{y+4}" text-anchor="end" font-size="10.6" fill="#64748b">${val:,}</text>'
+        grid += f'<text x="48" y="{y+4}" text-anchor="end" font-size="10.6" fill="#475569">${val:,}</text>'
 
     poly = " ".join(f"{x},{y_w(p)}" for _, x, p, *_ in steps)
     nodes = ""
@@ -574,14 +579,15 @@ def svg_chart_mechanical_clock_and_switch(fig_num: int = 4, *, ctx: MasterReport
         y = 216 + ri * 60
         ok = bool(g.get("passed", False))
         bg = "#f0fdf4" if ok else "#fef2f2"
-        brd = "#16a34a" if ok else "#dc2626"
+        brd = "#15803d" if ok else "#dc2626"
+        pill_bg = "#15803d" if ok else "#b91c1c"
         tcol = "#166534" if ok else "#991b1b"
         badge = "✓ 已过关" if ok else "✕ 未过关"
         detail = g.get("detail") or f'{g.get("reading", "")}（{g.get("threshold", "")}）'
         gate_cards += (
             f'<rect x="{x}" y="{y}" width="300" height="52" fill="{bg}" stroke="{brd}" stroke-width="1.2" rx="6"/>'
             f'<text x="{x+10}" y="{y+18}" font-size="11.0" fill="{tcol}" font-weight="800">{svg_esc(g.get("name",""))}</text>'
-            f'<rect x="{x+234}" y="{y+6}" width="58" height="16" fill="{brd}" rx="8"/>'
+            f'<rect x="{x+234}" y="{y+6}" width="58" height="16" fill="{pill_bg}" rx="8"/>'
             f'<text x="{x+263}" y="{y+17.5}" text-anchor="middle" font-size="10.0" fill="#ffffff" font-weight="700">{badge}</text>'
             f'<text x="{x+10}" y="{y+38}" font-size="10.4" fill="#374151">{svg_esc(detail)}</text>'
         )
@@ -615,7 +621,7 @@ def svg_chart_institutional_targets(fig_num: int = 7, *, ctx: MasterReportContex
     _, _, _, _, _, cn_date, _, _ = _as_of_meta(resolved)
     ny_label = _ny_close_label(resolved)
 
-    COL_MAP = {"pt": "#0f766e", "avg": "#b45309", "horizon": "#475569", "stale": "#64748b"}
+    COL_MAP = {"pt": "#0f766e", "avg": "#b45309", "horizon": "#475569", "stale": "#475569"}
     banks = snap.get("institutional_targets")
     if not banks:
         return _pending_chart(fig_num, "机构预测样本")
@@ -645,7 +651,7 @@ def svg_chart_institutional_targets(fig_num: int = 7, *, ctx: MasterReportContex
         x = x_p(val)
         if 170.0 <= x <= 622.0:
             grid += f'<line x1="{x}" y1="36" x2="{x}" y2="{bot_y}" stroke="#e2e8f0" stroke-width="0.8"/>'
-            grid += f'<text x="{x}" y="{bot_y+15}" text-anchor="middle" font-size="10.4" fill="#64748b">${val:,}</text>'
+            grid += f'<text x="{x}" y="{bot_y+15}" text-anchor="middle" font-size="10.4" fill="#475569">${val:,}</text>'
 
     x_spot = x_p(spot)
     x_avg27 = x_p(avg_med)
@@ -659,7 +665,7 @@ def svg_chart_institutional_targets(fig_num: int = 7, *, ctx: MasterReportContex
         col = COL_MAP.get(kind, "#0f766e")
         y = top_y + i * row_h
         x1, x2, xb = x_p(lo), x_p(hi), x_p(base)
-        txt_fill = "#64748b" if kind == "stale" else "#1e293b"
+        txt_fill = "#475569" if kind == "stale" else "#1e293b"
         dash = ' stroke-dasharray="4,2"' if kind == "stale" else ""
         if i % 2 == 0:
             rows += f'<rect x="10" y="{y-2}" width="620" height="{row_h}" fill="#f8fafc"/>'
@@ -694,9 +700,9 @@ def svg_chart_institutional_targets(fig_num: int = 7, *, ctx: MasterReportContex
     leg_y = bot_y + 23
     stagger_spot = (x_avg27 - x_spot < 145.0) or (abs(x_pt27 - x_spot) < 135.0)
     x_spot_lbl = round(max(60.0, min(580.0, x_spot)), 1)
-    y_spot_lbl = 13 if stagger_spot else 24
-    y_med_lbl = 27 if stagger_spot else 24
-    ref_y1 = 35 if stagger_spot else 34
+    y_spot_lbl = 12 if stagger_spot else 24
+    y_med_lbl = 28 if stagger_spot else 24
+    ref_y1 = 36 if stagger_spot else 34
     chart_title = esc(f"图 {fig_num}：{len(pt_vals)} 家机构对 2027 年末金价预测的中位数为 ${ye_med:,.0f}")
     return f'''
     <div class="chart-box">
@@ -781,7 +787,7 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6, *, ctx: MasterReportContext 
             top_bars += f'<rect x="10" y="{y-3}" width="620" height="26" fill="{bg}" rx="3"/>'
         top_bars += f'<text x="{x_lbl}" y="{y+14}" text-anchor="end" font-size="10.6" fill="#1e293b" font-weight="{"800" if hi else "600"}">{svg_esc(lbl)}</text>'
         top_bars += f'<rect x="{x0}" y="{y+2}" width="{w}" height="16" fill="{col}" opacity="0.90" rx="3"/>'
-        top_bars += f'<text x="{round(x0+w+7,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">{rmb_val:,.0f} 元/克（{gain:+.1f}%）</text>'
+        top_bars += f'<text x="{round(x0+w+7,1)}" y="{y+14}" font-size="10.6" fill="{darken_text_hex(col)}" font-weight="700">{rmb_val:,.0f} 元/克（{gain:+.1f}%）</text>'
 
     ratios = [
         (f"金 / WTI油（{cr['gold_wti_ratio']:.1f}倍）", ((cr["gold_wti_ratio"] / 16.2) - 1.0) * 100.0, "#b91c1c"),
@@ -801,11 +807,12 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6, *, ctx: MasterReportContext 
         if tv != 0:
             bot_grid += f'<line x1="{tx}" y1="226" x2="{tx}" y2="376" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="2,3"/>'
         lbl_t = "0%（中位）" if tv == 0 else f"{tv:+d}%"
-        bot_grid += f'<text x="{tx}" y="393" text-anchor="middle" font-size="9.8" fill="{"#334155" if tv==0 else "#64748b"}" font-weight="{"700" if tv==0 else "400"}">{lbl_t}</text>'
+        bot_grid += f'<text x="{tx}" y="393" text-anchor="middle" font-size="9.8" fill="{"#334155" if tv==0 else "#475569"}" font-weight="{"700" if tv==0 else "400"}">{lbl_t}</text>'
 
     bot_bars = f'{bot_grid}<line x1="{x_zero}" y1="226" x2="{x_zero}" y2="376" stroke="#334155" stroke-width="1.3"/>'
     for i, (lbl, dev, col) in enumerate(ratios):
         y = 232 + i * 29
+        txt_col = darken_text_hex(col)
         bot_bars += f'<text x="{x_lbl}" y="{y+14}" text-anchor="end" font-size="10.6" fill="#1e293b" font-weight="600">{svg_esc(lbl)}</text>'
         if dev >= 0:
             capped = dev > pos_cap
@@ -817,7 +824,7 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6, *, ctx: MasterReportContext 
                     f'<line x1="{mx-4}" y1="{y+18}" x2="{mx+1}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                     f'<line x1="{mx+1}" y1="{y+18}" x2="{mx+6}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                 )
-            bot_bars += f'<text x="{round(x_zero+w+7,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">+{dev:.0f}% 高于基准</text>'
+            bot_bars += f'<text x="{round(x_zero+w+7,1)}" y="{y+14}" font-size="10.6" fill="{txt_col}" font-weight="700">+{dev:.0f}% 高于基准</text>'
         else:
             capped = abs(dev) > neg_cap
             w = round((min(abs(dev), neg_cap) / 100.0) * px_per_100, 1)
@@ -829,7 +836,7 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6, *, ctx: MasterReportContext 
                     f'<line x1="{mx-4}" y1="{y+18}" x2="{mx+1}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                     f'<line x1="{mx+1}" y1="{y+18}" x2="{mx+6}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                 )
-            bot_bars += f'<text x="{round(x_zero+8,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">{dev:.0f}% 低于基准</text>'
+            bot_bars += f'<text x="{round(x_zero+8,1)}" y="{y+14}" font-size="10.6" fill="{txt_col}" font-weight="700">{dev:.0f}% 低于基准</text>'
 
     title = f"图 {fig_num}：假设国际金价为 ${ye_med:,.0f}"
     if fx_drags:

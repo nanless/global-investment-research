@@ -43,6 +43,8 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 DIR = Path("equity/state/annual_valuation_evidence")
 ACCESSION_CAS_DIR = Path("equity/state/accession_cas")
+DEFAULT_SEC_MAX_WORKERS = 2
+DEFAULT_CAS_REUSE_DAYS = 14
 NY = ZoneInfo("America/New_York")
 TAG = "EarningsPerShareDiluted"
 TICKERS = "https://www.sec.gov/files/company_tickers.json"
@@ -136,9 +138,10 @@ def archive_sec_payload_to_cas(
     url: str,
     kind: str,
     accession_number: str | None = None,
+    cas: AccessionCAS | None = None,
 ) -> str:
     """Immutably archive raw SEC `submissions` or `companyconcept` bytes into `AccessionCAS`."""
-    cas = accession_cas(root)
+    cas = cas if cas is not None else accession_cas(root)
     raw_sha = digest(raw)
     accn = accession_number
     if not accn:
@@ -173,20 +176,69 @@ def load_sec_payload_from_cas(
     accession_number: str,
     *,
     kind: str = "submissions",
+    cas: AccessionCAS | None = None,
 ) -> bytes | None:
     """Load verified SEC raw payload bytes offline from `AccessionCAS` by CIK and accession."""
-    cas = accession_cas(root)
+    cas = cas if cas is not None else accession_cas(root)
     clean_accn = re.sub(r"[^A-Za-z0-9._-]+", "-", str(accession_number).strip()).strip("-")
     prefix = "sub" if kind == "submissions" else f"concept-{TAG}"
     key = sec_accession_key(int(cik), f"{prefix}-{clean_accn}")
     return cas.get_bytes(key)
 
 
+def _find_latest_cas_payload(
+    cas: AccessionCAS,
+    cik: int,
+    *,
+    kind: str,
+    max_age_days: int | None = None,
+    reference_now: datetime | None = None,
+) -> tuple[bytes, str] | None:
+    """Return the newest verified `(raw_bytes, accession_key)` archived for `cik` and `kind`.
+
+    Raises ValueError loudly if an on-disk CAS entry is corrupted or tampered.
+    """
+    cik_dir = cas.root / "sec" / f"{int(cik):010d}"
+    if not cik_dir.is_dir():
+        return None
+    prefix = "sub-" if kind == "submissions" else f"concept-{TAG}-"
+    now_dt = reference_now if reference_now is not None else datetime.now(timezone.utc)
+    best: tuple[datetime, str, bytes] | None = None
+    for path in sorted(cik_dir.glob(f"{prefix}*.json.gz")):
+        if not path.is_file():
+            continue
+        stem = path.name.removesuffix(".json.gz")
+        key = sec_accession_key(int(cik), stem)
+        rec = cas.get(key)
+        if rec is None:
+            continue
+        rec_dt = parse_iso_aware(rec.received_at_cst).astimezone(timezone.utc)
+        if max_age_days is not None:
+            age_days = (now_dt.astimezone(timezone.utc) - rec_dt).total_seconds() / 86400.0
+            if age_days > float(max_age_days):
+                continue
+        cand = (rec_dt, rec.accession_key, rec.raw_bytes)
+        if best is None or (cand[0], cand[1]) > (best[0], best[1]):
+            best = cand
+    if best is None:
+        return None
+    return best[2], best[1]
+
+
 class Downloader:
-    """Pace all worker threads together below EDGAR's ten requests per second."""
+    """Pace all worker threads safely below EDGAR's rate limit via `gir_core.http_transport`."""
 
     def __init__(self, *, rate_limiter: HostRateLimiter | None = None):
-        self.rate_limiter = rate_limiter or HostRateLimiter(default_interval_s=0.25)
+        if rate_limiter is None:
+            intervals = {
+                **HostRateLimiter.DEFAULT_HOST_INTERVALS,
+                "sec.gov": 0.35,
+                "data.sec.gov": 0.35,
+                "www.sec.gov": 0.35,
+            }
+            self.rate_limiter = HostRateLimiter(default_interval_s=0.25, host_intervals=intervals)
+        else:
+            self.rate_limiter = rate_limiter
 
     def __call__(self, url):
         return fetch_bytes(
@@ -424,12 +476,16 @@ def capture(
     fetch=None,
     *,
     use_cas: bool = True,
+    cas: AccessionCAS | None = None,
     cas_accessions: dict[int, str | dict[str, str]] | None = None,
+    max_workers: int = DEFAULT_SEC_MAX_WORKERS,
+    cas_reuse_days: int = DEFAULT_CAS_REUSE_DAYS,
 ):
     goal_day = date.fromisoformat(goal)
     if goal_day > datetime.now(NY).date():
         raise ValueError("观察日期在未来")
     fetch = fetch or Downloader()
+    cas_store = cas if cas is not None else (accession_cas(root) if use_cas else None)
     universe = sorted(k for k in company_view(root) if k.startswith("us-stock:"))
     try:
         hints, discovery = ticker_hints(fetch)
@@ -451,6 +507,7 @@ def capture(
     amendment_reviews = json.loads(amendment_path.read_bytes()) if amendment_path.is_file() else {}
 
     blocked = Event()
+    now_utc = datetime.now(timezone.utc)
 
     def _fetch_sec_pair(target_cik: int) -> tuple[bytes, bytes | None]:
         sub_url, concept_url = urls(target_cik)
@@ -461,33 +518,103 @@ def capture(
         else:
             sub_hint = raw_hint
             concept_hint = raw_hint
-        sub_raw = (
-            load_sec_payload_from_cas(root, target_cik, sub_hint, kind="submissions")
-            if (use_cas and sub_hint)
-            else None
-        )
-        if sub_raw is None:
-            sub_raw = fetch(sub_url)
-            if use_cas:
-                archive_sec_payload_to_cas(
-                    root, target_cik, sub_raw, url=sub_url, kind="submissions", accession_number=sub_hint
+
+        sub_raw: bytes | None = None
+        if cas_store is not None:
+            if sub_hint:
+                sub_raw = load_sec_payload_from_cas(root, target_cik, sub_hint, kind="submissions", cas=cas_store)
+            else:
+                cached_sub = _find_latest_cas_payload(
+                    cas_store, target_cik, kind="submissions", max_age_days=cas_reuse_days, reference_now=now_utc
                 )
-        concept_raw = (
-            load_sec_payload_from_cas(root, target_cik, concept_hint, kind="concept")
-            if (use_cas and concept_hint)
-            else None
-        )
-        if concept_raw is None:
-            try:
-                concept_raw = fetch(concept_url)
-                if use_cas:
-                    archive_sec_payload_to_cas(
-                        root, target_cik, concept_raw, url=concept_url, kind="concept", accession_number=concept_hint
+                if cached_sub is not None:
+                    sub_raw = cached_sub[0]
+        if sub_raw is None:
+            if blocked.is_set():
+                fallback_sub = (
+                    _find_latest_cas_payload(cas_store, target_cik, kind="submissions", max_age_days=None)
+                    if cas_store is not None
+                    else None
+                )
+                if fallback_sub is not None:
+                    sub_raw = fallback_sub[0]
+                else:
+                    raise URLError("SEC circuit breaker active and no CAS fallback available")
+            else:
+                try:
+                    sub_raw = fetch(sub_url)
+                    if cas_store is not None:
+                        archive_sec_payload_to_cas(
+                            root, target_cik, sub_raw, url=sub_url, kind="submissions",
+                            accession_number=sub_hint, cas=cas_store,
+                        )
+                except (URLError, TimeoutError) as exc:
+                    if isinstance(exc, HTTPError) and exc.code in (403, 429):
+                        blocked.set()
+                    fallback_sub = (
+                        _find_latest_cas_payload(cas_store, target_cik, kind="submissions", max_age_days=None)
+                        if cas_store is not None
+                        else None
                     )
-            except HTTPError as error:
-                if error.code != 404:
-                    raise
-                concept_raw = None
+                    if fallback_sub is not None:
+                        sub_raw = fallback_sub[0]
+                    else:
+                        raise
+
+        concept_raw: bytes | None = None
+        if cas_store is not None:
+            if concept_hint:
+                concept_raw = load_sec_payload_from_cas(root, target_cik, concept_hint, kind="concept", cas=cas_store)
+            else:
+                cached_concept = _find_latest_cas_payload(
+                    cas_store, target_cik, kind="concept", max_age_days=cas_reuse_days, reference_now=now_utc
+                )
+                if cached_concept is not None:
+                    concept_raw = cached_concept[0]
+        if concept_raw is None:
+            if blocked.is_set():
+                fallback_concept = (
+                    _find_latest_cas_payload(cas_store, target_cik, kind="concept", max_age_days=None)
+                    if cas_store is not None
+                    else None
+                )
+                if fallback_concept is not None:
+                    concept_raw = fallback_concept[0]
+                else:
+                    raise URLError("SEC circuit breaker active and no concept CAS fallback available")
+            else:
+                try:
+                    concept_raw = fetch(concept_url)
+                    if cas_store is not None:
+                        archive_sec_payload_to_cas(
+                            root, target_cik, concept_raw, url=concept_url, kind="concept",
+                            accession_number=concept_hint, cas=cas_store,
+                        )
+                except HTTPError as error:
+                    if error.code == 404:
+                        concept_raw = None
+                    else:
+                        if error.code in (403, 429):
+                            blocked.set()
+                        fallback_concept = (
+                            _find_latest_cas_payload(cas_store, target_cik, kind="concept", max_age_days=None)
+                            if cas_store is not None
+                            else None
+                        )
+                        if fallback_concept is not None:
+                            concept_raw = fallback_concept[0]
+                        else:
+                            raise
+                except (URLError, TimeoutError):
+                    fallback_concept = (
+                        _find_latest_cas_payload(cas_store, target_cik, kind="concept", max_age_days=None)
+                        if cas_store is not None
+                        else None
+                    )
+                    if fallback_concept is not None:
+                        concept_raw = fallback_concept[0]
+                    else:
+                        raise
         return sub_raw, concept_raw
 
     def examine(key):
@@ -517,17 +644,20 @@ def capture(
         return row
 
     def collect(key):
-        # An explicit denial means stop scheduling requests to the affected feed.
-        if blocked.is_set():
+        # An explicit denial still allows offline CAS fallback for already-archived issuers.
+        if blocked.is_set() and cas_store is None:
             return {"key": key, "fetch_error": "同源访问受限，停止后续请求"}
         try:
             return examine(key)
         except (URLError, TimeoutError) as exc:
             if isinstance(exc, HTTPError) and exc.code in (403, 429):
                 blocked.set()
+            if blocked.is_set() and not isinstance(exc, HTTPError):
+                return {"key": key, "fetch_error": "同源访问受限，停止后续请求"}
             return {"key": key, "fetch_error": "发行人申报 " + _fetch_error(exc)}
 
-    with ThreadPoolExecutor(4) as pool:
+    eff_workers = max(1, int(max_workers))
+    with ThreadPoolExecutor(eff_workers) as pool:
         rows = list(pool.map(collect, universe))
     failures = Counter(row["fetch_error"] for row in rows if "fetch_error" in row)
     if failures and not any(row.get("sec") for row in rows):

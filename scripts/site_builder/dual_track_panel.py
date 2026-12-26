@@ -16,6 +16,52 @@ from urllib.parse import quote as url_quote
 from gold.entry_rules import LOW_FEE_GOLD_CODES
 
 _STRIP_TAG_RE = re.compile(r"[（(](?:红灯锁(?:[·・][^）)]{1,14})?|高危溢价！?)[）)]\s*$")
+_BRACKET_EMOJI_TRIGGER_RE = re.compile(
+    r"^\s*([^（()）]+?)\s*[（(]\s*([🔴🟢🟡🟠🧭🎯🔥🚀🛡️⏳⛔⚠️]+)\s*([^）)]+?)\s*[）)]\s*$"
+)
+_LEADING_BADGE_EMOJI_RE = re.compile(r"^[🔴🟢🟡🟠🧭🎯🔥🚀🛡️⏳⛔⚠️\s]+")
+
+
+def _strip_leading_badge_emoji(text: Any) -> str:
+    return _LEADING_BADGE_EMOJI_RE.sub("", str(text or "")).strip()
+
+
+def _badge_tone_from_label(label: str) -> str:
+    if any(k in label for k in ("强", "深坑", "高分")):
+        return "left"
+    if any(k in label for k in ("价值", "绿", "优")):
+        return "ok"
+    if any(k in label for k in ("趋势", "共振", "右侧")):
+        return "right"
+    if any(k in label for k in ("高危", "红灯", "回避", "锁", "停")):
+        return "danger"
+    if any(k in label for k in ("警惕", "警戒", "谨慎", "防守")):
+        return "warn"
+    return "neutral"
+
+
+def _render_trigger_badge_or_text(trigs: list[str], *, fallback: str = "") -> str:
+    """Convert raw bracket-emoji triggers like `日经225(🔴 左侧价值)` into clean semantic pills."""
+    pills: list[str] = []
+    plain: list[str] = []
+    for raw in trigs:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        m = _BRACKET_EMOJI_TRIGGER_RE.match(s)
+        if m:
+            subj = m.group(1).strip()
+            lbl = m.group(3).strip()
+            tone = _badge_tone_from_label(lbl)
+            pills.append(f'<span class="dt-pill {_tone_cls(tone)}">{esc(subj)} · {esc(lbl)}</span>')
+        else:
+            plain.append(esc(s))
+    if pills:
+        tail = f' <span class="sec-sub">{"；".join(plain)}</span>' if plain else ""
+        return f'<div class="dt-pill-row" style="margin-top:4px;">{"".join(pills)}{tail}</div>'
+    if plain:
+        return f'<div class="sec-sub">{"；".join(plain)}</div>'
+    return f'<div class="sec-sub">{esc(fallback)}</div>' if fallback else ""
 
 
 def _clean_hl_name(raw: Any, max_len: int = 20) -> str:
@@ -191,11 +237,13 @@ def render_market_card_dual_track_strip(
             "fi_convertible_bonds": "转债",
             "fi_c_reits": "REITs",
         }
-        parts = [
-            f"{fi_short_names.get(str(x.get('id') or ''), str(x.get('name') or '')[:4])} {x.get('left_badge', '')}({_fmt_num(x.get('left_score'), '分', digits=0)})"
-            for x in fi_list
-        ]
-        note = " · ".join(parts)
+        fi_pills: list[str] = []
+        for x in fi_list:
+            nm = fi_short_names.get(str(x.get("id") or ""), str(x.get("name") or "")[:4])
+            lbl = _strip_leading_badge_emoji(x.get("left_badge", "")) or "观察"
+            sc_txt = _fmt_num(x.get("left_score"), "分", digits=0)
+            tone_c = _tone_cls(_left_tone(x.get("left_tier")))
+            fi_pills.append(f'<span class="dt-pill {tone_c}">{esc(nm)} · {esc(lbl)} {esc(sc_txt)}</span>')
         return (
             '<div class="dt-card-strip" data-dual-track-card="1">'
             '<div class="dt-pill-row">'
@@ -203,7 +251,7 @@ def render_market_card_dual_track_strip(
             f'<span class="dt-pill {r_cls}">右侧 {esc(r_badge)} · {esc(r_score)}</span>'
             f'<span class="dt-pill {c_cls}">{esc(c_label)}</span>'
             "</div>"
-            + (f'<div class="dt-card-note">{esc(note)}</div>' if note else "")
+            + (f'<div class="dt-pill-row" style="margin-top:5px;">{"".join(fi_pills)}</div>' if fi_pills else "")
             + "</div>"
         )
     if not isinstance(item, dict):
@@ -216,13 +264,18 @@ def render_market_card_dual_track_strip(
     c_label = str(item.get("combined_label") or "")
     trigs = [str(t) for t in (item.get("left_triggers") or ()) if str(t).strip()]
     anti = [str(t) for t in (item.get("anti_trap_flags") or ()) if str(t).strip()]
-    if trigs:
-        note = trigs[0]
+    note_html = ""
+    if trigs and any(_BRACKET_EMOJI_TRIGGER_RE.match(t) for t in trigs[:3]):
+        note_html = _render_trigger_badge_or_text(trigs[:3])
+    elif trigs:
+        note_html = f'<div class="dt-card-note">{esc(trigs[0])}</div>'
     elif anti:
-        note = anti[0]
+        note_html = f'<div class="dt-card-note">{esc(anti[0])}</div>'
     else:
         act = market_action_text(market_key, item)
         note = act.split("。", 1)[0] + ("。" if "。" in act else "") if len(act) > 68 else act
+        if note:
+            note_html = f'<div class="dt-card-note">{esc(note)}</div>'
 
     l_cls = _tone_cls(_left_tone(item.get("left_tier")))
     r_cls = _tone_cls(_right_tone(item.get("right_tier")))
@@ -235,7 +288,7 @@ def render_market_card_dual_track_strip(
         f'<span class="dt-pill {r_cls}">右侧 {esc(r_badge)} · {esc(r_score)}</span>'
         f'<span class="dt-pill {c_cls}">{esc(c_label)}</span>'
         "</div>"
-        + (f'<div class="dt-card-note">{esc(note)}</div>' if note else "")
+        + note_html
         + "</div>"
     )
 
@@ -273,9 +326,9 @@ def render_home_dual_track_radar(
         l_cls = _tone_cls(_left_tone(m.get("left_tier")))
         r_cls = _tone_cls(_right_tone(m.get("right_tier")))
         c_cls = _tone_cls(m.get("combined_tone"))
-        trigs = [str(x) for x in (m.get("left_triggers") or ())][:2]
+        trigs = [str(x) for x in (m.get("left_triggers") or ())][:3]
         anti = [str(x) for x in (m.get("anti_trap_flags") or ())][:1]
-        trig_txt = "；".join(trigs) if trigs else ("；".join(anti) if anti else "待深回撤或估值锚到位")
+        trig_html = _render_trigger_badge_or_text(trigs if trigs else anti, fallback="待深回撤或估值锚到位")
         lb_pct = m.get("left_budget_pct")
         rb_pct = m.get("right_budget_pct")
         budget_txt = f"左 {lb_pct}% / 右 {rb_pct}%" if (lb_pct is not None and rb_pct is not None) else ""
@@ -285,7 +338,7 @@ def render_home_dual_track_radar(
             + (f'<div class="sec-sub">{esc(budget_txt)}</div>' if budget_txt else "")
             + "</td>"
             f'<td><span class="dt-pill {l_cls}">{esc(m.get("left_badge", ""))} · {_fmt_num(m.get("left_score"), "分", digits=0)}</span>'
-            f'<div class="sec-sub">{esc(trig_txt)}</div></td>'
+            f"{trig_html}</td>"
             f'<td><span class="dt-pill {r_cls}">{esc(m.get("right_badge", ""))} · {_fmt_num(m.get("right_score"), "分", digits=0)}</span></td>'
             f'<td><span class="dt-pill {c_cls}">{esc(m.get("combined_label", ""))}</span>'
             f'<div class="sec-sub">{esc(market_action_text(key, m))}</div></td>'

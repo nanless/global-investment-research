@@ -445,14 +445,19 @@ def render_do_not_act_card(
     cards_html: list[str] = []
     for it in visible_items:
         level = str(it.get("level") or "guard")
-        item_cls = "dna-item dna-item-active" if level == "stop" else "dna-item dna-item-guard"
+        item_cls = "dna-item dna-item-guard"
+        accent_border = (
+            "border-left:3px solid var(--st-red,#b91c1c);"
+            if level == "stop"
+            else ("border-left:3px solid var(--st-amber,#d97706);" if level == "warn" else "border-left:3px solid var(--border-strong,#cbd5e1);")
+        )
         badge_cls = (
             "dna-badge dna-badge-stop"
             if level == "stop"
             else ("dna-badge dna-badge-warn" if level == "warn" else "dna-badge dna-badge-rule")
         )
         cards_html.append(
-            f'<article class="{item_cls}" data-dna-id="{_esc(it["id"])}">'
+            f'<article class="{item_cls}" data-dna-id="{_esc(it["id"])}" data-dna-level="{_esc(level)}" style="{accent_border}">'
             '<div class="dna-item-head">'
             f'<span class="{badge_cls}">{_esc(it["badge"])}</span>'
             f'<h3 class="dna-item-title">{_esc(it["title"])}</h3>'
@@ -475,16 +480,39 @@ def render_do_not_act_card(
         else f'<a class="btn btn-sm" href="{_esc(base_prefix)}guide.html">新手防坑指南 →</a>'
     )
 
+    discipline_tip = (
+        '<p class="sec-sub" style="margin:4px 0 0;">'
+        '<strong>高现金纪律 · 少折腾：</strong>信号未共振或红线生效时，宁可保留高现金观望，不逆势补仓、不追高溢价、不频繁换手。'
+        "</p>"
+    )
+
+    if compact:
+        body_html = f'<div class="dna-grid">{"".join(cards_html)}</div>'
+    else:
+        body_html = (
+            '<details class="dt-details" style="margin-top:8px;">'
+            f'<summary class="dt-details-summary">展开查看全部 {len(visible_items)} 条不动手护栏明细'
+            f'（当前 {active_count} 条红线生效 · 含黄金双轨、宏观熔断与银发〔2026〕42号禁令） ▾</summary>'
+            f'<div class="dt-details-body"><div class="dna-grid">{"".join(cards_html)}</div></div>'
+            "</details>"
+        )
+
+    card_style = (
+        "background:var(--surface,#ffffff);border:1px solid var(--border,#e2e8f0);"
+        "border-left:3px solid var(--st-red,#b91c1c);"
+    )
     return (
-        f'<section class="dna-card{compact_cls}" id="sec-do-not-act" aria-labelledby="dna-heading">'
+        f'<section class="dna-card{compact_cls}" id="sec-do-not-act" data-dna-accent="left-bar-3px" '
+        f'style="{card_style}" aria-labelledby="dna-heading">'
         '<div class="dna-head">'
         '<div class="dna-head-copy">'
         '<h2 class="dna-title" id="dna-heading">⛔ 什么情况下今天绝对不要动手</h2>'
         f'<p class="dna-sub">依据本期实时快照（{_esc(as_of_short)}）自动生成 · 当前 <strong>{active_count}</strong> 条红线生效中{_esc(market_note)} · 先排除硬风险，再谈买什么</p>'
+        f"{discipline_tip}"
         "</div>"
         f'<div class="dna-head-act">{full_link}</div>'
         "</div>"
-        f'<div class="dna-grid">{"".join(cards_html)}</div>'
+        f"{body_html}"
         "</section>"
     )
 

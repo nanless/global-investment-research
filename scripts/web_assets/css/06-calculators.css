@@ -16,6 +16,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
   gap: 10px 12px;
   margin: 12px 0 14px;
+  align-items: end;
 }
 .calc-field {
   display: flex;
@@ -39,13 +40,17 @@
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums lining-nums;
 }
-/* WebKit's native select uses white-space: pre and can widen the page beyond its grid cell. */
+/* Prevent native <select> options from wrapping into two clipped lines or widening the grid cell. */
+.calc-field select,
 .calc-field select.wcalc-input,
+.route3-field select,
 .route3-field select.wcalc-input {
   width: 100%;
+  max-width: 100%;
   min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .calc-field input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 .calc-out { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
@@ -77,7 +82,7 @@
   border: 1px solid var(--st-green-brd);
   background: var(--st-green-bg);
   color: var(--st-green-txt);
-  font-size: 13px;
+  font-size: calc(13px * var(--read-scale, 1));
   line-height: 1.58;
 }
 .calc-warn {
@@ -86,7 +91,7 @@
   border: 1px solid var(--st-amber-brd);
   background: var(--st-amber-bg);
   color: var(--st-amber-txt);
-  font-size: 13px;
+  font-size: calc(13px * var(--read-scale, 1));
   line-height: 1.58;
 }
 .calc-note {
@@ -95,7 +100,7 @@
   border: 1px dashed var(--border);
   background: var(--surface-warm);
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: calc(12px * var(--read-scale, 1));
   line-height: 1.55;
 }
 
@@ -196,6 +201,19 @@
 }
 .dt-radar-section {
   margin-top: 18px;
+}
+#sec-dual-track-radar .data-table,
+#sec-dual-track-radar .dt-table {
+  min-width: 720px;
+}
+#sec-dual-track-radar .data-table th:nth-child(3),
+#sec-dual-track-radar .data-table td:nth-child(3),
+#sec-dual-track-radar .dt-table th:nth-child(3),
+#sec-dual-track-radar .dt-table td:nth-child(3) {
+  min-width: 148px;
+}
+#sec-dual-track-radar .dt-pill {
+  white-space: nowrap;
 }
 .dt-head-links {
   display: flex;
@@ -388,7 +406,7 @@
 }
 .dt-channel-side p {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--read-scale, 1));
   line-height: 1.55;
   color: var(--ink-2);
 }

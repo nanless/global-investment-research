@@ -50,6 +50,54 @@ from .non_equity_macro_evidence import dated_macro_anchors, treasury_snapshot_ob
 from .non_equity_v2 import fit_ou_credit_spread
 
 
+def time_decay(age_days: float, half_life_days: float, *, pre_event_window_days: float = 21.0) -> float:
+    """Strictly causal exponential half-life decay weight in (0, 1]; pre-event ramp for upcoming catalysts.
+
+    Matches the canonical `time_decay(age_days, half_life_days)` interface across all 6 factor graphs:
+      - `age_days >= 0` (realized observation/event): `0.5 ** (age_days / half_life_days)`
+      - `age_days < 0` (scheduled upcoming catalyst within `pre_event_window_days`): smooth pre-event ramp
+      - Non-finite inputs fail closed to `0.0`; `half_life_days <= 0` returns `1.0` for realized ages.
+    """
+    if (
+        isinstance(age_days, bool)
+        or isinstance(half_life_days, bool)
+        or not math.isfinite(float(age_days))
+        or not math.isfinite(float(half_life_days))
+    ):
+        return 0.0
+    age = float(age_days)
+    hl = float(half_life_days)
+    if age >= 0.0:
+        if hl <= 0.0:
+            return 1.0
+        exponent = age / hl
+        return 0.0 if exponent > 1000.0 else math.pow(0.5, exponent)
+    days_until = -age
+    win = max(1.0, float(pre_event_window_days))
+    if days_until > win:
+        return 0.0
+    scale = max(4.5, win / 3.0)
+    return 0.65 * math.exp(-days_until / scale)
+
+
+def apply_node_time_decay(
+    intensities: dict[str, float],
+    node_ages_days: dict[str, float] | None,
+) -> dict[str, float]:
+    """Apply per-node strictly causal `time_decay(age_days, node.half_life_days)` to raw node intensities."""
+    if not node_ages_days:
+        return {k: float(v) for k, v in intensities.items()}
+    out: dict[str, float] = {}
+    for nid, val in intensities.items():
+        node = FIXED_INCOME_NODES.get(nid)
+        age = node_ages_days.get(nid)
+        if node is not None and age is not None:
+            out[nid] = float(val) * time_decay(float(age), node.half_life_days)
+        else:
+            out[nid] = float(val)
+    return out
+
+
 RATE_TARGETS: tuple[str, ...] = (
     "CN2Y",
     "CN10Y",
@@ -870,6 +918,9 @@ def extract_fixed_income_signals(
             "source_url": event.get("source_url"),
             "vol_only": True,
             "vol_intensity": eff_vol,
+            "time_decay_weight": round(
+                time_decay(-float(days_ahead), FIXED_INCOME_NODES[node_id].half_life_days), 4
+            ) if node_id in FIXED_INCOME_NODES else 1.0,
         })
 
     for ev in upcoming_events(pol_cal, cutoff_cst or as_of_date.isoformat(), horizon_days=21, evidence_root=root):
@@ -1024,6 +1075,7 @@ def propagate_fixed_income_impulses(
     raw_or_sat_intensities: dict[str, float],
     *,
     vol_only_intensities: dict[str, float] | None = None,
+    node_ages_days: dict[str, float] | None = None,
     horizon_days: int = 20,
     already_saturated: bool = True,
     max_rate_delta_bp: float = 45.0,
@@ -1033,6 +1085,7 @@ def propagate_fixed_income_impulses(
     """Propagate 14-node causal impulses into rates (bp), credit spreads (bp), 12 channels & L2 vol cone.
 
     Guarantees:
+      - Optional per-node strictly causal `time_decay(age_days, node.half_life_days)` via `node_ages_days`.
       - Smooth `tanh` saturation per node and on aggregate outputs.
       - L2 quadrature volatility expansion (`sqrt(sum(v^2))`) incorporating `vol_only=True` catalysts.
       - Exact Fisher identity on US 10Y: `rate_deltas_bp['US10Y'] == DFII10 + T10YIE`.
@@ -1047,6 +1100,8 @@ def propagate_fixed_income_impulses(
 
     for nid, node in FIXED_INCOME_NODES.items():
         val = float(raw_or_sat_intensities.get(nid, 0.0))
+        if node_ages_days and nid in node_ages_days:
+            val *= time_decay(float(node_ages_days[nid]), node.half_life_days)
         if abs(val) < 1e-6:
             continue
         intensity = val if already_saturated else saturate_intensity(val, node.saturation_cap)

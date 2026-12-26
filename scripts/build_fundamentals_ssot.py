@@ -41,6 +41,21 @@ from models_v2.etf_inventory_helper import latest_fund_close_day, load_enriched_
 from providers import us_fundamentals  # noqa: E402
 from valuation import engine as val_engine  # noqa: E402
 
+try:
+    from valuation import intrinsic_stdlib as _intrinsic_stdlib  # noqa: E402
+except ImportError:  # pragma: no cover - optional parallel module
+    _intrinsic_stdlib = None  # type: ignore[assignment]
+
+try:
+    from valuation import forensic_stdlib as _forensic_stdlib  # noqa: E402
+except ImportError:  # pragma: no cover - optional parallel module
+    _forensic_stdlib = None  # type: ignore[assignment]
+
+try:
+    from valuation import semantic_diff as _semantic_diff  # noqa: E402
+except ImportError:  # pragma: no cover - optional parallel module
+    _semantic_diff = None  # type: ignore[assignment]
+
 
 CORE_STOCK_FIELDS: tuple[str, ...] = (
     "price",
@@ -213,6 +228,577 @@ def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
     if target.is_file():
         return json_io.read_json(target)
     return None
+
+
+def _business_day_gap(d1: date, d2: date) -> int:
+    """Count weekday trading-day steps between two dates (Mon-Fri = 1 step each)."""
+    if d1 == d2:
+        return 0
+    lo, hi = (d1, d2) if d1 < d2 else (d2, d1)
+    days = (hi - lo).days
+    full_weeks, rem = divmod(days, 7)
+    biz = full_weeks * 5
+    cur = lo.weekday()
+    for offset in range(1, rem + 1):
+        if (cur + offset) % 7 < 5:
+            biz += 1
+    return biz
+
+
+def _align_hk_tencent_receipt(
+    as_of_date: str,
+    price: float | None,
+    hk_qt: dict[str, Any] | None,
+    *,
+    max_business_day_gap: int = 1,
+    max_calendar_day_gap: int = 4,
+) -> tuple[dict[str, Any] | None, str]:
+    """Align HK Tencent quote receipt to `as_of_date` and `price`, allowing a verified 1-trading-day rollover.
+
+    Prevents bulk 75/75 HK PB/DY loss when `stock_challenger.json` and `valuation_checks` straddle
+    a single trading-day boundary while preserving strict price-ratio consistency (`PB` & `DY` scaled
+    exactly to `price / qt_close`).
+    """
+    if not isinstance(hk_qt, dict):
+        return None, "missing"
+    qt_close = _safe_float(hk_qt.get("close"))
+    if qt_close is None or qt_close <= 0.0:
+        return None, "invalid_close"
+    qt_date = str(hk_qt.get("exchange_time") or "")[:10].replace("/", "-")
+    if not qt_date:
+        return None, "missing_date"
+    if qt_date == as_of_date and price is not None and abs(price - qt_close) <= 1e-4:
+        return hk_qt, "exact"
+
+    try:
+        d_asof = date.fromisoformat(as_of_date[:10])
+        d_qt = date.fromisoformat(qt_date)
+    except ValueError:
+        return None, "invalid_date"
+    cal_gap = abs((d_qt - d_asof).days)
+    biz_gap = _business_day_gap(d_qt, d_asof)
+    if cal_gap > max_calendar_day_gap or biz_gap > max_business_day_gap:
+        return None, "stale_mismatch"
+    if price is None or price <= 0.0:
+        return {**hk_qt, "qt_date": qt_date}, "t1_rollover_unadjusted"
+    ratio = price / qt_close
+    if not (0.75 <= ratio <= 1.35):
+        return None, "price_jump_mismatch"
+    adjusted = dict(hk_qt)
+    adjusted["qt_date"] = qt_date
+    if adjusted.get("pb") is not None:
+        adjusted["pb"] = round(float(adjusted["pb"]) * ratio, 3)
+    if adjusted.get("pe_ttm") is not None:
+        adjusted["pe_ttm"] = round(float(adjusted["pe_ttm"]) * ratio, 3)
+    if adjusted.get("pe_ttm_raw") is not None:
+        adjusted["pe_ttm_raw"] = round(float(adjusted["pe_ttm_raw"]) * ratio, 3)
+    if adjusted.get("dividend_yield_pct") is not None:
+        adj_dy = float(adjusted["dividend_yield_pct"]) / ratio
+        adjusted["dividend_yield_pct"] = round(adj_dy, 3) if 0.0 <= adj_dy <= 35.0 else None
+    return adjusted, "t1_rollover_adjusted"
+
+
+def _reconcile_ah_twin_pe_parity(
+    raw_records: list[dict[str, Any]],
+    ah_benchmarks: list[dict[str, Any]],
+    *,
+    hkd_cny_mid: float | None = None,
+    max_dev_pp: float = 15.0,
+) -> list[dict[str, Any]]:
+    """Eliminate A/H twin PE physical inversions across ALL dual-listed `ah_premium_radar.benchmarks`.
+
+    When an A-share uses annual `px_eps` while its H-share twin uses live rolling `hk_qt` (or vice versa),
+    `A_PE / H_PE` can diverge materially (> `max_dev_pp` pp) from `ah_price_ratio` or even invert sign
+    relative to A/H premium. Synchronize both onto the same earnings basis (preferring live rolling quote
+    basis × `ah_price_ratio`, or unified annual EPS basis when neither has a live quote receipt).
+    """
+    by_id = {str(r["canonical_id"]): r for r in raw_records if r.get("canonical_id")}
+    synced: list[dict[str, Any]] = []
+
+    for bench in ah_benchmarks or []:
+        if not isinstance(bench, dict):
+            continue
+        a_code = str(bench.get("a") or "").strip().upper()
+        h_raw = str(bench.get("h") or "").strip()
+        if not a_code or not h_raw:
+            continue
+        h_code = tax_rules.normalize_hk_code(h_raw)
+        rec_a = by_id.get(f"a-share:{a_code}")
+        rec_h = by_id.get(f"hk-stock:{h_code}")
+        if rec_a is None or rec_h is None:
+            continue
+
+        evm_a = rec_a.get("extra_verified_metrics") or {}
+        evm_h = rec_h.get("extra_verified_metrics") or {}
+        # Respect explicit bidirectional pe_physics_locks already applied in Pass 1
+        if evm_a.get("ah_pe_lock") == "bi" and evm_h.get("ah_pe_lock") == "bi":
+            continue
+        if rec_a.get("split_adjustment_pending") or rec_h.get("split_adjustment_pending"):
+            continue
+        if (
+            evm_a.get("is_loss_making_ttm")
+            or evm_a.get("is_loss_making_annual")
+            or evm_h.get("is_loss_making_ttm")
+            or evm_h.get("is_loss_making_annual")
+        ):
+            continue
+
+        px_a = _safe_float(rec_a.get("price"))
+        px_h = _safe_float(rec_h.get("price"))
+        pe_a = _safe_float(rec_a.get("pe_ttm"))
+        pe_h = _safe_float(rec_h.get("pe_ttm"))
+        if None in (px_a, px_h, pe_a, pe_h) or px_a <= 0.0 or px_h <= 0.0 or pe_a <= 0.0 or pe_h <= 0.0:
+            continue
+
+        ah_price_ratio: float | None = None
+        if hkd_cny_mid is not None and hkd_cny_mid > 0.0:
+            ah_price_ratio = px_a / (px_h * hkd_cny_mid)
+        else:
+            prem_pct = _safe_float(bench.get("ah_premium_pct"))
+            if prem_pct is not None and prem_pct > -95.0:
+                ah_price_ratio = 1.0 + prem_pct / 100.0
+        if ah_price_ratio is None or ah_price_ratio <= 0.0:
+            continue
+
+        pe_ratio = pe_a / pe_h
+        dev_pp = abs(pe_ratio - ah_price_ratio) * 100.0
+        rel_dev_pct = abs(pe_ratio / ah_price_ratio - 1.0) * 100.0
+        direction_inverted = (
+            (ah_price_ratio > 1.005 and pe_ratio < 0.995)
+            or (ah_price_ratio < 0.995 and pe_ratio > 1.005)
+        )
+        if dev_pp <= max_dev_pp and rel_dev_pct <= max_dev_pp and not direction_inverted:
+            continue
+
+        fs_a = rec_a.setdefault("field_sources", {})
+        fs_h = rec_h.setdefault("field_sources", {})
+        src_a = str(fs_a.get("pe_ttm") or "")
+        src_h = str(fs_h.get("pe_ttm") or "")
+
+        h_is_live = src_h == "hk_tencent_quote_receipt"
+        a_is_live = src_a == "ashare_tencent_quote_receipt"
+
+        if h_is_live and not a_is_live:
+            # Synchronize A-share PE onto H-share verified rolling quote basis × ah_price_ratio
+            new_pe_a = round(pe_h * ah_price_ratio, 3)
+            rec_a["pe_ttm"] = new_pe_a
+            fs_a["pe_ttm"] = "market_state_ah_pe_physics_lock"
+            rec_a["pe_basis"] = PE_BASIS["ah_pe"]
+            synced.append({"name": bench.get("name"), "target": rec_a["canonical_id"], "old_pe": pe_a, "new_pe": new_pe_a})
+        elif a_is_live and not h_is_live:
+            # Synchronize H-share PE onto A-share verified rolling quote basis / ah_price_ratio
+            new_pe_h = round(pe_a / ah_price_ratio, 3)
+            rec_h["pe_ttm"] = new_pe_h
+            fs_h["pe_ttm"] = "market_state_ah_pe_physics_lock"
+            rec_h["pe_basis"] = PE_BASIS["ah_pe"]
+            synced.append({"name": bench.get("name"), "target": rec_h["canonical_id"], "old_pe": pe_h, "new_pe": new_pe_h})
+        else:
+            # Neither (or both) live rolling: align onto unified verified annual EPS basis
+            eps_a = _safe_float(rec_a.get("eps_ttm"))
+            if eps_a is not None and eps_a > 0.005:
+                new_pe_h = round(pe_a / ah_price_ratio, 3)
+                rec_h["pe_ttm"] = new_pe_h
+                fs_h["pe_ttm"] = "market_state_ah_pe_physics_lock"
+                rec_h["pe_basis"] = PE_BASIS["ah_pe"]
+                synced.append({"name": bench.get("name"), "target": rec_h["canonical_id"], "old_pe": pe_h, "new_pe": new_pe_h})
+            else:
+                new_pe_a = round(pe_h * ah_price_ratio, 3)
+                rec_a["pe_ttm"] = new_pe_a
+                fs_a["pe_ttm"] = "market_state_ah_pe_physics_lock"
+                rec_a["pe_basis"] = PE_BASIS["ah_pe"]
+                synced.append({"name": bench.get("name"), "target": rec_a["canonical_id"], "old_pe": pe_a, "new_pe": new_pe_a})
+
+    return synced
+
+
+def _match_ah_pe_lock(
+    ah_locks_by_name: dict[str, dict[str, Any]],
+    name: str,
+    as_of_date: str,
+) -> dict[str, Any] | None:
+    """Match an A/H twin PE physics lock by issuer name within a 1-trading-day observation window."""
+    if not name or not ah_locks_by_name:
+        return None
+    clean_name = re.sub(r"[（(]\s*(?:HK|港股|A股|H股)\s*[)）]$", "", str(name).strip(), flags=re.I).strip()
+    lock = ah_locks_by_name.get(name.strip()) or ah_locks_by_name.get(clean_name)
+    if not isinstance(lock, dict):
+        return None
+    obs_date = str(lock.get("pe_observation_date") or "").strip()[:10]
+    if not obs_date:
+        return None
+    if obs_date == as_of_date:
+        return lock
+    try:
+        d_obs = date.fromisoformat(obs_date)
+        d_asof = date.fromisoformat(as_of_date[:10])
+    except ValueError:
+        return None
+    if abs((d_obs - d_asof).days) <= 4 and _business_day_gap(d_obs, d_asof) <= 1:
+        return lock
+    return None
+
+
+_DAMODARAN_PARADIGM_INDUSTRY_MAP: dict[str, tuple[str, ...]] = {
+    "banks_pb_rotce": ("Bank (Money Center)", "Banks (Regional)", "Financial Svcs. (Non-bank & Insurance)"),
+    "insurers_pev_nbv": ("Insurance (General)", "Insurance (Life)", "Insurance (Prop/Cas.)"),
+    "reits_p_affo": ("R.E.I.T.", "Real Estate (General/Diversified)"),
+    "saas_rule_of_40": ("Software (System & Application)", "Software (Internet)", "Information Services"),
+    "semi_normalized_pe": ("Semiconductor", "Semiconductor Equip"),
+    "cyclical_mid_cycle": ("Metals & Mining", "Oil/Gas (Integrated)", "Transportation"),
+    "utility_dividend_ddm": ("Utility (General)", "Power", "Telecom. Services"),
+    "core_consumer_pharma": ("Drugs (Pharmaceutical)", "Household Products", "Beverage (Soft)"),
+}
+
+
+def _load_damodaran_priors(state_dir: Path) -> dict[str, dict[str, float]]:
+    """Optionally load industry WACC/ERP priors from `equity/state/damodaran_priors.json` if present."""
+    path = state_dir / "damodaran_priors.json"
+    if not path.is_file():
+        return {}
+    try:
+        doc = json_io.read_json(path)
+    except Exception:
+        return {}
+    if not isinstance(doc, dict):
+        return {}
+
+    # Optional market-level ERP extracted from Damodaran country_erp
+    country_erp_default: float | None = None
+    c_erp = doc.get("country_erp")
+    if isinstance(c_erp, dict):
+        for k_hint in ("mature_market_erp_pct", "us_erp_pct", "base_erp_pct"):
+            v = _safe_float(c_erp.get(k_hint))
+            if v is not None and 1.0 <= v <= 15.0:
+                country_erp_default = round(v, 3)
+                break
+        countries = c_erp.get("countries")
+        if country_erp_default is None and isinstance(countries, dict):
+            us_row = countries.get("United States") or countries.get("US")
+            if isinstance(us_row, dict):
+                v = _safe_float(us_row.get("total_equity_risk_premium_pct", us_row.get("erp_pct")))
+                if v is not None and 1.0 <= v <= 15.0:
+                    country_erp_default = round(v, 3)
+
+    raw_map: dict[str, Any] = {}
+    for container_key in ("sectors", "industries", "by_sector", "by_paradigm", "priors"):
+        sub = doc.get(container_key)
+        if isinstance(sub, dict):
+            raw_map.update(sub)
+    if not raw_map:
+        raw_map = doc
+
+    cleaned: dict[str, dict[str, float]] = {}
+    for key, val in raw_map.items():
+        if not isinstance(val, dict):
+            continue
+        summary = val.get("summary") if isinstance(val.get("summary"), dict) else {}
+        wacc_blk = val.get("wacc") if isinstance(val.get("wacc"), dict) else {}
+        entry: dict[str, float] = {}
+        wacc = _safe_float(
+            val.get("wacc_pct")
+            or summary.get("wacc_pct")
+            or wacc_blk.get("wacc_pct")
+            or val.get("cost_of_capital_pct")
+            or val.get("wacc")
+        )
+        erp = _safe_float(
+            val.get("erp_pct")
+            or summary.get("erp_pct")
+            or val.get("equity_risk_premium_pct")
+            or val.get("erp")
+        )
+        if wacc is not None and 0.5 <= wacc <= 30.0:
+            entry["wacc_pct"] = round(wacc, 3)
+        if erp is not None and 0.5 <= erp <= 20.0:
+            entry["erp_pct"] = round(erp, 3)
+        elif country_erp_default is not None and entry:
+            entry["erp_pct"] = country_erp_default
+        if entry:
+            cleaned[str(key).strip()] = entry
+
+    # Bind paradigm-level canonical fallbacks from Damodaran industry benchmarks
+    for paradigm, candidates in _DAMODARAN_PARADIGM_INDUSTRY_MAP.items():
+        if paradigm in cleaned:
+            continue
+        for ind_name in candidates:
+            if ind_name in cleaned:
+                cleaned[paradigm] = dict(cleaned[ind_name])
+                break
+    return cleaned
+
+
+def _compute_filing_freshness(
+    accession_receipt: dict[str, Any] | None,
+    as_of_date: str,
+) -> dict[str, Any]:
+    """Compute compact filing lag days and freshness tier (`fresh`/`aging`/`stale`/`expired`/`invalid_future`/`unknown`)."""
+    if _semantic_diff is not None:
+        for fn_name in ("compute_freshness", "filing_freshness", "assess_freshness"):
+            fn = getattr(_semantic_diff, fn_name, None)
+            if callable(fn):
+                try:
+                    out = fn(accession_receipt, as_of_date)
+                    if isinstance(out, dict) and ("lag_days" in out or "d" in out):
+                        d_val = out.get("d", out.get("lag_days"))
+                        if isinstance(d_val, (int, float)) and not isinstance(d_val, bool) and d_val < 0:
+                            return {"d": int(d_val), "t": "invalid_future", "stale": True, "status": "invalid_future"}
+                        t_val = out.get("t", out.get("tier", "unknown"))
+                        return {"d": d_val, "t": str(t_val)}
+                except Exception:
+                    pass
+    if not isinstance(accession_receipt, dict) or not as_of_date:
+        return {"d": None, "t": "unknown"}
+    ref_raw = (
+        accession_receipt.get("filed")
+        or accession_receipt.get("period_end")
+        or accession_receipt.get("received_at")
+    )
+    ref_str = str(ref_raw or "").strip()[:10]
+    if not ref_str:
+        return {"d": None, "t": "unknown"}
+    try:
+        lag = (date.fromisoformat(as_of_date[:10]) - date.fromisoformat(ref_str)).days
+    except ValueError:
+        return {"d": None, "t": "unknown"}
+    if lag < 0:
+        return {"d": lag, "t": "invalid_future", "stale": True, "status": "invalid_future"}
+    if lag <= 120:
+        tier = "fresh"
+    elif lag <= 270:
+        tier = "aging"
+    elif lag <= 465:
+        tier = "stale"
+    else:
+        tier = "expired"
+    return {"d": lag, "t": tier}
+
+
+def _compact_intrinsic_payload(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """Compact `intrinsic_stdlib` output to keep combined SSOT canonical JSON strictly <= 385 KB."""
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("status") in ("insufficient_inputs", "skipped", "error"):
+        return None
+    out: dict[str, Any] = {}
+    rdcf = raw.get("reverse_dcf") if isinstance(raw.get("reverse_dcf"), dict) else None
+    if rdcf and rdcf.get("status") in ("ok", "out_of_bounds") and _safe_float(rdcf.get("implied_growth_pct")) is not None:
+        out["rdcf_g"] = round(float(rdcf["implied_growth_pct"]), 2)
+    rim = raw.get("rim") if isinstance(raw.get("rim"), dict) else (
+        raw.get("clean_surplus_rim") if isinstance(raw.get("clean_surplus_rim"), dict) else None
+    )
+    if rim and rim.get("status") == "ok" and _safe_float(rim.get("intrinsic_value")) is not None:
+        out["rim_iv"] = round(float(rim["intrinsic_value"]), 2)
+        if _safe_float(rim.get("justified_p_tbv")) is not None:
+            out["rim_pb"] = round(float(rim["justified_p_tbv"]), 2)
+    epv = raw.get("epv") if isinstance(raw.get("epv"), dict) else (
+        raw.get("greenwald_epv") if isinstance(raw.get("greenwald_epv"), dict) else None
+    )
+    if epv and epv.get("status") == "ok":
+        epv_v = _safe_float(epv.get("epv_per_share", epv.get("epv")))
+        if epv_v is not None:
+            out["epv"] = round(epv_v, 2)
+        pvgo = _safe_float(epv.get("pvgo_share_pct"))
+        if pvgo is not None:
+            out["pvgo"] = round(pvgo, 1)
+    if out:
+        return out
+    # Preserve simple flat mock/custom diagnostic dicts after stripping prose
+    cleaned = _strip_prose(raw, drop_empty=True)
+    if cleaned and all(not isinstance(v, (dict, list)) for v in cleaned.values()):
+        return cleaned
+    return None
+
+
+def _optional_intrinsic_diagnostics(
+    flat_rec: dict[str, Any],
+    *,
+    wacc_pct: float | None = None,
+    erp_pct: float | None = None,
+    sovereign_10y_pct: float | None = None,
+) -> dict[str, Any] | None:
+    """Invoke optional `valuation.intrinsic_stdlib` safely when installed (zero crash if absent)."""
+    if _intrinsic_stdlib is None:
+        return None
+    for fn_name in (
+        "evaluate_intrinsic_diagnostics",
+        "compute_intrinsic_diagnostics",
+        "evaluate_intrinsic",
+        "analyze_intrinsic",
+    ):
+        fn = getattr(_intrinsic_stdlib, fn_name, None)
+        if not callable(fn):
+            continue
+        try:
+            if fn_name == "evaluate_intrinsic_diagnostics":
+                res = fn(flat_rec, rf_10y=sovereign_10y_pct, erp=erp_pct)
+            else:
+                res = fn(
+                    flat_rec,
+                    wacc_pct=wacc_pct,
+                    erp_pct=erp_pct,
+                    sovereign_10y_pct=sovereign_10y_pct,
+                )
+        except TypeError:
+            try:
+                res = fn(flat_rec)
+            except Exception:
+                return None
+        except Exception:
+            return None
+        if isinstance(res, dict) and res:
+            return _compact_intrinsic_payload(res)
+    return None
+
+
+def _compact_forensic_payload(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """Compact `forensic_stdlib` output, emitting F-score only with >=5 signals plus denominator."""
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("status") == "insufficient_inputs" and not raw.get("severe_alerts"):
+        return None
+    out: dict[str, Any] = {}
+    pf = raw.get("piotroski_f_score") if isinstance(raw.get("piotroski_f_score"), dict) else None
+    bm = raw.get("beneish_m_score") if isinstance(raw.get("beneish_m_score"), dict) else None
+    az = raw.get("altman_z_em") if isinstance(raw.get("altman_z_em"), dict) else None
+    if pf and _safe_float(pf.get("f_score")) is not None:
+        avail_raw = pf.get("available_signals")
+        avail_n = (
+            int(avail_raw)
+            if isinstance(avail_raw, (int, float)) and not isinstance(avail_raw, bool)
+            else 0
+        )
+        if avail_n >= 5:
+            out["f"] = int(pf["f_score"])
+            out["fn"] = avail_n
+    if bm and _safe_float(bm.get("m_score")) is not None:
+        out["m"] = round(float(bm["m_score"]), 2)
+    if az and _safe_float(az.get("z_em_score")) is not None:
+        out["z"] = round(float(az["z_em_score"]), 2)
+    if raw.get("severe_alerts"):
+        out["alerts"] = list(raw["severe_alerts"])
+    if out:
+        return out
+    cleaned = _strip_prose(raw, drop_empty=True)
+    if cleaned and all(not isinstance(v, (dict, list)) for v in cleaned.values()):
+        return cleaned
+    return None
+
+
+def _optional_forensic_screen(flat_rec: dict[str, Any]) -> dict[str, Any] | None:
+    """Invoke optional `valuation.forensic_stdlib` (F/M/Z-Score) safely when installed."""
+    if _forensic_stdlib is None:
+        return None
+    for fn_name in (
+        "evaluate_forensic_screen",
+        "run_forensic_screen",
+        "compute_forensic_screen",
+        "evaluate_forensic",
+        "screen_stock",
+    ):
+        fn = getattr(_forensic_stdlib, fn_name, None)
+        if not callable(fn):
+            continue
+        try:
+            res = fn(flat_rec)
+        except Exception:
+            return None
+        if isinstance(res, dict) and res:
+            return _compact_forensic_payload(res)
+    return None
+
+
+def _extract_non_equity_underlying_valuation(
+    item: dict[str, Any],
+    *,
+    tax_profile: dict[str, Any],
+    validated_premium_pct: float | None,
+    gold_locked: bool,
+    action_status: str,
+) -> dict[str, Any] | None:
+    """Pass through compact verified underlying asset valuation fields for the 47 non-equity ETFs."""
+    ac = str(item.get("asset_class") or "equity").strip()
+    if ac == "equity":
+        return None
+    name = str(item.get("name") or "")
+    cat = str(item.get("category") or "")
+    yp = str(item.get("yield_or_pe") or "")
+    rb = str(item.get("risk_boundary") or "")
+    pn = str(item.get("premium_note") or "")
+    uv: dict[str, Any] = {}
+
+    if validated_premium_pct is not None:
+        # Positive sign = discount (贴水正号 per AGENTS.md contract)
+        uv["disc_pct"] = round(-float(validated_premium_pct), 3)
+
+    if ac in ("fixed_income", "cash_mmf", "convertible_bond"):
+        bvat = tax_profile.get("cn_bond_vat") if isinstance(tax_profile.get("cn_bond_vat"), dict) else {}
+        dur = _safe_float(bvat.get("avg_maturity_years"))
+        if dur is None:
+            dur = _safe_float(bvat.get("avg_remaining_maturity_years"))
+        if dur is None:
+            label_text = f"{name} {cat}"
+            m_rng = re.search(r"(\d+(?:\.\d+)?)\s*[-–~至]\s*(\d+(?:\.\d+)?)\s*年期?", label_text)
+            if m_rng:
+                lo, hi = _safe_float(m_rng.group(1)), _safe_float(m_rng.group(2))
+                if lo is not None and hi is not None and hi >= lo:
+                    dur = round(0.5 * (lo + hi), 2)
+            else:
+                m_single = re.search(r"(\d+(?:\.\d+)?)\s*\+?\s*年期?", label_text)
+                if m_single:
+                    v = _safe_float(m_single.group(1))
+                    if v is not None and 0.1 <= v <= 50.0:
+                        dur = round(v, 2)
+                else:
+                    cn_year_map = {
+                        "一": 1.0, "二": 2.0, "两": 2.0, "三": 3.0, "四": 4.0, "五": 5.0,
+                        "六": 6.0, "七": 7.0, "八": 8.0, "九": 9.0, "十": 10.0,
+                        "十五": 15.0, "二十": 20.0, "三十": 30.0,
+                    }
+                    m_cn = re.search(r"(三十|二十|十五|十|[一二两三四五六七八九])\s*年期?", label_text)
+                    if m_cn:
+                        dur = cn_year_map.get(m_cn.group(1))
+        if dur is not None:
+            uv["dur_y"] = round(float(dur), 2)
+        m_ytm = re.search(
+            r"(?:到期收益率|静态收益率|30\s*日\s*SEC\s*收益率|30-?day\s*SEC\s*yield|SEC\s*yield|YTM|七日年化(?:收益率)?|7日年化(?:收益率)?|票息率|票面利率)\s*[：:为约=]?\s*(\d+(?:\.\d+)?)\s*%",
+            yp,
+            re.IGNORECASE,
+        )
+        if m_ytm:
+            yv = _safe_float(m_ytm.group(1))
+            if yv is not None and 0.0 <= yv <= 25.0:
+                uv["ytm_pct"] = round(yv, 3)
+
+    if ac == "reits":
+        m_dy = re.search(r"(?:分派率|派息率|股息率|收益率)[^\d]{0,10}(\d+(?:\.\d+)?)\s*%", yp)
+        if m_dy:
+            dv = _safe_float(m_dy.group(1))
+            if dv is not None and 0.0 <= dv <= 25.0:
+                uv["dist_y_pct"] = round(dv, 3)
+
+    if ac == "gold":
+        if action_status == "gold_left_base_only_right_locked":
+            uv["risk"] = "gold_left_base_only"
+        elif gold_locked:
+            uv["risk"] = "gold_red_light_locked"
+        else:
+            uv["risk"] = "gold_open"
+    elif ac == "cash_mmf":
+        uv["risk"] = "cash_shield"
+    elif ac == "fixed_income":
+        dur_v = _safe_float(uv.get("dur_y"))
+        uv["risk"] = "long_duration_rate_risk" if (dur_v is not None and dur_v >= 7.0) else "short_mid_duration"
+    elif ac == "convertible_bond":
+        uv["risk"] = "cb_credit_hybrid"
+    elif ac == "reits":
+        uv["risk"] = "thin_liquidity_limit"
+    elif ac == "commodity":
+        text_all = f"{name} {rb} {pn}"
+        if "退市" in text_all or "LOF" in text_all.upper():
+            uv["risk"] = "lof_delist_roll_watch"
+        else:
+            uv["risk"] = "futures_roll_basis"
+    return uv or None
 
 
 def _parse_ashare_tencent_receipt(receipt: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -793,6 +1379,9 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
             c_norm = tax_rules.normalize_hk_code(str(entry["code"])) if gm == "hk-stock" else str(entry["code"]).strip().upper()
             kline_by_code[(gm, c_norm)] = entry
 
+    # Load optional Damodaran industry WACC/ERP priors (safe when absent)
+    damodaran_priors = _load_damodaran_priors(state_dir)
+
     # Load AH PE physics locks from market_state (verified implied TTM EPS / PE)
     ah_locks_by_name: dict[str, dict[str, Any]] = {}
     ah_radar = (market_state.get("cross_market_linkages") or {}).get("ah_premium_radar") or {}
@@ -865,11 +1454,13 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
 
         # A. Market-specific primary verified filings & receipts
         if market == "hk-stock":
-            hk_qt = _parse_hk_tencent_receipt(vc_rec.get("close_receipt"))
-            if hk_qt and (str(hk_qt.get("exchange_time") or "")[:10].replace("/", "-") != as_of_date
-                          or price != hk_qt["close"]):
-                hk_qt = None
+            hk_qt_raw = _parse_hk_tencent_receipt(vc_rec.get("close_receipt"))
+            hk_qt, hk_qt_align = _align_hk_tencent_receipt(as_of_date, price, hk_qt_raw)
             if hk_qt is not None:
+                if hk_qt_align != "exact":
+                    extra_metrics["hk_qt_align"] = "t1_adj" if hk_qt_align == "t1_rollover_adjusted" else hk_qt_align
+                    if hk_qt.get("qt_date"):
+                        extra_metrics["hk_qt_day"] = hk_qt["qt_date"]
                 if hk_qt["pe_ttm"] is not None:
                     pe_ttm = hk_qt["pe_ttm"]
                     field_sources["pe_ttm"] = "hk_tencent_quote_receipt"
@@ -914,6 +1505,27 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 pe_ttm = None
                 field_sources.pop("pe_ttm", None)
                 extra_metrics["is_loss_making_ttm"] = True
+
+            # Bidirectional A/H twin PE physics lock (eliminates unilateral A-only lock inversion e.g. Zijin/SMIC!)
+            ah_lock = _match_ah_pe_lock(ah_locks_by_name, name, as_of_date)
+            if ah_lock is not None and not extra_metrics.get("is_loss_making_ttm"):
+                h_pe_locked = _safe_float(ah_lock.get("h_pe_ttm"))
+                implied_eps_cny = _safe_float(ah_lock.get("implied_ttm_eps_cny"))
+                if h_pe_locked is not None and h_pe_locked > 0.0:
+                    pe_ttm = round(h_pe_locked, 3)
+                    field_sources["pe_ttm"] = "market_state_ah_pe_physics_lock"
+                    extra_metrics["ah_pe_lock"] = "bi"
+                elif (
+                    implied_eps_cny is not None
+                    and implied_eps_cny > 0.005
+                    and price is not None
+                    and price > 0.0
+                    and hkd_cny_mid is not None
+                    and hkd_cny_mid > 0.0
+                ):
+                    pe_ttm = round((price * hkd_cny_mid) / implied_eps_cny, 3)
+                    field_sources["pe_ttm"] = "market_state_ah_pe_physics_lock"
+                    extra_metrics["ah_pe_lock"] = "bi"
 
             # Midday/fallback split-guarded HK PE from verified HKEX annual EPS when Tencent receipt is absent
             eps_filed_date = str(ec.get("filed") or hke_row.get("filed") or sc_assess.get("annual_filed") or "").strip()[:10] or None
@@ -992,11 +1604,21 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 and _safe_float(cn_adj.get("raw_diluted_eps")) is not None
                 and abs(eps_ttm - float(cn_adj["raw_diluted_eps"])) < 1e-6
             )
-            ah_lock = ah_locks_by_name.get(name)
-            if (ah_lock and ah_lock.get("pe_observation_date") == as_of_date
-                    and _safe_float(ah_lock.get("a_pe_ttm")) is not None and float(ah_lock["a_pe_ttm"]) > 0.0):
+            ah_lock = _match_ah_pe_lock(ah_locks_by_name, name, as_of_date)
+            if ah_lock and _safe_float(ah_lock.get("a_pe_ttm")) is not None and float(ah_lock["a_pe_ttm"]) > 0.0:
                 pe_ttm = round(float(ah_lock["a_pe_ttm"]), 3)
                 field_sources["pe_ttm"] = "market_state_ah_pe_physics_lock"
+                extra_metrics["ah_pe_lock"] = "bi"
+            elif (
+                ah_lock
+                and _safe_float(ah_lock.get("implied_ttm_eps_cny")) is not None
+                and float(ah_lock["implied_ttm_eps_cny"]) > 0.005
+                and price is not None
+                and price > 0.0
+            ):
+                pe_ttm = round(price / float(ah_lock["implied_ttm_eps_cny"]), 3)
+                field_sources["pe_ttm"] = "market_state_ah_pe_physics_lock"
+                extra_metrics["ah_pe_lock"] = "bi"
             elif annual_eps_status == "按股本调整估算" and sc_ey is not None and sc_ey > 0.0:
                 pe_ttm = round(100.0 / sc_ey, 3)
                 field_sources["pe_ttm"] = "stock_challenger_share_adjusted_earnings_yield"
@@ -1196,6 +1818,15 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 split_blocked=bool(split_adjustment_pending or has_post_filing_split),
             )
 
+        # Optional Damodaran industry WACC/ERP prior lookup (applied to engine evaluation; kept out of per-stock bloat)
+        sector_prior = (
+            damodaran_priors.get(sector or "")
+            or damodaran_priors.get(paradigm)
+            or {}
+        )
+        prior_wacc_pct = sector_prior.get("wacc_pct")
+        prior_erp_pct = sector_prior.get("erp_pct")
+
         # D. Stock tax profile from canonical tax_rules SSOT
         tax_profile = tax_rules.resolve_stock_tax_profile(market, code)
 
@@ -1232,7 +1863,19 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
         }
         if split_adjustment_pending:
             rec_obj["split_adjustment_pending"] = split_adjustment_pending
+        if prior_wacc_pct is not None:
+            rec_obj["_prior_wacc_pct"] = prior_wacc_pct
+        if prior_erp_pct is not None:
+            rec_obj["_prior_erp_pct"] = prior_erp_pct
         raw_records.append(rec_obj)
+
+    # Pass 1.5: Eliminate remaining A/H twin PE physical inversions across all dual-listed benchmarks
+    ah_hkd_cny_mid = _safe_float(ah_radar.get("hkd_cny_mid")) or hkd_cny_mid
+    _reconcile_ah_twin_pe_parity(
+        raw_records,
+        ah_radar.get("benchmarks") or [],
+        hkd_cny_mid=ah_hkd_cny_mid,
+    )
 
     # Pass 2: Peer-group valuation via single transparent engine (prefer (market, paradigm) if >=3 peers, else global paradigm)
     by_mkt_paradigm: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -1289,6 +1932,10 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
     final_stocks: list[dict[str, Any]] = []
     for rec in raw_records:
         flat = {**rec, **(rec.get("extra_verified_metrics") or {})}
+        if rec.get("_prior_wacc_pct") is not None and "wacc_pct" not in flat:
+            flat["wacc_pct"] = rec["_prior_wacc_pct"]
+        if rec.get("_prior_erp_pct") is not None and "erp_pct" not in flat:
+            flat["erp_pct"] = rec["_prior_erp_pct"]
         peers_local = by_mkt_paradigm.get((rec["market"], rec["valuation_paradigm"]), [])
         peer_group = peers_local if len(peers_local) >= 3 else by_paradigm.get(rec["valuation_paradigm"], [])
         val_summary = val_engine.evaluate_stock_valuation(
@@ -1339,6 +1986,18 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
         comp_ar = _compact_receipt(rec.get("accession_receipt"))
         if comp_ar is not None:
             compact_rec["accession_receipt"] = comp_ar
+        compact_rec["freshness"] = _compute_filing_freshness(rec.get("accession_receipt"), rec["as_of_date"])
+        intr_diag = _optional_intrinsic_diagnostics(
+            flat,
+            wacc_pct=_safe_float(flat.get("wacc_pct")),
+            erp_pct=_safe_float(flat.get("erp_pct")),
+            sovereign_10y_pct=sovereign_10y.get(rec["market"]),
+        )
+        if intr_diag:
+            compact_rec["intrinsic_diagnostics"] = intr_diag
+        for_screen = _optional_forensic_screen(flat)
+        if for_screen:
+            compact_rec["forensic_screen"] = for_screen
         final_stocks.append(compact_rec)
 
     # Summary statistics
@@ -1411,6 +2070,8 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 **_URL_PREFIXES,
                 "sec_xbrl": "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{accession}-index.htm",
             },
+            "damodaran_priors_loaded": bool(damodaran_priors),
+            "freshness_tiers": {"fresh": "<=120d", "aging": "<=270d", "stale": "<=465d", "expired": ">465d", "invalid_future": "<0d"},
         },
         "tax_profiles": stock_tax_profiles,
         "completeness_summary": {
@@ -1579,6 +2240,15 @@ def build_etf_fundamentals(repo_root: Path) -> dict[str, Any]:
             rec_etf["risk_flags"] = ev["risk_flags"]
         if cn_bond_vat is not None:
             rec_etf["cn_bond_vat"] = cn_bond_vat
+        uv = _extract_non_equity_underlying_valuation(
+            item,
+            tax_profile=ev["tax_profile"],
+            validated_premium_pct=validated_premium_pct,
+            gold_locked=gold_locked,
+            action_status=ev["action_status"],
+        )
+        if uv is not None:
+            rec_etf["underlying_valuation"] = uv
         final_etfs.append(rec_etf)
 
     return {

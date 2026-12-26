@@ -2,11 +2,15 @@
 /* Base Reset & Editorial Defaults */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
 html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   padding: 0;
   font-family: var(--font-sans);
+  font-size: calc(14.5px * var(--read-scale, 1));
   background: var(--bg);
   color: var(--ink);
   font-variant-numeric: tabular-nums;

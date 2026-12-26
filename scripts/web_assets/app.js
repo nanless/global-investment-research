@@ -14,6 +14,48 @@
   const prefersReducedMotion =
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  function swallowViewTransitionPromises(vt) {
+    if (!vt || typeof vt !== "object") return vt;
+    const noop = function () {};
+    try {
+      if (vt.ready && typeof vt.ready.catch === "function") vt.ready.catch(noop);
+      if (vt.finished && typeof vt.finished.catch === "function") vt.finished.catch(noop);
+      if (vt.updateCallbackDone && typeof vt.updateCallbackDone.catch === "function") {
+        vt.updateCallbackDone.catch(noop);
+      }
+    } catch (_) {}
+    return vt;
+  }
+
+  if (typeof document !== "undefined" && typeof document.startViewTransition === "function" && !document._girVtWrapped) {
+    const nativeStartVt = document.startViewTransition.bind(document);
+    try {
+      document.startViewTransition = function () {
+        return swallowViewTransitionPromises(nativeStartVt.apply(document, arguments));
+      };
+      document._girVtWrapped = true;
+    } catch (_) {}
+  }
+
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    const onNavViewTransition = function (ev) {
+      if (ev && ev.viewTransition) swallowViewTransitionPromises(ev.viewTransition);
+    };
+    window.addEventListener("pagereveal", onNavViewTransition);
+    window.addEventListener("pageswap", onNavViewTransition);
+    window.addEventListener("unhandledrejection", function (ev) {
+      const reason = ev && ev.reason;
+      const msg = String((reason && (reason.message || reason)) || "");
+      const name = String((reason && reason.name) || "");
+      if (
+        /Transition was skipped|Skipped ViewTransition/i.test(msg) ||
+        (name === "AbortError" && /view.?transition|transition/i.test(msg))
+      ) {
+        if (typeof ev.preventDefault === "function") ev.preventDefault();
+      }
+    });
+  }
+
   function escHtml(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;")
@@ -48,12 +90,54 @@
   const goldExpiry = Date.parse(editionGold.expires_at);
   const goldExpired = () => !Number.isFinite(goldExpiry) || Date.now() >= goldExpiry;
   const goldHistoryNote = "历史预算仅供复盘。当前黄金新增额度待核，按 0 元处理。";
+  function evaluateGoldPolicyDecision() {
+    const policy = editionGold && typeof editionGold === "object" ? editionGold : {};
+    const expired = goldExpired();
+    const bodyRed = !!(document.body && document.body.getAttribute("data-gold-red-light") === "1");
+    const hardHalted = policy.hard_halted === true;
+    const rightLocked = expired || hardHalted || policy.right_locked === true || bodyRed;
+    const cap = Number(policy.left_cap_pct);
+    const codes = Array.isArray(policy.left_codes)
+      ? policy.left_codes.map(function (c) { return String(c || "").trim().toUpperCase(); }).filter(Boolean)
+      : [];
+    const leftAllowed = !expired && !hardHalted && policy.right_locked === true &&
+      isFiniteNum(cap) && cap > 0 && cap <= 7 && codes.length > 0;
+    return {
+      expired: expired,
+      hardHalted: hardHalted,
+      rightLocked: rightLocked,
+      leftAllowed: leftAllowed,
+      leftCapPct: leftAllowed ? cap : 0,
+      leftCodes: leftAllowed ? codes : [],
+      mode: expired ? "expired_halt" : hardHalted ? "full_red_halt" : leftAllowed ? "left_base_only" : rightLocked ? "full_red_halt" : "open",
+    };
+  }
+  function syncGoldAlertPills(decision) {
+    const d = decision || evaluateGoldPolicyDecision();
+    document.querySelectorAll(".compact-alert-pill").forEach(function (pill) {
+      const txt = String(pill.textContent || "");
+      if (!/黄金|Track\s*A|实物金/.test(txt) && !pill.dataset.goldAlertOrig) return;
+      if (!pill.dataset.goldAlertOrig) pill.dataset.goldAlertOrig = txt;
+      if (d.expired) {
+        pill.textContent = "⛔ 黄金授权已过本刊截点：新增预算统一按 0% 处理，历史预算仅复盘参考";
+        pill.dataset.goldExpiredSynced = "1";
+      } else if (d.hardHalted) {
+        pill.textContent = "🛑 黄金全线暂停期：新增预算统一按 0% 处理，金及金矿仅观察参考";
+        pill.dataset.goldExpiredSynced = "1";
+      }
+    });
+  }
   function refreshGoldWindow() {
+    const decision = evaluateGoldPolicyDecision();
+    syncGoldAlertPills(decision);
     const notice = document.querySelector("[data-gold-expiry]");
-    if (!notice) return;
-    notice.hidden = !goldExpired();
-    if (!notice.hidden) {
-      notice.textContent = goldHistoryNote;
+    if (notice) {
+      notice.hidden = !decision.expired;
+      if (!notice.hidden) {
+        notice.textContent = goldHistoryNote;
+      }
+    }
+    if (decision.expired) {
       window.dispatchEvent(new CustomEvent("gir-gold-expired"));
     }
   }
@@ -680,9 +764,13 @@
   }
 
   function revealHomeTarget(target) {
-    for (let disclosure = target.parentElement?.closest("details"); disclosure;
-         disclosure = disclosure.parentElement?.closest("details")) {
-      disclosure.open = true;
+    if (!target) return;
+    let node = target;
+    while (node && node !== document.documentElement) {
+      if (node.tagName === "DETAILS") {
+        node.open = true;
+      }
+      node = node.parentElement;
     }
     const hiddenSection = target.closest('[data-pro-section="1"], #sec-kline-deck');
     if (hiddenSection) hiddenSection.dataset.requestedSection = "1";
@@ -740,12 +828,14 @@
     if (!targetEl || targetEl.classList.contains("tab-panel")) return;
     e.preventDefault();
     revealHomeTarget(targetEl);
-    const anchorTop = window.scrollY + targetEl.getBoundingClientRect().top - getStickyOffset();
-    if (!targetEl.matches('a[href], button, input, select, textarea, [tabindex]')) {
-      targetEl.setAttribute("tabindex", "-1");
-    }
-    targetEl.focus({ preventScroll: true });
-    window.scrollTo({ top: Math.max(0, anchorTop), behavior: prefersReducedMotion ? "auto" : "smooth" });
+    window.requestAnimationFrame(function () {
+      const anchorTop = window.scrollY + targetEl.getBoundingClientRect().top - getStickyOffset();
+      if (!targetEl.matches('a[href], button, input, select, textarea, [tabindex]')) {
+        targetEl.setAttribute("tabindex", "-1");
+      }
+      targetEl.focus({ preventScroll: true });
+      window.scrollTo({ top: Math.max(0, anchorTop), behavior: prefersReducedMotion ? "auto" : "smooth" });
+    });
     if (history.replaceState) {
       try {
         history.replaceState(null, "", "#" + encodeURIComponent(targetId));
@@ -774,7 +864,13 @@
     dialog.classList.add("open");
     document.body.style.overflow = "hidden";
     const target = preferredFocus || visibleDialogTargets(dialog)[0];
-    if (target) target.focus();
+    if (target) {
+      try {
+        target.focus({ preventScroll: true });
+      } catch (_) {
+        target.focus();
+      }
+    }
   }
 
   function hideDialog(dialog) {
@@ -906,8 +1002,48 @@
   let cmdIndex = 0;
   let lastKeyNavTs = 0;
 
+  const CMD_SLUG_LABELS = {
+    "a-share": "A股",
+    "a_share": "A股",
+    "hk-stock": "港股",
+    "hk_stock": "港股",
+    "us-stock": "美股",
+    "us_stock": "美股",
+    "multi-asset": "多资产渠道",
+    "multi_asset": "多资产渠道",
+    "global": "全球市场",
+    "non-us-global": "非美全球",
+    "non_us_global": "非美全球",
+    "gold": "黄金",
+    "a_index": "A股指数",
+    "hk_index": "港股指数",
+    "us_index": "美股指数",
+    "rates": "债市利率",
+    "commodities": "大宗商品",
+    "fx": "外汇汇率",
+    "crypto": "加密温度计(只读)",
+  };
+
+  function formatCmdMetaLabel(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    return s.replace(/\b(a-share|a_share|hk-stock|hk_stock|us-stock|us_stock|multi-asset|multi_asset|non-us-global|non_us_global|global|gold|a_index|hk_index|us_index|rates|commodities|fx|crypto)\b/gi, function (m) {
+      return CMD_SLUG_LABELS[m.toLowerCase()] || m;
+    });
+  }
+
   if (cmdList && !cmdList.getAttribute("role")) {
     cmdList.setAttribute("role", "listbox");
+  }
+  if (cmdList && cmdList.parentElement && !cmdList.parentElement.querySelector(".cmd-foot-hints")) {
+    const footHint = document.createElement("div");
+    footHint.className = "cmd-foot-hints";
+    footHint.setAttribute("aria-hidden", "true");
+    footHint.style.cssText =
+      "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;" +
+      "border-top:1px solid var(--border);font-size:12px;color:var(--ink-3);background:var(--surface-subtle);";
+    footHint.innerHTML = "<span>↑↓ 切换 · Enter 打开 · Esc 关闭</span><span>⌘K / Ctrl+K 快捷跳转</span>";
+    cmdList.parentElement.appendChild(footHint);
   }
 
   if (cmdDataEl) {
@@ -915,11 +1051,12 @@
       const raw = JSON.parse(cmdDataEl.textContent || "[]");
       if (Array.isArray(raw)) {
         cmdItems = raw.map(function (it) {
+          const rawMeta = String(it.meta || it.sub || it.group || it.category || "").trim();
           return {
             title: String(it.title || it.label || it.name || "").trim(),
-            meta: String(it.meta || it.sub || it.group || it.category || "").trim(),
+            meta: formatCmdMetaLabel(rawMeta),
             href: String(it.href || it.url || "#").trim(),
-            keywords: String(it.keywords || it.tags || "").trim(),
+            keywords: [String(it.keywords || it.tags || "").trim(), rawMeta].filter(Boolean).join(" "),
           };
         }).filter(function (it) { return !!it.title; });
       }
@@ -1034,7 +1171,7 @@
           const day = c.latest_date ? "行情日 " + c.latest_date : "行情日待核";
           return {
             title: "📈 " + nameStr + (codeStr ? " (" + codeStr + ")" : ""),
-            meta: [kindLbl, c.market || "", chgStr, day, c.stale ? "沿用旧缓存" : ""].filter(Boolean).join(" · "),
+            meta: [kindLbl, formatCmdMetaLabel(c.market || ""), chgStr, day, c.stale ? "沿用旧缓存" : ""].filter(Boolean).join(" · "),
             href: basePrefix + "charts.html#sym=" + encodeURIComponent(idStr),
             keywords: [idStr, codeStr, nameStr, c.market || "", c.group || "", c.dossier_key || ""].join(" "),
             _idStr: idStr,
@@ -1651,20 +1788,47 @@
 
   function positionTermPopover(pop, trigger) {
     const rect = trigger.getBoundingClientRect();
-    const popW = pop.offsetWidth || 320;
-    const popH = pop.offsetHeight || 180;
     const margin = 12;
     const hdr = document.querySelector(".site-header");
     const headerH = (hdr && hdr.offsetHeight) || 60;
     const topSafe = headerH + 8;
-    const bottomSafe = window.innerWidth <= 768 ? 68 : 12;
+    const mobileTab = document.querySelector(".mobile-tabbar");
+    const tabH = window.innerWidth <= 768 ? ((mobileTab && mobileTab.offsetHeight) || 58) : 0;
+    const bottomSafe = tabH > 0 ? tabH + 12 : 12;
+    const maxH = Math.max(150, window.innerHeight - topSafe - bottomSafe);
+
+    pop.style.position = "fixed";
+    pop.style.maxHeight = Math.round(maxH) + "px";
+    pop.style.overflowY = "auto";
+    pop.style.right = "";
+    pop.style.bottom = "";
+    pop.style.width = "";
+
+    if (window.innerWidth <= 480) {
+      pop.style.left = margin + "px";
+      pop.style.right = margin + "px";
+      pop.style.width = "auto";
+      const popH = Math.min(pop.offsetHeight || 190, maxH);
+      const sheetTop = window.innerHeight - bottomSafe - popH;
+      if (rect.bottom > sheetTop - 6 && rect.top - popH - 8 >= topSafe) {
+        pop.style.top = Math.round(rect.top - popH - 8) + "px";
+        pop.style.bottom = "auto";
+      } else {
+        pop.style.top = "auto";
+        pop.style.bottom = Math.round(bottomSafe) + "px";
+      }
+      return;
+    }
+
+    const popW = Math.min(pop.offsetWidth || 340, window.innerWidth - margin * 2);
+    const popH = Math.min(pop.offsetHeight || 180, maxH);
     let left = rect.left + rect.width / 2 - popW / 2;
     left = Math.max(margin, Math.min(window.innerWidth - popW - margin, left));
     let top = rect.bottom + 8;
     if (top + popH > window.innerHeight - bottomSafe && rect.top - popH - 8 >= topSafe) {
       top = rect.top - popH - 8;
     } else {
-      top = Math.max(topSafe, Math.min(window.innerHeight - popH - bottomSafe, top));
+      top = Math.max(topSafe, Math.min(Math.max(topSafe, window.innerHeight - popH - bottomSafe), top));
     }
     pop.style.left = Math.round(left) + "px";
     pop.style.top = Math.round(top) + "px";
@@ -1695,7 +1859,7 @@
       '<div class="term-pop-avoid">' + escHtml(entry.avoid) + "</div>" +
       '<div class="term-pop-foot"><a href="' + escHtml(basePrefix + "guide.html#term-" + key) + '">在《新手 3 分钟指南》查看全部术语 →</a></div>';
 
-    trigger.after(pop);
+    document.body.appendChild(pop);
     positionTermPopover(pop, trigger);
 
     const closeBtn = pop.querySelector(".term-pop-close");
@@ -1749,7 +1913,7 @@
   /* Global Keyboard Dispatcher (Cmd/Ctrl+K, Chart Shortcuts, Modal Escape/Tab/Arrows) */
   function closeAllModalsAndDrawers() {
     closeAllNavDropdowns(null);
-    closeTermPopover();
+    closeTermPopover(true);
     closeCmdPalette();
     closeChartModal();
     setTocDrawer(false);
@@ -2050,19 +2214,20 @@
       if (aiCount >= 3) {
         notes.push("⚠️ 科技/算力共振预警：自选含 " + aiCount + " 只 AI/半导体高弹性标的，留意主题总暴露不超组合 20% 红线。");
       }
-      if (goldCount > 0 && (goldLocked || goldExpired())) {
-        const policy = editionGold;
-        if (goldExpired()) notes.push(goldHistoryNote);
-        const cap = policy.left_cap_pct;
-        const codes = Array.isArray(policy.left_codes) ? policy.left_codes : [];
-        const allowed = !policy.hard_halted && policy.right_locked === true &&
-          isFiniteNum(cap) && cap > 0 && cap <= 7 && codes.length;
-        const owned = codes.filter(code => list.some(w => watchKey(w) === "etf_" + code));
-        notes.push(allowed
-          ? "本刊左侧实物底仓仅限 " + codes.join("/") + "，合计上限 " + cap.toFixed(2) +
+      const gd = evaluateGoldPolicyDecision();
+      if (goldCount > 0 && (gd.rightLocked || gd.expired)) {
+        if (gd.expired) {
+          notes.push(goldHistoryNote);
+        } else if (gd.leftAllowed) {
+          const owned = gd.leftCodes.filter(code => list.some(w => watchKey(w) === "etf_" + code));
+          notes.push(
+            "本刊左侧实物底仓仅限 " + gd.leftCodes.join("/") + "，合计上限 " + gd.leftCapPct.toFixed(2) +
             "%，已有持仓计入上限。" + (owned.length ? "自选中适用 " + owned.join("/") + "。" : "自选中没有符合条件的品种。") +
             "右侧追涨、杠杆与金矿新增均为 0 元。"
-          : "本期黄金新增为 0 元，待核对本期授权。");
+          );
+        } else {
+          notes.push("本期黄金全线暂停新增（0 元），右侧追涨、杠杆与金矿均锁 0%。");
+        }
       }
       if (usEstateCount > 0) {
         notes.push("有 " + usEstateCount + " 项目录标注为美国设立。请按证券法律结构、身份和死亡时资产核对遗产申报条件。");
@@ -2257,6 +2422,120 @@
   const watchDrawer = document.getElementById("watch-drawer");
   const watchDrawerOpenBtn = document.getElementById("watch-drawer-open");
   const watchDrawerBody = document.getElementById("watch-drawer-body");
+  let watchDrawerTab = "holdings";
+  let watchRiskCacheKey = "";
+  let watchRiskCacheData = null;
+  let watchRiskLoadingKey = "";
+
+  function renderWatchRiskMetricsHtml(metrics) {
+    if (!metrics) {
+      return '<div class="wxray-note">正在按需读取本地静态 K 线分片测算相关性与 150 日回撤…</div>';
+    }
+    if (metrics.status === "unavailable") {
+      return '<div class="wxray-note">' + escHtml(metrics.message || "暂缺重叠历史 K 线分片，已降级跳过相关性与回撤测算。") + "</div>";
+    }
+    const ddKpi = isFiniteNum(metrics.maxDrawdownPct)
+      ? metrics.maxDrawdownPct.toFixed(2) + "%"
+      : "—";
+    const curDdKpi = isFiniteNum(metrics.currentDrawdownPct)
+      ? metrics.currentDrawdownPct.toFixed(2) + "%"
+      : "—";
+    const volKpi = isFiniteNum(metrics.annualizedVolPct)
+      ? metrics.annualizedVolPct.toFixed(1) + "%"
+      : "—";
+    const spanTxt = metrics.sampleDays ? "近 " + metrics.sampleDays + " 个交易日（含 " + metrics.coveredCount + " 项标的）" : "";
+    const peakTxt = metrics.peakDate && metrics.troughDate
+      ? "最大回撤区间：" + metrics.peakDate + " → " + metrics.troughDate
+      : "";
+    const highPairs = Array.isArray(metrics.highCorrPairs) ? metrics.highCorrPairs : [];
+    const corrHtml = highPairs.length
+      ? '<div class="wxray-flags" style="margin-top:8px;">' +
+        highPairs.slice(0, 6).map(function (p) {
+          return (
+            '<div class="wxray-flag wxray-flag-warn">' +
+            "<strong>⚠️ 高度相关伪分散（ρ = " + (p.corr >= 0 ? "+" : "") + p.corr.toFixed(2) + "）：</strong>" +
+            escHtml(p.nameA) + " × " + escHtml(p.nameB) + "（重叠 " + p.overlapDays + " 日，相关性 ≥ 0.75，易同涨同跌）" +
+            "</div>"
+          );
+        }).join("") +
+        "</div>"
+      : '<div class="wxray-flags" style="margin-top:8px;"><div class="wxray-flag wxray-flag-ok">' +
+        "<strong>✅ 两两相关性分散度良好：</strong>已覆盖标的中未检出 ρ ≥ 0.75 的高度同频伪分散组合。" +
+        "</div></div>";
+    return (
+      '<div class="wxray-drag-grid">' +
+      '<div class="wxray-drag-kpi"><div class="wxray-drag-lbl">近150日等权最大回撤</div><div class="wxray-drag-val">' + escHtml(ddKpi) + "</div></div>" +
+      '<div class="wxray-drag-kpi"><div class="wxray-drag-lbl">当前水下回撤</div><div class="wxray-drag-val">' + escHtml(curDdKpi) + "</div></div>" +
+      '<div class="wxray-drag-kpi"><div class="wxray-drag-lbl">等权年化波动率</div><div class="wxray-drag-val">' + escHtml(volKpi) + "</div></div>" +
+      "</div>" +
+      corrHtml +
+      '<p class="wxray-note">' + escHtml([spanTxt, peakTxt, "全部在本地静态分片计算，零数据上传。"].filter(Boolean).join(" · ")) + "</p>"
+    );
+  }
+
+  function ensureWatchRiskMetrics(items) {
+    const riskSlot = watchDrawerBody && watchDrawerBody.querySelector("[data-watch-risk-metrics]");
+    if (!riskSlot) return;
+    const investableItems = uniqueWatchItems(items).filter(function (w) {
+      const key = watchKey(w);
+      if (/^(?:idx|cmd|rate|fx|crypto)_/i.test(key)) return false;
+      const row = (window.GIRWatchCatalog && window.GIRWatchCatalog[key]) || null;
+      const k = String((row && row.kind) || w.kind || "").toLowerCase();
+      return !k || k === "stock" || k === "etf";
+    }).slice(0, 15);
+    const sig = investableItems.map(watchKey).sort().join("|");
+    if (!sig) {
+      riskSlot.innerHTML = renderWatchRiskMetricsHtml({
+        status: "unavailable",
+        message: "当前清单仅含观察基准，暂无可交易标的用于测算组合相关性与回撤。",
+      });
+      return;
+    }
+    if (watchRiskCacheKey === sig && watchRiskCacheData) {
+      riskSlot.innerHTML = renderWatchRiskMetricsHtml(watchRiskCacheData);
+      return;
+    }
+    if (watchRiskLoadingKey === sig) return;
+    watchRiskLoadingKey = sig;
+    riskSlot.innerHTML = renderWatchRiskMetricsHtml(null);
+    const basePrefix = document.body.getAttribute("data-base-prefix") || "";
+    const calcFn =
+      (window.GIRWatchlistXRay && window.GIRWatchlistXRay.computePortfolioCorrelationAndDrawdown) ||
+      (window.GIRCalculators && window.GIRCalculators.computePortfolioCorrelationAndDrawdown);
+    if (typeof calcFn !== "function") {
+      watchRiskLoadingKey = "";
+      riskSlot.innerHTML = renderWatchRiskMetricsHtml({ status: "unavailable" });
+      return;
+    }
+    ensureKlineScript(basePrefix).then(function (api) {
+      if (!api || typeof api.loadSeries !== "function") {
+        return null;
+      }
+      return Promise.all(investableItems.map(function (w) {
+        const key = watchKey(w);
+        return api.loadSeries(key, basePrefix).then(function (res) {
+          if (!res || res.status !== "ok" || !Array.isArray(res.bars) || res.bars.length < 5) return null;
+          const nm = cleanEtfDisplayText((res.meta && res.meta.name) || w.name || w.code || key);
+          return { id: key, name: nm, code: w.code || (res.meta && res.meta.code) || "", bars: res.bars };
+        }).catch(function () { return null; });
+      }));
+    }).then(function (loaded) {
+      if (watchRiskLoadingKey !== sig) return;
+      watchRiskLoadingKey = "";
+      const validSeries = Array.isArray(loaded) ? loaded.filter(Boolean) : [];
+      const result = validSeries.length
+        ? calcFn(validSeries, { lookbackDays: 150, corrThreshold: 0.75, minOverlapDays: 20 })
+        : { status: "unavailable", message: "未加载到可用静态 K 线分片，相关性与回撤测算已安全降级。" };
+      watchRiskCacheKey = sig;
+      watchRiskCacheData = result;
+      const curSlot = watchDrawerBody && watchDrawerBody.querySelector("[data-watch-risk-metrics]");
+      if (curSlot) curSlot.innerHTML = renderWatchRiskMetricsHtml(result);
+    }).catch(function () {
+      if (watchRiskLoadingKey === sig) watchRiskLoadingKey = "";
+      const curSlot = watchDrawerBody && watchDrawerBody.querySelector("[data-watch-risk-metrics]");
+      if (curSlot) curSlot.innerHTML = renderWatchRiskMetricsHtml({ status: "unavailable" });
+    });
+  }
 
   function renderWatchDrawerBody() {
     if (!watchDrawerBody) return;
@@ -2325,16 +2604,26 @@
       })
       .join("");
 
+    const gd = evaluateGoldPolicyDecision();
     const xrayNotes = WatchlistStore.runXRay(items);
     const xrayApi = (window.GIRWatchlistXRay && window.GIRWatchlistXRay.computeWatchlistXRay) ||
       (window.GIRCalculators && window.GIRCalculators.computeWatchlistXRay) || null;
     let xrayRichHtml = "";
+    let alertBadgeCount = 0;
     if (typeof xrayApi === "function") {
       const xr = xrayApi(items, window.GIRWatchCatalog || {}, {
-        goldRedLight: document.body.getAttribute("data-gold-red-light") === "1" || goldExpired(),
-        goldExpired: goldExpired(),
-        goldPolicy: editionGold,
+        goldRedLight: gd.rightLocked,
+        goldExpired: gd.expired,
+        goldPolicy: Object.assign({}, editionGold, {
+          hard_halted: gd.hardHalted || gd.expired,
+          right_locked: gd.rightLocked,
+          left_cap_pct: gd.leftCapPct,
+          left_codes: gd.leftCodes,
+        }),
       });
+      alertBadgeCount = (xr.complianceFlags || []).filter(function (f) {
+        return f && (f.severity === "stop" || f.severity === "warn");
+      }).length;
       const renderBars = function (rows) {
         if (!rows || !rows.length) return '<p class="wxray-note">暂无可穿透持仓项</p>';
         return '<div class="wxray-bars">' + rows.map(function (r) {
@@ -2365,26 +2654,32 @@
         ? '<p class="wxray-note">已自动排除 ' + xr.benchmarkCount + ' 项不可直接交易的指数/大宗/利率基准，仅对可交易持仓测算权重与费税。</p>'
         : "";
       xrayRichHtml =
-        '<details class="wxray-panel" open>' +
-        '<summary class="wxray-summary">🔬 组合透视分析（区域 · 穿透币种 · 合规 · 10年费税）</summary>' +
+        '<div class="wxray-panel">' +
         bmNoteHtml +
         '<div class="wxray-section"><div class="wxray-sec-title">区域集中度分布</div>' + renderBars(xr.regionBreakdown) + "</div>" +
         '<div class="wxray-section"><div class="wxray-sec-title">底层穿透币种暴露</div>' + renderBars(xr.currencyExposure) + "</div>" +
         '<div class="wxray-section"><div class="wxray-sec-title">合规与风控红线核验</div>' + flagsHtml + "</div>" +
+        '<div class="wxray-section"><div class="wxray-sec-title">本地相关性预警（ρ ≥ 0.75）与近 150 日等权回撤</div><div data-watch-risk-metrics="1"></div></div>' +
         '<div class="wxray-section"><div class="wxray-sec-title">10 年费率与税负复利拖累模拟（按年化 6% / 10 万元等权测算）</div>' + dragHtml +
         '<p class="wxray-note">全部计算均在本机浏览器离线完成，不向任何服务器上传自选数据。</p></div>' +
-        "</details>";
+        "</div>";
     }
 
-    const xrayHtml = (xrayNotes.length || xrayRichHtml)
-      ? '<div class="watch-xray-box"><div class="watch-xray-title">🩺 本地持仓组合体检（纯本地零上传）</div>' +
-        (xrayNotes.length
-          ? '<ul class="watch-xray-list">' +
-            xrayNotes.map(function (n) { return "<li>" + escHtml(n) + "</li>"; }).join("") +
-            "</ul>"
-          : "") +
-        xrayRichHtml +
-        "</div>"
+    const xrayHtml =
+      '<div class="watch-xray-box"><div class="watch-xray-title">🩺 本地持仓组合体检（纯本地零上传）</div>' +
+      (xrayNotes.length
+        ? '<ul class="watch-xray-list">' +
+          xrayNotes.map(function (n) { return "<li>" + escHtml(n) + "</li>"; }).join("") +
+          "</ul>"
+        : "") +
+      xrayRichHtml +
+      "</div>";
+
+    const isXray = watchDrawerTab === "xray";
+    const riskBadgeHtml = alertBadgeCount > 0
+      ? ' <span class="watch-tab-badge" style="display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;font-size:12px;font-weight:800;margin-left:4px;' +
+        (isXray ? "border:1px solid currentColor;color:currentColor;background:transparent;" : "background:var(--stance-stop-bg);color:var(--stance-stop-ink);") +
+        '">' + alertBadgeCount + "</span>"
       : "";
 
     watchDrawerBody.innerHTML =
@@ -2392,22 +2687,35 @@
       '<span>已收藏 <strong style="color:var(--ink);">' + items.length + "</strong> 项标的</span>" +
       '<a href="' + escHtml(basePrefix + "charts.html#group=watchlist") + '" style="font-weight:700;">在 K 线终端全屏查看 →</a>' +
       "</div>" +
-      '<div class="watch-drawer-tools">' +
+      '<div class="watch-tabs" role="tablist" aria-label="自选抽屉视图切换">' +
+      '<button type="button" role="tab" class="watch-tab-btn' + (!isXray ? " active" : "") + '" data-watch-tab="holdings" aria-selected="' + (!isXray ? "true" : "false") + '">持仓清单（' + items.length + "）</button>" +
+      '<button type="button" role="tab" class="watch-tab-btn' + (isXray ? " active" : "") + '" data-watch-tab="xray" aria-selected="' + (isXray ? "true" : "false") + '">组合 X-Ray' + riskBadgeHtml + "</button>" +
+      "</div>" +
+      '<div class="watch-tab-panel" data-watch-panel="holdings" role="tabpanel"' + (isXray ? " hidden" : "") + ">" +
+      '<div class="watch-drawer-list" style="display:flex;flex-direction:column;gap:8px;">' + rowsHtml + "</div>" +
+      '<div class="watch-drawer-tools" style="margin-top:10px;">' +
       '<button type="button" class="btn btn-sm" data-watch-share="1">🔗 复制跨设备 #wl= 链接</button>' +
       '<button type="button" class="btn btn-sm" data-watch-export="1">📤 导出 JSON</button>' +
       '<button type="button" class="btn btn-sm" data-watch-import="1">📥 导入 JSON</button>' +
       "</div>" +
-      xrayHtml +
-      '<div class="watch-drawer-list" style="display:flex;flex-direction:column;gap:8px;">' + rowsHtml + "</div>" +
-      '<div class="watch-drawer-foot" style="display:flex;justify-content:flex-end;padding-top:8px;border-top:1px solid var(--border);">' +
+      '<div class="watch-drawer-foot" style="display:flex;justify-content:flex-end;padding-top:8px;margin-top:8px;border-top:1px solid var(--border);">' +
       '<button type="button" class="btn btn-sm" data-watch-clear-all="1">清空全部自选</button>' +
+      "</div>" +
+      "</div>" +
+      '<div class="watch-tab-panel" data-watch-panel="xray" role="tabpanel"' + (!isXray ? " hidden" : "") + ">" +
+      xrayHtml +
       "</div>";
+
+    if (isXray) {
+      ensureWatchRiskMetrics(items);
+    }
   }
 
   function openWatchDrawer() {
     if (!watchDrawer) return;
     closeAllNavDropdowns(null);
     closeTermPopover(false);
+    watchDrawerTab = "holdings";
     renderWatchDrawerBody();
     watchDrawer.hidden = false;
     void watchDrawer.offsetWidth;
@@ -2445,6 +2753,16 @@
       }
       if (e.target.closest("a[href]")) {
         closeWatchDrawer();
+        return;
+      }
+      const tabBtn = e.target.closest("[data-watch-tab]");
+      if (tabBtn) {
+        e.preventDefault();
+        const nextTab = tabBtn.getAttribute("data-watch-tab") === "xray" ? "xray" : "holdings";
+        if (watchDrawerTab !== nextTab) {
+          watchDrawerTab = nextTab;
+          renderWatchDrawerBody();
+        }
         return;
       }
       const rmBtn = e.target.closest("[data-watch-remove]");
@@ -2758,6 +3076,8 @@
       sortDir: 1,
       sectorsExpanded: false,
     };
+    let pendingHashStock = "";
+    let pendingHashTab = "dossier";
 
     const qInput = document.getElementById("scr-search");
     const clearBtn = document.getElementById("scr-clear");
@@ -3269,6 +3589,8 @@
     }
 
     function applyHashToState(resetOnEmpty) {
+      pendingHashStock = "";
+      pendingHashTab = "dossier";
       const raw = (window.location.hash || "").replace(/^#/, "").trim();
       if (!raw) {
         if (!resetOnEmpty) return false;
@@ -3311,6 +3633,10 @@
             });
           } else if (k === "q") {
             state.q = v;
+          } else if (k === "stock" && v) {
+            pendingHashStock = v.trim();
+          } else if (k === "tab" && (v === "kline" || v === "dossier")) {
+            pendingHashTab = v;
           }
         });
       }
@@ -3792,6 +4118,55 @@
     allStocks.forEach(function (st) {
       stockByKey.set(st.market + ":" + st.code, st);
     });
+
+    function resolveStockKeyFromHash(rawKey) {
+      const target = String(rawKey || "").trim();
+      if (!target) return "";
+      const direct = stockByKey.get(target);
+      if (direct && direct.dossier) return direct.market + ":" + direct.code;
+      const byDossierKey = allStocks.find(function (st) {
+        return st && st.dossier && String(st.dossier_key || "") === target;
+      });
+      if (byDossierKey) return byDossierKey.market + ":" + byDossierKey.code;
+      const targetUpper = target.toUpperCase();
+      const byKeyCi = allStocks.find(function (st) {
+        if (!st || !st.dossier) return false;
+        const composite = (st.market + ":" + st.code).toUpperCase();
+        const dKeyStr = String(st.dossier_key || "").toUpperCase();
+        return composite === targetUpper || (dKeyStr && dKeyStr === targetUpper);
+      });
+      if (byKeyCi) return byKeyCi.market + ":" + byKeyCi.code;
+      const bare = target.replace(/^stk_/i, "");
+      const bareUpper = bare.toUpperCase();
+      const byExactCode = allStocks.find(function (st) {
+        return st && st.dossier && String(st.code || "") === bare;
+      });
+      if (byExactCode) return byExactCode.market + ":" + byExactCode.code;
+      const byCodeCi = allStocks.find(function (st) {
+        if (!st || !st.dossier) return false;
+        const codeUpper = String(st.code || "").toUpperCase();
+        if (codeUpper === bareUpper) return true;
+        if (codeUpper.endsWith(".HK") && codeUpper.replace(/\.HK$/, "") === bareUpper.replace(/\.HK$/, "").padStart(5, "0")) {
+          return true;
+        }
+        return false;
+      });
+      return byCodeCi ? byCodeCi.market + ":" + byCodeCi.code : "";
+    }
+
+    function openStockDossierFromHash(rawKey, tab) {
+      const resolvedKey = resolveStockKeyFromHash(rawKey);
+      if (!resolvedKey) return false;
+      const listIdx = currentFilteredStocks.findIndex(function (s) {
+        return s && (s.market + ":" + s.code) === resolvedKey;
+      });
+      if (listIdx >= 0 && scrPager && typeof scrPager.goToIndex === "function") {
+        scrPager.goToIndex(listIdx);
+      }
+      const alreadyOpen = !!(dossierModal && dossierModal.classList.contains("open"));
+      openStockDossier(resolvedKey, tab || "dossier", alreadyOpen);
+      return true;
+    }
     const DOSSIER_DIMS = [
       ["moat", "① 护城河与商业拆解"],
       ["financials", "② 财务质量、现金流与债墙"],
@@ -4051,11 +4426,25 @@
         }
         dossierFootDate.textContent = leadPrefix + "档案编辑日期：" + (d.updated_at || fallbackDate);
       }
+      function resetDossierScroll() {
+        if (dossierBody) dossierBody.scrollTop = 0;
+        if (dossierModal) {
+          dossierModal.scrollTop = 0;
+          const dlg = dossierModal.querySelector(".dossier-dialog");
+          if (dlg) dlg.scrollTop = 0;
+        }
+      }
+
       syncStockStepButtons();
       if (dossierBadges) dossierBadges.scrollLeft = 0;
+      resetDossierScroll();
       if (!keepOpen || !dossierModal.classList.contains("open")) {
         const closeBtn = dossierModal.querySelector("[data-action='close-dossier']");
         showDialog(dossierModal, closeBtn);
+      }
+      resetDossierScroll();
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(resetDossierScroll);
       }
     }
 
@@ -4116,6 +4505,49 @@
     let ahHold = ">1y";
     let ahSortKey = "ah_premium_pct";
     let ahSortDir = -1;
+    let ahMobileSortBar = null;
+    const ahDesktopSortHint = scrAhPane
+      ? Array.from(scrAhPane.querySelectorAll(".screener-bar .sec-sub")).find(function (el) {
+          return String(el.textContent || "").indexOf("点击表头") !== -1;
+        }) || null
+      : null;
+
+    function syncAhMobileSortUI() {
+      const isMobile = window.innerWidth <= 768;
+      if (ahDesktopSortHint) {
+        ahDesktopSortHint.hidden = isMobile;
+      }
+      if (!scrAhPane) return;
+      if (!ahMobileSortBar) {
+        const barHost = scrAhPane.querySelector(".screener-bar");
+        if (barHost && barHost.parentNode) {
+          ahMobileSortBar = document.createElement("div");
+          ahMobileSortBar.className = "ah-mobile-sort-bar";
+          ahMobileSortBar.setAttribute("role", "group");
+          ahMobileSortBar.setAttribute("aria-label", "A/H 矩阵移动端排序");
+          ahMobileSortBar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;";
+          ahMobileSortBar.addEventListener("click", function (e) {
+            const btn = e.target.closest("[data-ah-mobile-sort]");
+            if (!btn) return;
+            const k = btn.getAttribute("data-ah-mobile-sort");
+            if (ahSortKey === k) ahSortDir *= -1;
+            else { ahSortKey = k; ahSortDir = -1; }
+            renderAhMatrix();
+          });
+          barHost.insertAdjacentElement("afterend", ahMobileSortBar);
+        }
+      }
+      if (ahMobileSortBar) {
+        ahMobileSortBar.hidden = !isMobile;
+        ahMobileSortBar.style.display = isMobile ? "flex" : "none";
+        const premAct = ahSortKey === "ah_premium_pct";
+        const spreadAct = ahSortKey === "net_div_spread";
+        ahMobileSortBar.innerHTML =
+          '<span class="sec-sub">排序：</span>' +
+          '<button type="button" class="filter-pill' + (premAct ? " active" : "") + '" data-ah-mobile-sort="ah_premium_pct" aria-pressed="' + String(premAct) + '">A/H 溢价率 ' + (premAct ? (ahSortDir === 1 ? "▲" : "▼") : "⇅") + "</button>" +
+          '<button type="button" class="filter-pill' + (spreadAct ? " active" : "") + '" data-ah-mobile-sort="net_div_spread" aria-pressed="' + String(spreadAct) + '">税后息差 ' + (spreadAct ? (ahSortDir === 1 ? "▲" : "▼") : "⇅") + "</button>";
+      }
+    }
 
     function ahTaxRateForHold(bucket) {
       if (bucket === "<=1m") return 0.20;
@@ -4192,6 +4624,7 @@
       if (ahCountEl) {
         ahCountEl.textContent = "显示 " + rows.length + " / " + ahRowsAll.length + " 对 A/H 孪生股（" + ahHoldLabel(ahHold) + "）";
       }
+      syncAhMobileSortUI();
       const prepared = rows.map(function (r) {
         const eff = ahEffectiveMetrics(r);
         const prem = isFiniteNum(r.ah_premium_pct) ? r.ah_premium_pct : null;
@@ -4353,8 +4786,17 @@
       }
     }
 
+    function closeOpenDossierModal() {
+      const dModal = document.getElementById("dossier-modal");
+      if (dModal && dModal.classList.contains("open")) {
+        if (typeof dModal._girClose === "function") dModal._girClose();
+        else hideDialog(dModal);
+      }
+    }
+
     function setScreenerView(viewName, syncHash) {
       const isAh = viewName === "ah-matrix";
+      if (isAh) closeOpenDossierModal();
       scrViewBtns.forEach(function (b) {
         const isAct = (b.getAttribute("data-scr-view") || "pool") === (isAh ? "ah-matrix" : "pool");
         b.classList.toggle("active", isAct);
@@ -4427,8 +4869,10 @@
       if (state.preset === "watchlist") renderScreener(false, true);
     });
 
+    window.addEventListener("resize", syncAhMobileSortUI, { passive: true });
     window.addEventListener("hashchange", function () {
       if ((window.location.hash || "").indexOf("view=ah-matrix") !== -1) {
+        closeOpenDossierModal();
         setScreenerView("ah-matrix", false);
         return;
       }
@@ -4436,6 +4880,9 @@
       if (applyHashToState(true)) {
         renderSectorControls();
         renderScreener(false);
+        if (pendingHashStock) {
+          openStockDossierFromHash(pendingHashStock, pendingHashTab);
+        }
       }
     });
 
@@ -4448,6 +4895,9 @@
       renderSectorControls();
       renderScreener(false);
       root.classList.add("screener-enhanced");
+      if (pendingHashStock) {
+        openStockDossierFromHash(pendingHashStock, pendingHashTab);
+      }
     }
   }
 
@@ -4973,11 +5423,15 @@
     let shown = 0;
     chBucketBtns.forEach(function (b) {
       const val = b.getAttribute("data-ch-bucket") || "all";
-      b.classList.toggle("active", chCat === "all" && val === chBucket);
+      const isAct = val === chBucket;
+      b.classList.toggle("active", isAct);
+      b.setAttribute("aria-pressed", String(isAct));
     });
     chCatBtns.forEach(function (b) {
       const val = b.getAttribute("data-ch-cat") || "all";
-      b.classList.toggle("active", chBucket === "all" && val === chCat);
+      const isAct = val === chCat;
+      b.classList.toggle("active", isAct);
+      b.setAttribute("aria-pressed", String(isAct));
     });
     document.querySelectorAll("[data-jump-bucket]").forEach(function (b) {
       b.classList.toggle("active", chBucket !== "all" && b.getAttribute("data-jump-bucket") === chBucket);
@@ -5012,7 +5466,10 @@
       }
       if (homeChActiveBar) {
         if (chBucket !== "all" || chCat !== "all") {
-          const activeLabel = HOME_BUCKET_LABELS[chBucket] || (chBucket !== "all" ? chBucket : chCat);
+          const activeParts = [];
+          if (chBucket !== "all") activeParts.push(HOME_BUCKET_LABELS[chBucket] || chBucket);
+          if (chCat !== "all") activeParts.push(chCat);
+          const activeLabel = activeParts.join(" + ");
           homeChActiveBar.hidden = false;
           homeChActiveBar.style.display = "";
           homeChActiveBar.innerHTML =
@@ -5054,7 +5511,8 @@
         if (chBucket === "all" && chCat === "all" && chCountInitText) {
           chCount.textContent = chCountInitText;
         } else {
-          chCount.textContent = "显示 " + shown + " / " + chCards.length + " 大合规个人投资渠道";
+          const intersectTag = chBucket !== "all" && chCat !== "all" ? "（双条件交集）" : "";
+          chCount.textContent = "显示 " + shown + " / " + chCards.length + " 大合规个人投资渠道" + intersectTag;
         }
         if (chResetBtn) {
           chResetBtn.hidden = true;
@@ -5067,8 +5525,12 @@
   if (chCards.length > 0) {
     chBucketBtns.forEach(function (b) {
       b.addEventListener("click", function () {
-        chBucket = b.getAttribute("data-ch-bucket") || "all";
-        chCat = "all";
+        const nextBucket = b.getAttribute("data-ch-bucket") || "all";
+        if (nextBucket === "all") {
+          chBucket = "all";
+        } else {
+          chBucket = chBucket === nextBucket ? "all" : nextBucket;
+        }
         applyChFilter();
       });
     });
@@ -5076,11 +5538,9 @@
       b.addEventListener("click", function () {
         const nextCat = b.getAttribute("data-ch-cat") || "all";
         if (nextCat === "all") {
-          chBucket = "all";
           chCat = "all";
         } else {
           chCat = chCat === nextCat ? "all" : nextCat;
-          chBucket = "all";
         }
         applyChFilter();
       });
@@ -5327,14 +5787,17 @@
 
   function etfRolePillDisplay(it) {
     const execNote = String((it && it.execution_note) || "").trim();
+    const execStatus = String((it && it.execution_status) || "").trim();
     if (it && it.gold_locked) {
       if (isEtfPhysicalGoldLeftOpen(it)) {
+        const leftSub = "低费实物金分批限价，追涨与金矿锁0%";
         return {
-          text: "左侧实物底仓(Track A) · 右侧锁0%",
-          sub: "低费实物金逢回调分批限价，右侧追涨与金矿仍锁0%",
+          text: "实物金左轨·右锁",
+          sub: leftSub,
+          title: execNote || leftSub,
         };
       }
-      return { text: execNote || String(it.action_role || "红灯锁 · 新仓0%").trim(), sub: "" };
+      return { text: "红灯锁 · 新仓0%", sub: "", title: execNote };
     }
     if (isEtfHighRiskItem(it)) {
       const flags = new Set(
@@ -5361,21 +5824,78 @@
       } else if (ar && (ar.indexOf("高危") !== -1 || ar.indexOf("退市") !== -1)) {
         pillTxt = ar;
       }
-      const subTxt = execNote && execNote !== pillTxt ? execNote : "";
-      return { text: pillTxt, sub: subTxt };
+      let subTxt = "";
+      if (execStatus === "suspension_recorded") {
+        subTxt = "以交易所最新停复牌及管理人公告为准";
+      } else if (execNote && execNote !== pillTxt && execNote.indexOf("不能据此排除盘中临停") === -1 && execNote.length <= 24) {
+        subTxt = execNote;
+      }
+      return { text: pillTxt, sub: subTxt, title: execNote || subTxt };
     }
-    return { text: execNote || "交易状态待核", sub: "" };
+    const pillTxt = shortenEtfRoleLabel(it);
+    let subTxt = "";
+    if (execStatus === "suspension_recorded") {
+      subTxt = "近期有临停记录，见公告";
+    } else if (execNote && execNote.indexOf("不能据此排除盘中临停") === -1 && execNote.length <= 24) {
+      subTxt = execNote;
+    }
+    return { text: pillTxt, sub: subTxt, title: execNote || subTxt };
+  }
+
+  function shortenEtfRoleLabel(it) {
+    const sr = String((it && it.structural_role) || "").trim();
+    const srAliases = {
+      "核对两层费用与折溢价": "QDII核验",
+      "核对跟踪差和交易成本": "场内正常",
+      "高费慎选·换低费平替": "高费慎选",
+      "右侧红灯停，左侧仅限实物底仓": "实物金左轨",
+    };
+    if (Object.prototype.hasOwnProperty.call(srAliases, sr)) {
+      return srAliases[sr];
+    }
+    if (sr && sr.indexOf("_") === -1 && /[\u4e00-\u9fff]/.test(sr)) {
+      const clean = sr.split(/[，,。；;（(·/｜|]/)[0].trim();
+      if (clean.length >= 2 && clean.length <= 8) return clean;
+      if (clean) return clean.slice(0, 8);
+    }
+    const rl = String((it && it.rating_label) || "").trim();
+    if (rl) {
+      if (rl.indexOf("暂待核验") !== -1 || rl.indexOf("待核") !== -1) {
+        return "评级待核";
+      }
+      if (rl.length >= 2 && rl.length <= 8 && rl.indexOf("_") === -1) {
+        return rl;
+      }
+    }
+    const ch = String((it && it.channel) || "").trim();
+    const nm = String((it && it.name) || "");
+    if (ch.toUpperCase().indexOf("QDII") !== -1 || nm.indexOf("互挂") !== -1) {
+      return "QDII核验";
+    }
+    const ac = String((it && it.asset_class) || "").trim();
+    const fallbackMap = {
+      cash_mmf: "活钱现金盾",
+      fixed_income: "债现防守",
+      convertible_bond: "可转债工具",
+      reits: "公募REITs",
+      commodity: "商品卫星",
+      gold: "黄金工具",
+      equity: "场内正常",
+    };
+    return Object.prototype.hasOwnProperty.call(fallbackMap, ac) ? fallbackMap[ac] : "评级待核";
   }
 
   function renderEtfRolePillInline(it) {
     const d = etfRolePillDisplay(it);
-    const titleAttr = d.sub ? ' title="' + escHtml(d.sub) + '"' : "";
+    const tip = d.title || d.sub;
+    const titleAttr = tip ? ' title="' + escHtml(tip) + '"' : "";
     return '<span class="role-pill ' + etfRoleClass(it) + '"' + titleAttr + ">" + escHtml(d.text) + "</span>";
   }
 
   function renderEtfRolePillBlock(it) {
     const d = etfRolePillDisplay(it);
-    const titleAttr = d.sub ? ' title="' + escHtml(d.sub) + '"' : "";
+    const tip = d.title || d.sub;
+    const titleAttr = tip ? ' title="' + escHtml(tip) + '"' : "";
     const subHtml = d.sub ? '<div class="sec-sub">' + escHtml(d.sub) + "</div>" : "";
     return '<div><span class="role-pill ' + etfRoleClass(it) + '"' + titleAttr + ">" + escHtml(d.text) + "</span></div>" + subHtml;
   }
@@ -5719,6 +6239,7 @@
       region: "all",
       channel: "all",
       preset: "all",
+      _qdiiPresetChannel: false,
       sortKey: "default",
       sortDir: 1,
     };
@@ -5818,7 +6339,7 @@
       if (etfState.region !== "all") {
         chips.push('<button type="button" class="active-chip" data-clear-etf="region">区域：' + escHtml(ETF_REGION_LABELS[etfState.region] || etfState.region) + " ×</button>");
       }
-      if (etfState.channel !== "all") {
+      if (etfState.channel !== "all" && !(etfState.preset === "qdii" && etfState._qdiiPresetChannel)) {
         chips.push('<button type="button" class="active-chip" data-clear-etf="channel">通道：' + escHtml(etfState.channel) + " ×</button>");
       }
       if (etfState.preset !== "all") {
@@ -5873,6 +6394,7 @@
       etfState.region = "all";
       etfState.channel = "all";
       etfState.preset = "all";
+      etfState._qdiiPresetChannel = false;
       etfState.sortKey = "default";
       etfState.sortDir = 1;
       if (etfSearch) etfSearch.value = "";
@@ -5941,7 +6463,7 @@
         const p = b.getAttribute("data-etf-preset") || "all";
         let isAct = false;
         if (p === "qdii") {
-          isAct = etfState.channel === "境内QDII";
+          isAct = etfState.preset === "qdii" || (etfState.preset === "all" && etfState.channel === "境内QDII");
         } else if (p === "all") {
           isAct = etfState.preset === "all" && etfState.channel !== "境内QDII";
         } else {
@@ -6240,6 +6762,7 @@
     etfChanBtns.forEach(function (b) {
       b.addEventListener("click", function () {
         etfState.channel = b.getAttribute("data-etf-channel") || "all";
+        etfState._qdiiPresetChannel = false;
         if (etfState.preset === "qdii") etfState.preset = "all";
         renderEtfs(true);
       });
@@ -6248,16 +6771,35 @@
       b.addEventListener("click", function () {
         const p = b.getAttribute("data-etf-preset") || "all";
         if (p === "qdii") {
-          etfState.channel = etfState.channel === "境内QDII" ? "all" : "境内QDII";
-          if (etfState.preset === "qdii") etfState.preset = "all";
+          const turningOff = etfState.preset === "qdii" || (etfState.preset === "all" && etfState.channel === "境内QDII");
+          if (turningOff) {
+            etfState.preset = "all";
+            etfState.channel = "all";
+            etfState._qdiiPresetChannel = false;
+          } else {
+            etfState.preset = "qdii";
+            etfState.channel = "境内QDII";
+            etfState._qdiiPresetChannel = true;
+            if (etfState.sortKey === "left_score" || etfState.sortKey === "right_score") {
+              etfState.sortKey = "default";
+              etfState.sortDir = 1;
+            }
+          }
         } else if (p === "all") {
           etfState.preset = "all";
-          if (etfState.channel === "境内QDII") etfState.channel = "all";
+          if (etfState._qdiiPresetChannel || etfState.channel === "境内QDII") {
+            etfState.channel = "all";
+            etfState._qdiiPresetChannel = false;
+          }
           if (etfState.sortKey === "left_score" || etfState.sortKey === "right_score") {
             etfState.sortKey = "default";
             etfState.sortDir = 1;
           }
         } else {
+          if (etfState._qdiiPresetChannel || etfState.preset === "qdii") {
+            etfState.channel = "all";
+            etfState._qdiiPresetChannel = false;
+          }
           etfState.preset = etfState.preset === p ? "all" : p;
           if (etfState.preset === "left-dip") {
             etfState.sortKey = "left_score";
@@ -6265,6 +6807,9 @@
           } else if (etfState.preset === "right-trend") {
             etfState.sortKey = "right_score";
             etfState.sortDir = -1;
+          } else if (etfState.sortKey === "left_score" || etfState.sortKey === "right_score") {
+            etfState.sortKey = "default";
+            etfState.sortDir = 1;
           }
         }
         renderEtfs(true);
@@ -6308,8 +6853,17 @@
         if (field === "market") etfState.market = "all";
         else if (field === "assetClass") etfState.assetClass = "all";
         else if (field === "region") etfState.region = "all";
-        else if (field === "channel") etfState.channel = "all";
-        else if (field === "preset") etfState.preset = "all";
+        else if (field === "channel") {
+          etfState.channel = "all";
+          etfState._qdiiPresetChannel = false;
+          if (etfState.preset === "qdii") etfState.preset = "all";
+        } else if (field === "preset") {
+          if (etfState.preset === "qdii" && etfState._qdiiPresetChannel) {
+            etfState.channel = "all";
+            etfState._qdiiPresetChannel = false;
+          }
+          etfState.preset = "all";
+        }
         else if (field === "q") {
           etfState.q = "";
           if (etfSearch) etfSearch.value = "";
@@ -6367,7 +6921,9 @@
           etfState.channel = v;
         } else if (k === "preset" && VALID_ETF_PRESETS.indexOf(v) !== -1) {
           if (v === "qdii") {
+            etfState.preset = "qdii";
             etfState.channel = "境内QDII";
+            etfState._qdiiPresetChannel = true;
           } else {
             etfState.preset = v;
           }
@@ -7857,15 +8413,34 @@
       const v = parseFloat(el && el.value);
       return Number.isFinite(v) ? v : fallback;
     }
+    function isBlankInput(el) {
+      return !!(el && String(el.value == null ? "" : el.value).trim() === "");
+    }
 
     function renderRoute3() {
       const usdCny = parseFloat(box.getAttribute("data-usd-cny"));
-      const wan = Math.max(1, parseNum(amtEl, 50));
+      const rawWan = parseNum(amtEl, NaN);
+      const rawYears = parseNum(yrEl, NaN);
+      const rawRet = parseNum(retEl, NaN);
+      const rawDiv = parseNum(divEl, NaN);
+      const rawPrem = parseNum(premEl, NaN);
+      if (
+        isBlankInput(amtEl) || !Number.isFinite(rawWan) || rawWan <= 0 ||
+        isBlankInput(yrEl) || !Number.isFinite(rawYears) || rawYears <= 0 ||
+        isBlankInput(retEl) || !Number.isFinite(rawRet) ||
+        (divEl && (isBlankInput(divEl) || !Number.isFinite(rawDiv) || rawDiv < 0)) ||
+        (premEl && (isBlankInput(premEl) || !Number.isFinite(rawPrem) || rawPrem < 0))
+      ) {
+        outEl.innerHTML =
+          '<div class="calc-warn">请填入有效的投资本金（&gt; 0 万元）、持有年限（1–30 年）、预期年化收益与非负分红/溢价参数后再查看对比结果。</div>';
+        return;
+      }
+      const wan = rawWan;
       const principal = wan * 10000;
-      const years = Math.max(1, Math.min(30, Math.round(parseNum(yrEl, 10))));
-      const grossRet = Math.max(0, parseNum(retEl, 8.0)) / 100;
-      const divY = Math.max(0, parseNum(divEl, 1.4)) / 100;
-      const qdiiPrem = Math.max(0, parseNum(premEl, 2.0)) / 100;
+      const years = Math.max(1, Math.min(30, Math.round(rawYears)));
+      const grossRet = Math.max(0, rawRet) / 100;
+      const divY = Math.max(0, Number.isFinite(rawDiv) ? rawDiv : 1.4) / 100;
+      const qdiiPrem = Math.max(0, Number.isFinite(rawPrem) ? rawPrem : 2.0) / 100;
       const qdiiSubFee = Math.max(0, parseNum(qdiiFeeEl, 0.0)) / 100;
       const nonTreaty = taxEl && taxEl.value === "non_treaty";
       const usDivWht = nonTreaty ? 0.30 : Math.max(0, parseNum(taxEl, 10)) / 100;
@@ -8202,6 +8777,8 @@
     bond: { a_front_cap_pct: 0.30, c_service_cap_pa_pct: 0.20, c_fee_exempt_after_days: 365.0 },
     index: { a_front_cap_pct: 0.30, c_service_cap_pa_pct: 0.20, c_fee_exempt_after_days: 365.0 },
     index_bond: { a_front_cap_pct: 0.30, c_service_cap_pa_pct: 0.20, c_fee_exempt_after_days: 365.0 },
+    mmf: { a_front_cap_pct: 0.00, c_service_cap_pa_pct: 0.15, c_fee_exempt_after_days: null },
+    money_market: { a_front_cap_pct: 0.00, c_service_cap_pa_pct: 0.15, c_fee_exempt_after_days: null },
   };
   const FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB = 1000.0;
   const FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB = 12000.0;
@@ -8407,6 +8984,7 @@
 
   // CSRC notice 2025/22, ordinary off-exchange retail units.
   function redemptionFloorPct(type, days) {
+    if (type === "mmf" || type === "money_market") return 0;
     if (days < 7) return 1.5;
     if (["index", "bond", "index_bond"].includes(type)) return null;
     return days < 30 ? 1 : days < 180 ? 0.5 : 0;
@@ -8421,7 +8999,8 @@
     const cService = cfg.direct ? 0 : Math.max(0, finiteOr(cfg.c_service_fee_pa_pct, caps.c_service_cap_pa_pct));
     const aRedemp = Math.max(0, finiteOr(cfg.a_redemp_fee_pct, 0.0));
     const cRedemp = Math.max(0, finiteOr(cfg.c_redemp_fee_pct, 0.0));
-    const capAt1Yr = cfg.cap_c_service_at_1yr == null ? true : Boolean(cfg.cap_c_service_at_1yr);
+    const isMmf = ftype === "mmf" || ftype === "money_market";
+    const capAt1Yr = isMmf ? false : (cfg.cap_c_service_at_1yr == null ? true : Boolean(cfg.cap_c_service_at_1yr));
     const holdDays = Math.max(1, Math.round(finiteOr(cfg.hold_days, 365)));
     const amountRmb = Math.max(100, finiteOr(cfg.amount_rmb, 100000));
 
@@ -8568,13 +9147,54 @@
    */
   function insuranceIrr(opts) {
     const cfg = opts || {};
-    const annualPremium = Math.max(100, finiteOr(cfg.annual_premium_rmb, 50000));
-    const payYears = Math.max(1, Math.min(50, Math.round(finiteOr(cfg.pay_years, 5))));
-    const holdYears = Math.max(1, Math.min(100, Math.round(finiteOr(cfg.hold_years, 20))));
-    const surrenderIllustrated = Math.max(0, finiteOr(cfg.surrender_value_rmb, 360000));
+    function invalidIns(msg) {
+      return {
+        status: "invalid_input",
+        error_zh: msg,
+        error: msg,
+        annual_premium_rmb: null,
+        pay_years: null,
+        hold_years: null,
+        total_paid_rmb: null,
+        guaranteed_floor_rmb: null,
+        illustrated_surrender_rmb: null,
+        effective_surrender_rmb: null,
+        net_profit_rmb: null,
+        true_irr_pct: null,
+        guaranteed_irr_pct: null,
+        illustrated_irr_pct: null,
+        simple_yield_illusion_pct: null,
+        principal_loss: null,
+        cashflows: [],
+      };
+    }
+    const rawAnnual = finiteOr(cfg.annual_premium_rmb, null);
+    const rawPay = finiteOr(cfg.pay_years, null);
+    const rawHold = finiteOr(cfg.hold_years, null);
+    const rawSurr = finiteOr(cfg.surrender_value_rmb, null);
+    if (rawAnnual !== null && rawAnnual <= 0) {
+      return invalidIns("年交保费须大于 0 元（请填写合同实际正数保费，避免零值或负值产生失真 IRR）。");
+    }
+    if (rawPay !== null && rawPay <= 0) {
+      return invalidIns("缴费年期须为大于 0 的整数年。");
+    }
+    if (rawHold !== null && rawHold <= 0) {
+      return invalidIns("持有至退保年数须为大于 0 的整数年。");
+    }
+    if (rawSurr !== null && rawSurr < 0) {
+      return invalidIns("演示退保现金价值须为非负数（元）。");
+    }
+    const annualPremium = rawAnnual !== null ? rawAnnual : 50000;
+    const payYears = Math.max(1, Math.min(50, Math.round(rawPay !== null ? rawPay : 5)));
+    const holdYears = Math.max(1, Math.min(100, Math.round(rawHold !== null ? rawHold : 20)));
+    const surrenderIllustrated = Math.max(0, rawSurr !== null ? rawSurr : 360000);
     const realizePct = Math.max(0, Math.min(200, finiteOr(cfg.realize_pct, 100)));
 
+    const earlySurrenderDuringPay = payYears > holdYears;
     const actualPayYears = Math.min(payYears, holdYears);
+    const earlySurrenderNoteZh = earlySurrenderDuringPay
+      ? ("提示：第 " + holdYears + " 年处于 " + payYears + " 年缴费期内提前退保，按实际已缴 " + actualPayYears + " 期测算。")
+      : "";
     const totalPaid = annualPremium * actualPayYears;
     const rawFloor = finiteOr(cfg.guaranteed_surrender_rmb, null);
     function cashflows(terminal) {
@@ -8591,6 +9211,8 @@
     const invalid = rawFloor !== null && (rawFloor < 0 || rawFloor > surrenderIllustrated);
     if (invalid || (rawFloor === null && realizePct !== 100)) {
       return {status: invalid ? "invalid_guarantee" : "missing_guarantee", total_paid_rmb: totalPaid,
+              early_surrender_during_payment_period: earlySurrenderDuringPay,
+              early_surrender_note_zh: earlySurrenderNoteZh,
               illustrated_irr_pct: annualized(surrenderIllustrated), guaranteed_irr_pct: null,
               true_irr_pct: null, effective_surrender_rmb: null, principal_loss: null, cashflows: []};
     }
@@ -8608,6 +9230,8 @@
       annual_premium_rmb: roundTo(annualPremium, 2),
       pay_years: actualPayYears,
       hold_years: holdYears,
+      early_surrender_during_payment_period: earlySurrenderDuringPay,
+      early_surrender_note_zh: earlySurrenderNoteZh,
       total_paid_rmb: roundTo(totalPaid, 2),
       guaranteed_floor_rmb: roundTo(guaranteedFloor, 2),
       guaranteed_irr_pct: annualized(guaranteedFloor),
@@ -8686,12 +9310,17 @@
     return fieldUsesWanUnit(el) ? raw * 10000.0 : raw;
   }
 
+  function isFieldBlank(el) {
+    return !!(el && String(el.value == null ? "" : el.value).trim() === "");
+  }
+
   function bindCalcInputs(els, handler) {
+    const wrapped = function () { handler(true); };
     els.forEach(function (el) {
       if (!el) return;
-      el.addEventListener("input", handler);
+      el.addEventListener("input", wrapped);
       if (el.tagName === "SELECT" || el.type === "checkbox") {
-        el.addEventListener("change", handler);
+        el.addEventListener("change", wrapped);
       }
     });
   }
@@ -8714,10 +9343,23 @@
       const yearsEl = box.querySelector("[data-peet-years]");
       const retEl = box.querySelector("[data-peet-ret]");
       const ysaveEl = box.querySelector("[data-peet-ysave]");
+      const treasuryEl = box.querySelector("[data-peet-treasury]");
       const outEl = box.querySelector("[data-peet-out]");
       if (!outEl) return;
 
-      function render() {
+      function render(fromUserEvent) {
+        if (fromUserEvent && (isFieldBlank(contribEl) || isFieldBlank(yearsEl) || isFieldBlank(retEl))) {
+          syncCalcHeaderChip(box, "chip-warn", "待补充输入参数");
+          outEl.innerHTML = '<div class="calc-warn">请填入年度缴存金额、距退休年数与预期年化回报率后再测算（已暂停按默认值出数）。</div>';
+          return;
+        }
+        const rawContrib = readRmbInput(contribEl, null);
+        const rawYears = parseFieldNum(yearsEl, null);
+        if ((rawContrib !== null && rawContrib < 0) || (rawYears !== null && rawYears < 0)) {
+          syncCalcHeaderChip(box, "chip-warn", "输入参数须为正数");
+          outEl.innerHTML = '<div class="calc-warn">年度缴存金额与距退休年数不能为负数，请核对输入。</div>';
+          return;
+        }
         const res = pensionEetBenefit({
           marginal_tax_pct: parseFieldNum(bracketEl, 20),
           annual_taxable_income_rmb: readRmbInput(incomeEl, null),
@@ -8733,8 +9375,34 @@
         const basis = res.tax_basis === "single_bracket_scenario"
           ? "假设整笔扣除均适用 " + res.marginal_tax_pct + "% 税档，跨档时请填应纳税所得额。"
           : "已按应纳税所得额分段计算，实际节税占缴费额 " + res.eff_bracket_pct + "%。";
+        const showTreasury = Boolean(treasuryEl && treasuryEl.checked);
+        let treasuryCompareHtml = "";
+        if (showTreasury) {
+          if (zeroBase) {
+            treasuryCompareHtml =
+              '<div class="calc-note" data-peet-treasury-compare="1"><strong>电子储蓄国债入池对比：</strong>请填入正数年度缴存额与锁定期限后测算场外直买（0% 免税）与个人养老金专户（领取 3% 计税）的净到手差额。</div>';
+          } else {
+            const directTreasuryFv = res.taxable_fv_rmb;
+            const pensionTreasuryFv = res.pension_fv_pure_tax_rmb;
+            const diffRmb = roundTo(pensionTreasuryFv - directTreasuryFv, 2);
+            const diffPrefix = diffRmb > 0 ? "+" : (diffRmb < 0 ? "-" : "");
+            const diffAmtStr = diffPrefix + fmtRmbExact(Math.abs(diffRmb));
+            const treasuryBetterInPool = diffRmb > 0 && res.eff_bracket_pct > 3.0 + 1e-9;
+            treasuryCompareHtml =
+              '<div class="' + (treasuryBetterInPool ? "calc-ok" : "calc-warn") + '" data-peet-treasury-compare="1">' +
+              '<strong>电子储蓄国债对比（场外直买 0% 免税 vs 个人养老金专户领取 3% 计税）：</strong>' +
+              '按同等年净投入 ' + fmtRmbExact(res.net_annual_outlay_rmb) + ' 与同利率测算（国债无基金 Y 份额费差），' +
+              '场外直买电子储蓄国债利息免税（0%）期末净到手 <strong>' + fmtRmbExact(directTreasuryFv) + '</strong>，' +
+              '纳入个人养老金专户领取时本息按 3% 计税后净到手 <strong>' + fmtRmbExact(pensionTreasuryFv) + '</strong>，' +
+              '净到手差额 <strong>' + escCalcHtml(diffAmtStr) + '（' + escCalcHtml(pureTxt) + '）</strong>。' +
+              (treasuryBetterInPool
+                ? '当前有效抵税率 ' + res.eff_bracket_pct + '% 高于 3% 领取税，首年抵税放大了计息本金，但仍须权衡资金锁至退休（或人社部发〔2025〕39号 6 类法定情形）的流动性成本。'
+                : '当前有效抵税率 ' + res.eff_bracket_pct + '% 未高于 3% 领取税，场外直买电子储蓄国债本就 0% 免税且流动性更优，不建议将其纳入个人养老金专户。') +
+              '</div>';
+          }
+        }
         syncCalcHeaderChip(box, zeroBase ? "chip-neutral" : res.recommended ? "chip-ok" : "chip-warn",
-          zeroBase ? "待填入正数缴存额与年数" : "纯税优终值差 " + pureTxt);
+          zeroBase ? "待填入正数缴存额与年数" : (showTreasury ? "含储蓄国债对比 · 纯税优 " + pureTxt : "纯税优终值差 " + pureTxt));
         const verdictHtml = zeroBase
           ? '<div class="calc-note">缴存金额或距退休年数为 0，暂无比较基数。</div>'
           : '<div class="' + (res.recommended ? "calc-ok" : "calc-warn") + '">' + basis +
@@ -8748,16 +9416,17 @@
           '<div class="calc-kpi"><span>税后真实年化</span><strong>' + escCalcHtml(cagrTxt) + "</strong></div>" +
           "</div>" +
           verdictHtml +
+          treasuryCompareHtml +
           '<div class="calc-note">等额税后净投入对比（年净掏腰包 ' + fmtRmbExact(res.net_annual_outlay_rmb) +
           "）：普通账户期末 " + fmtRmbExact(res.taxable_fv_rmb) + " vs 养老金账户税后 " + fmtRmbExact(res.pension_fv_rmb) +
           "（纯税优不含费差 " + fmtRmbExact(res.pension_fv_pure_tax_rmb) + "；年度缴费上限 ¥12,000）。</div>";
       }
 
-      bindCalcInputs([bracketEl, incomeEl, contribEl, yearsEl, retEl, ysaveEl], render);
-      render();
+      bindCalcInputs([bracketEl, incomeEl, contribEl, yearsEl, retEl, ysaveEl, treasuryEl], render);
+      render(false);
     });
 
-    // #4 Fund A vs C Share Breakeven Calculator (2026 CSRC Caps)
+    // #4 Fund A vs C Share Breakeven Calculator (2026 CSRC Caps, incl. mmf 0.15% cap)
     document.querySelectorAll('[data-calc="fund-ac"]').forEach(function (box) {
       const typeEl = box.querySelector("[data-fac-type]");
       const afrontEl = box.querySelector("[data-fac-afront]");
@@ -8781,17 +9450,29 @@
         if (cExit) cExit.value = "";
       });
 
-      function render() {
+      function render(fromUserEvent) {
         const isDirect = Boolean(direct && direct.checked);
         if (afrontEl) afrontEl.disabled = isDirect;
         if (cservEl) cservEl.disabled = isDirect;
+        if (fromUserEvent && (isFieldBlank(amtEl) || isFieldBlank(daysEl))) {
+          syncCalcHeaderChip(box, "chip-warn", "待填入金额与持有天数");
+          outEl.innerHTML = '<div class="calc-warn">请填入大于 0 的投入金额与持有天数后再测算（已暂停按默认值出数）。</div>';
+          return;
+        }
+        const rawAmt = readRmbInput(amtEl, null);
+        const rawDays = parseFieldNum(daysEl, null);
+        if ((rawAmt !== null && rawAmt <= 0) || (rawDays !== null && rawDays <= 0)) {
+          syncCalcHeaderChip(box, "chip-warn", "金额与天数须大于 0");
+          outEl.innerHTML = '<div class="calc-warn">投入金额与持有天数均须大于 0，请核对输入后再测算。</div>';
+          return;
+        }
         const res = fundAcBreakeven({
           fund_type: typeEl ? typeEl.value : "equity",
           direct: isDirect,
           a_front_fee_pct: parseFieldNum(afrontEl, null),
           c_service_fee_pa_pct: parseFieldNum(cservEl, null),
-          hold_days: parseFieldNum(daysEl, 365),
-          amount_rmb: readRmbInput(amtEl, 100000),
+          hold_days: rawDays !== null ? rawDays : 365,
+          amount_rmb: rawAmt !== null ? rawAmt : 100000,
           redemption_rmb: readRmbInput(redemption, null),
           a_redemp_fee_pct: parseFieldNum(aExit, null),
           c_redemp_fee_pct: parseFieldNum(cExit, null),
@@ -8818,7 +9499,7 @@
           (res.cap_c_service_at_1yr ? "。" : "。未启用一年封顶，仅作对照。") + '</div>';
       }
       bindCalcInputs([typeEl, afrontEl, cservEl, daysEl, amtEl, cap1yEl, direct, redemption, aExit, cExit], render);
-      render();
+      render(false);
     });
 
     // #5 Mortgage Prepayment Hurdle & First-Home "Keep Small Tail" Calculator
@@ -8833,10 +9514,22 @@
       const outEl = box.querySelector("[data-mt-out]");
       if (!outEl) return;
 
-      function render() {
+      function render(fromUserEvent) {
+        if (fromUserEvent && (isFieldBlank(rateEl) || isFieldBlank(principalEl))) {
+          syncCalcHeaderChip(box, "chip-warn", "待补充房贷参数");
+          outEl.innerHTML = '<div class="calc-warn">请填入房贷利率与剩余本金后再测算（已暂停按默认值出数）。</div>';
+          return;
+        }
         const defaultYield = parseFloat(box.getAttribute("data-default-yield"));
+        const rawRate = parseFieldNum(rateEl, null);
+        const rawTerm = parseFieldNum(term, null);
         const principalInput = readRmbInput(principalEl, 800000);
-        const zeroPrincipal = principalInput <= 0;
+        if (principalInput < 0 || (rawRate !== null && rawRate < 0) || (rawTerm !== null && rawTerm <= 0)) {
+          syncCalcHeaderChip(box, "chip-warn", "输入参数无效");
+          outEl.innerHTML = '<div class="calc-warn">剩余本金与房贷利率不能为负、剩余期数须大于 0，请核对输入。</div>';
+          return;
+        }
+        const zeroPrincipal = principalInput === 0;
         const res = mortgagePrepayHurdle({
           mortgage_rate_pct: parseFieldNum(rateEl, 3.05),
           remaining_principal_rmb: principalInput,
@@ -8869,7 +9562,7 @@
           res.effective_mortgage_hurdle_pct.toFixed(2) + "%，不能据此确定尾款。</div>";
       }
       bindCalcInputs([rateEl, principalEl, bracketEl, firstHomeEl, yieldEl, term, months, share, income, partial, penalty], render);
-      render();
+      render(false);
     });
 
     // #6 Savings Insurance True Compound IRR Calculator
@@ -8883,23 +9576,51 @@
       const outEl = box.querySelector("[data-ins-out]");
       if (!outEl) return;
 
-      function render() {
+      function render(fromUserEvent) {
+        if (fromUserEvent && (isFieldBlank(annualEl) || isFieldBlank(payEl) || isFieldBlank(holdEl) || isFieldBlank(surrEl))) {
+          syncCalcHeaderChip(box, "chip-warn", "待填入保单参数");
+          outEl.innerHTML = '<div class="calc-warn">请完整填入年交保费、缴费年数、持有年数与退保现价后再测算（已暂停按默认值出数）。</div>';
+          return;
+        }
+        const rawAnnual = readRmbInput(annualEl, null);
+        const rawPay = parseFieldNum(payEl, null);
+        const rawHold = parseFieldNum(holdEl, null);
+        const rawSurr = readRmbInput(surrEl, null);
+        if (
+          (rawAnnual !== null && rawAnnual <= 0) ||
+          (rawPay !== null && rawPay <= 0) ||
+          (rawHold !== null && rawHold <= 0) ||
+          (rawSurr !== null && rawSurr < 0)
+        ) {
+          syncCalcHeaderChip(box, "chip-danger", "输入参数无效");
+          outEl.innerHTML = '<div class="calc-warn">年交保费、缴费年数与持有年数均须大于 0，退保现价不能为负（已拦截无效输入，避免虚高假收益）。</div>';
+          return;
+        }
         const res = insuranceIrr({
-          annual_premium_rmb: readRmbInput(annualEl, 50000),
-          pay_years: parseFieldNum(payEl, 5),
-          hold_years: parseFieldNum(holdEl, 20),
-          surrender_value_rmb: readRmbInput(surrEl, 360000),
+          annual_premium_rmb: rawAnnual !== null ? rawAnnual : 50000,
+          pay_years: rawPay !== null ? rawPay : 5,
+          hold_years: rawHold !== null ? rawHold : 20,
+          surrender_value_rmb: rawSurr !== null ? rawSurr : 360000,
           realize_pct: parseFieldNum(realEl, 100),
           guaranteed_surrender_rmb: guarEl && guarEl.value !== "" ? readRmbInput(guarEl, null) : null,
         });
+        if (res.status === "invalid_input") {
+          syncCalcHeaderChip(box, "chip-danger", "输入参数无效");
+          outEl.innerHTML = '<div class="calc-warn">' + escCalcHtml(res.error_zh || res.error || "请核对保费、缴费期与持有年数。") + "</div>";
+          return;
+        }
         const pct = value => value === null ? "待核" : value.toFixed(2) + "%";
+        const earlyNoteHtml = res.early_surrender_note_zh
+          ? '<div class="calc-warn" data-ins-early-note="1">⚠️ ' + escCalcHtml(res.early_surrender_note_zh) + '</div>'
+          : "";
         const missing = res.status === "missing_guarantee";
         const invalid = res.status === "invalid_guarantee";
         if (missing || invalid) {
           const note = missing ? "压测须填写合同保证现价" : "保证现价须在零和演示现价之间";
           syncCalcHeaderChip(box, "chip-warn", note);
           outEl.innerHTML = '<div class="calc-kpi-row"><div class="calc-warn">' + note +
-            '。演示 IRR ' + pct(res.illustrated_irr_pct) + '，不能据此推断保证收益。请查同年现金价值表。</div></div>';
+            '。演示 IRR ' + pct(res.illustrated_irr_pct) + '，不能据此推断保证收益。请查同年现金价值表。</div></div>' +
+            earlyNoteHtml;
           return;
         }
         const irrTxt = pct(res.true_irr_pct);
@@ -8912,12 +9633,13 @@
           '<div class="calc-kpi"><span>累计实缴</span><strong>' + fmtRmbExact(res.total_paid_rmb) + '</strong></div>' +
           '<div class="calc-kpi"><span>退保现价</span><strong>' + fmtRmbExact(res.effective_surrender_rmb) + '</strong></div>' +
           '<div class="calc-kpi"><span>净损益</span><strong>' + fmtRmbExact(res.net_profit_rmb) + '</strong></div></div>' +
+          earlyNoteHtml +
           '<div class="calc-note">演示 IRR ' + pct(res.illustrated_irr_pct) + '，保证现价对应 IRR ' +
           pct(res.guaranteed_irr_pct) + '。' + note + (res.true_irr_pct === null ? "无有效收益率解。" : "") + '</div>';
       }
 
       bindCalcInputs([annualEl, payEl, holdEl, surrEl, realEl, guarEl], render);
-      render();
+      render(false);
     });
 
     // #7 (Bonus) Foreign Currency Deposit vs RMB Deposit Breakeven FX Depreciation
@@ -8930,7 +9652,19 @@
       const outEl = box.querySelector("[data-fxd-out]");
       if (!outEl) return;
 
-      function render() {
+      function render(fromUserEvent) {
+        if (fromUserEvent && (isFieldBlank(fxRateEl) || isFieldBlank(rmbRateEl) || isFieldBlank(spreadEl) || isFieldBlank(yearsEl))) {
+          syncCalcHeaderChip(box, "chip-warn", "待补充利率与存期");
+          outEl.innerHTML = '<div class="calc-warn">请填入外币利率、人民币利率、汇兑点差与存期后再测算（已暂停按默认值出数）。</div>';
+          return;
+        }
+        const rawYears = parseFieldNum(yearsEl, null);
+        const rawSpread = parseFieldNum(spreadEl, null);
+        if ((rawYears !== null && rawYears <= 0) || (rawSpread !== null && rawSpread < 0)) {
+          syncCalcHeaderChip(box, "chip-warn", "存期须大于 0");
+          outEl.innerHTML = '<div class="calc-warn">存期须大于 0 年且往返汇兑点差不能为负，请核对输入。</div>';
+          return;
+        }
         const res = fxDepositBreakeven({
           fx_rate_pct: parseFieldNum(fxRateEl, 4.20),
           rmb_rate_pct: parseFieldNum(rmbRateEl, 1.65),
@@ -8979,7 +9713,7 @@
       }
 
       bindCalcInputs([fxRateEl, rmbRateEl, spreadEl, yearsEl, compoundEl], render);
-      render();
+      render(false);
     });
   }
 
@@ -10598,11 +11332,158 @@
     };
   }
 
+  function computePortfolioCorrelationAndDrawdown(seriesList, opts) {
+    const cfg = opts || {};
+    const lookback = Math.max(20, Math.round(finiteOr(cfg.lookbackDays, 150)));
+    const corrThreshold = finiteOr(cfg.corrThreshold, 0.75);
+    const minOverlap = Math.max(5, Math.round(finiteOr(cfg.minOverlapDays, 20)));
+    const valid = (Array.isArray(seriesList) ? seriesList : []).filter(function (s) {
+      return s && Array.isArray(s.bars) && s.bars.length >= 2;
+    });
+    if (!valid.length) {
+      return { status: "unavailable", message: "暂无可用历史 K 线分片用于测算组合相关性与回撤。" };
+    }
+
+    const retMaps = [];
+    const allDatesSet = new Set();
+    for (let i = 0; i < valid.length; i++) {
+      const bars = valid[i].bars
+        .filter(function (b) { return b && b.t && Number.isFinite(Number(b.c)) && Number(b.c) > 0; })
+        .slice()
+        .sort(function (a, b) { return String(a.t).localeCompare(String(b.t)); });
+      const recent = bars.slice(-Math.max(lookback + 1, 2));
+      const rMap = new Map();
+      for (let j = 1; j < recent.length; j++) {
+        const prevC = Number(recent[j - 1].c);
+        const curC = Number(recent[j].c);
+        if (prevC > 0 && Number.isFinite(curC)) {
+          const r = (curC - prevC) / prevC;
+          if (Number.isFinite(r)) {
+            rMap.set(String(recent[j].t), r);
+            allDatesSet.add(String(recent[j].t));
+          }
+        }
+      }
+      if (rMap.size > 0) {
+        retMaps.push({
+          id: String(valid[i].id || i),
+          name: String(valid[i].name || valid[i].code || valid[i].id || ("标的" + (i + 1))),
+          returns: rMap,
+        });
+      }
+    }
+    if (!retMaps.length) {
+      return { status: "unavailable", message: "历史收盘数据不足，暂无法测算相关性与回撤。" };
+    }
+
+    // 1. Pairwise Pearson correlation over overlapping trading days
+    const highCorrPairs = [];
+    for (let i = 0; i < retMaps.length; i++) {
+      for (let j = i + 1; j < retMaps.length; j++) {
+        const a = retMaps[i].returns;
+        const b = retMaps[j].returns;
+        const xs = [];
+        const ys = [];
+        a.forEach(function (va, dt) {
+          if (b.has(dt)) {
+            xs.push(va);
+            ys.push(b.get(dt));
+          }
+        });
+        if (xs.length < minOverlap) continue;
+        const n = xs.length;
+        let sx = 0, sy = 0;
+        for (let k = 0; k < n; k++) { sx += xs[k]; sy += ys[k]; }
+        const mx = sx / n;
+        const my = sy / n;
+        let num = 0, dx2 = 0, dy2 = 0;
+        for (let k = 0; k < n; k++) {
+          const dx = xs[k] - mx;
+          const dy = ys[k] - my;
+          num += dx * dy;
+          dx2 += dx * dx;
+          dy2 += dy * dy;
+        }
+        const denom = Math.sqrt(dx2 * dy2);
+        if (!(denom > 1e-12)) continue;
+        const corr = num / denom;
+        if (Number.isFinite(corr) && corr >= corrThreshold) {
+          highCorrPairs.push({
+            idA: retMaps[i].id,
+            idB: retMaps[j].id,
+            nameA: retMaps[i].name,
+            nameB: retMaps[j].name,
+            corr: roundTo(corr, 3),
+            overlapDays: n,
+          });
+        }
+      }
+    }
+    highCorrPairs.sort(function (a, b) { return b.corr - a.corr; });
+
+    // 2. Equal-weight portfolio equity curve & max drawdown over recent lookback trading days
+    const dates = Array.from(allDatesSet).sort().slice(-lookback);
+    const portRets = [];
+    let equity = 1.0;
+    let peak = 1.0;
+    let peakDate = dates[0] || "";
+    let maxDd = 0.0;
+    let maxDdPeakDate = peakDate;
+    let maxDdTroughDate = peakDate;
+    let curDd = 0.0;
+
+    for (let d = 0; d < dates.length; d++) {
+      const dt = dates[d];
+      let sumR = 0;
+      let cnt = 0;
+      for (let i = 0; i < retMaps.length; i++) {
+        if (retMaps[i].returns.has(dt)) {
+          sumR += retMaps[i].returns.get(dt);
+          cnt += 1;
+        }
+      }
+      if (cnt === 0) continue;
+      const rPort = sumR / cnt;
+      portRets.push(rPort);
+      equity *= (1 + rPort);
+      if (equity > peak) {
+        peak = equity;
+        peakDate = dt;
+      }
+      curDd = peak > 0 ? ((equity / peak) - 1) * 100 : 0;
+      if (curDd < maxDd) {
+        maxDd = curDd;
+        maxDdPeakDate = peakDate;
+        maxDdTroughDate = dt;
+      }
+    }
+
+    let annVolPct = null;
+    if (portRets.length >= 10) {
+      const meanR = portRets.reduce(function (a, b) { return a + b; }, 0) / portRets.length;
+      const variance = portRets.reduce(function (acc, v) { return acc + (v - meanR) * (v - meanR); }, 0) / (portRets.length - 1);
+      annVolPct = roundTo(Math.sqrt(Math.max(0, variance) * 252) * 100, 2);
+    }
+
+    return {
+      status: "ok",
+      coveredCount: retMaps.length,
+      sampleDays: portRets.length,
+      maxDrawdownPct: roundTo(maxDd, 2),
+      currentDrawdownPct: roundTo(curDd, 2),
+      peakDate: maxDdPeakDate,
+      troughDate: maxDdTroughDate,
+      annualizedVolPct: annVolPct,
+      highCorrPairs: highCorrPairs,
+    };
+  }
+
   const GIRWatchlistXRay = {
     LOW_FEE_GOLD_CODES: LOW_FEE_GOLD_CODES,
     DOC42_CRYPTO_CODES: DOC42_CRYPTO_CODES,
     LOF_DELISTING_CODES: LOF_DELISTING_CODES,
     computeWatchlistXRay: computeWatchlistXRay,
+    computePortfolioCorrelationAndDrawdown: computePortfolioCorrelationAndDrawdown,
   };
 
   const GIRCalculators = {
@@ -10614,6 +11495,7 @@
     DOC42_CRYPTO_CODES: DOC42_CRYPTO_CODES,
     LOF_DELISTING_CODES: LOF_DELISTING_CODES,
     computeWatchlistXRay: computeWatchlistXRay,
+    computePortfolioCorrelationAndDrawdown: computePortfolioCorrelationAndDrawdown,
     solveIrr: solveIrr,
     allocateLargestRemainder: allocateLargestRemainder,
     walletFiveBucketPlan: walletFiveBucketPlan,

@@ -344,7 +344,7 @@ def build_dossier_card(
     else:
         evidence_text = "；".join(ev_parts) + "；当前无可用逐标的原件，仅作方法论参照。"
 
-    return {
+    card_out: dict[str, Any] = {
         "asset_id": asset_id,
         "code": code,
         "name": name,
@@ -367,9 +367,172 @@ def build_dossier_card(
         "has_explicit_gap": bool(gap_lines) or len(verified_srcs) == 0,
     }
 
+    # Optional institutional diagnostics pass-through (gracefully omitted when absent)
+    for field_key in ("intrinsic_diagnostics", "forensic_screen", "freshness", "valuation_diff"):
+        val_candidate = (
+            asset.get(field_key)
+            or outputs.get(field_key)
+            or (val_out.get(field_key) if isinstance(val_out, Mapping) else None)
+            or (eval_out.get(field_key) if isinstance(eval_out, Mapping) else None)
+        )
+        if val_candidate is not None:
+            card_out[field_key] = val_candidate
+    code_computed = (
+        asset.get("code_computed")
+        if "code_computed" in asset
+        else asset.get("code-computed")
+        if "code-computed" in asset
+        else outputs.get("code_computed")
+        if "code_computed" in outputs
+        else outputs.get("code-computed")
+        if "code-computed" in outputs
+        else (val_out.get("code_computed") if isinstance(val_out, Mapping) else None)
+    )
+    if code_computed:
+        card_out["code_computed"] = True
+    return card_out
+
+
+def _fmt_signed_pct_opt(val: Any, digits: int = 2) -> str | None:
+    if not _num(val):
+        return None
+    f = float(val)
+    return f"{f:+.{digits}f}%"
+
+
+def _render_intrinsic_diagnostics_html(diag: Any) -> str:
+    if not isinstance(diag, Mapping) or not diag:
+        return ""
+    parts: list[str] = []
+    # Reverse DCF implied growth
+    rdcf = diag.get("reverse_dcf") if isinstance(diag.get("reverse_dcf"), Mapping) else {}
+    imp_g = (
+        diag.get("reverse_dcf_implied_growth_pct")
+        if _num(diag.get("reverse_dcf_implied_growth_pct"))
+        else (
+            diag.get("implied_growth_pct")
+            if _num(diag.get("implied_growth_pct"))
+            else rdcf.get("implied_growth_pct")
+        )
+    )
+    if _num(imp_g):
+        parts.append(f'<span class="status-chip chip-neutral">Reverse DCF 隐含增速 {float(imp_g):+.2f}%</span>')
+    # Bank RIM
+    rim = diag.get("rim") if isinstance(diag.get("rim"), Mapping) else {}
+    rim_pb = diag.get("rim_fair_pb") if _num(diag.get("rim_fair_pb")) else rim.get("fair_pb")
+    rim_up = diag.get("rim_upside_pct") if _num(diag.get("rim_upside_pct")) else rim.get("upside_pct")
+    if _num(rim_pb) or _num(rim_up):
+        seg = []
+        if _num(rim_pb):
+            seg.append(f"公允 PB {float(rim_pb):.2f}x")
+        if _num(rim_up):
+            seg.append(f"空间 {float(rim_up):+.1f}%")
+        parts.append(f'<span class="status-chip chip-neutral">银行 RIM {" · ".join(seg)}</span>')
+    # EPV
+    epv = diag.get("epv") if isinstance(diag.get("epv"), Mapping) else {}
+    epv_px = diag.get("epv_per_share") if _num(diag.get("epv_per_share")) else epv.get("per_share")
+    epv_up = diag.get("epv_upside_pct") if _num(diag.get("epv_upside_pct")) else epv.get("upside_pct")
+    if _num(epv_px) or _num(epv_up):
+        seg = []
+        if _num(epv_px):
+            seg.append(f"每股 {_fmt_num_exact(float(epv_px))}")
+        if _num(epv_up):
+            seg.append(f"偏离 {float(epv_up):+.1f}%")
+        parts.append(f'<span class="status-chip chip-neutral">EPV 盈利价值 {" · ".join(seg)}</span>')
+    method_zh = str(diag.get("method_zh") or "").strip()
+    summary_zh = str(diag.get("summary_zh") or "").strip()
+    tail = "；".join(t for t in (method_zh, summary_zh) if t)
+    if not parts and not tail:
+        return ""
+    body = " ".join(parts) + (f' <span class="sec-sub">{escape(tail)}</span>' if tail else "")
+    return f'<div class="brief-dossier-row" data-dossier-ext="intrinsic_diagnostics"><dt>内在价值诊断</dt><dd>{body}</dd></div>'
+
+
+def _render_forensic_screen_html(fs: Any) -> str:
+    if not isinstance(fs, Mapping) or not fs:
+        return ""
+    chips: list[str] = []
+    f_val = fs.get("f_score") if _num(fs.get("f_score")) else fs.get("piotroski_f")
+    if _num(f_val):
+        fv = int(round(float(f_val)))
+        cls = "chip-ok" if fv >= 7 else ("chip-danger" if fv <= 3 else "chip-warn")
+        chips.append(f'<span class="status-chip {cls}">F-Score {fv}/9</span>')
+    m_val = fs.get("m_score") if _num(fs.get("m_score")) else fs.get("beneish_m")
+    if _num(m_val):
+        mv = float(m_val)
+        cls = "chip-danger" if mv > -1.78 else "chip-ok"
+        chips.append(f'<span class="status-chip {cls}">M-Score {mv:.2f}</span>')
+    z_val = fs.get("z_score") if _num(fs.get("z_score")) else fs.get("altman_z")
+    if _num(z_val):
+        zv = float(z_val)
+        cls = "chip-ok" if zv >= 2.99 else ("chip-danger" if zv < 1.81 else "chip-warn")
+        chips.append(f'<span class="status-chip {cls}">Z-Score {zv:.2f}</span>')
+    summary_zh = str(fs.get("summary_zh") or fs.get("status_zh") or fs.get("flag_zh") or "").strip()
+    if not chips and not summary_zh:
+        return ""
+    body = " ".join(chips) + (f' <span class="sec-sub">{escape(summary_zh)}</span>' if summary_zh else "")
+    return f'<div class="brief-dossier-row" data-dossier-ext="forensic_screen"><dt>财务体检</dt><dd>{body}</dd></div>'
+
+
+def _render_freshness_html(fresh: Any) -> str:
+    if not isinstance(fresh, Mapping) or not fresh:
+        return ""
+    period = str(fresh.get("report_period") or fresh.get("period_end") or "").strip()
+    filing = str(fresh.get("filing_date") or "").strip()
+    age_days = fresh.get("age_days") if _num(fresh.get("age_days")) else None
+    tier_zh = str(fresh.get("tier_zh") or fresh.get("status_zh") or fresh.get("label_zh") or "").strip()
+    if not any((period, filing, age_days is not None, tier_zh)):
+        return ""
+    if age_days is not None:
+        days_int = int(round(float(age_days)))
+        cls = "chip-ok" if days_int <= 90 else ("chip-warn" if days_int <= 180 else "chip-danger")
+        badge_txt = tier_zh or ("较新" if days_int <= 90 else ("次新" if days_int <= 180 else "滞后"))
+        meta_parts = [p for p in (f"报告期 {period}" if period else "", f"披露 {filing}" if filing else "", f"距今 {days_int} 天") if p]
+    else:
+        cls = "chip-neutral"
+        badge_txt = tier_zh or "财报时效"
+        meta_parts = [p for p in (f"报告期 {period}" if period else "", f"披露 {filing}" if filing else "") if p]
+    meta_html = f' <span class="sec-sub">{" · ".join(escape(p) for p in meta_parts)}</span>' if meta_parts else ""
+    return (
+        '<div class="brief-dossier-row" data-dossier-ext="freshness">'
+        f'<dt>财报新鲜度</dt><dd><span class="status-chip {cls}">{escape(badge_txt)}</span>{meta_html}</dd></div>'
+    )
+
+
+def _render_valuation_diff_html(vdiff: Any) -> str:
+    if not isinstance(vdiff, Mapping) or not vdiff:
+        return ""
+    delta = vdiff.get("delta_pct") if _num(vdiff.get("delta_pct")) else vdiff.get("change_pct")
+    price_c = vdiff.get("price_contrib_pct") if _num(vdiff.get("price_contrib_pct")) else None
+    earn_c = vdiff.get("earnings_contrib_pct") if _num(vdiff.get("earnings_contrib_pct")) else None
+    fx_c = vdiff.get("fx_contrib_pct") if _num(vdiff.get("fx_contrib_pct")) else None
+    reason_zh = str(vdiff.get("reason_zh") or vdiff.get("summary_zh") or "").strip()
+    if delta is None and price_c is None and earn_c is None and fx_c is None and not reason_zh:
+        return ""
+    parts: list[str] = []
+    if delta is not None:
+        dval = float(delta)
+        vcls = "val-pos" if dval > 0 else ("val-neg" if dval < 0 else "")
+        parts.append(f'<strong class="{vcls}">{dval:+.2f}%</strong>')
+    contribs: list[str] = []
+    if price_c is not None:
+        contribs.append(f"价格 {float(price_c):+.2f}%")
+    if earn_c is not None:
+        contribs.append(f"盈利 {float(earn_c):+.2f}%")
+    if fx_c is not None:
+        contribs.append(f"汇率 {float(fx_c):+.2f}%")
+    if contribs:
+        parts.append(f'<span class="sec-sub">（{" · ".join(contribs)}）</span>')
+    if reason_zh:
+        parts.append(f'<span class="sec-sub">{escape(reason_zh)}</span>')
+    return (
+        '<div class="brief-dossier-row" data-dossier-ext="valuation_diff">'
+        f'<dt>较上日变动</dt><dd>{" ".join(parts)}</dd></div>'
+    )
+
 
 def render_dossier_card_html(card: Mapping[str, Any]) -> str:
-    """Render four-section dossier card grid with declared CSS classes and inline source links."""
+    """Render four-section dossier card grid with optional institutional diagnostics & code-computed badge."""
     sec = card.get("sections") or {}
     val_links = card.get("valuation_links") or ()
     links_html = (
@@ -380,9 +543,20 @@ def render_dossier_card_html(card: Mapping[str, Any]) -> str:
         if val_links
         else ""
     )
+    diag = card.get("intrinsic_diagnostics")
+    is_code_computed = bool(
+        card.get("code_computed")
+        or card.get("code-computed")
+        or (isinstance(diag, Mapping) and (diag.get("code_computed") or diag.get("code-computed")))
+    )
+    cc_badge = (
+        '<span class="status-chip chip-ok" data-code-computed="1" style="margin-right:6px;">程序复算</span>'
+        if is_code_computed
+        else ""
+    )
     rows = (
         ("评估", escape(str(sec.get("evaluation", "")))),
-        ("估值", escape(str(sec.get("valuation", ""))) + links_html),
+        ("估值", cc_badge + escape(str(sec.get("valuation", ""))) + links_html),
         ("条件式观点", escape(str(sec.get("conditional_view", "")))),
         ("证据与缺证", escape(str(sec.get("evidence_and_gaps", "")))),
     )
@@ -390,4 +564,10 @@ def render_dossier_card_html(card: Mapping[str, Any]) -> str:
         f'<div class="brief-dossier-row"><dt>{escape(lbl)}</dt><dd>{val_html}</dd></div>'
         for lbl, val_html in rows
     )
-    return f'<dl class="brief-dossier-grid" data-dossier-id="{escape(str(card.get("asset_id", "")), quote=True)}">{items}</dl>'
+    ext_html = "".join((
+        _render_intrinsic_diagnostics_html(diag),
+        _render_forensic_screen_html(card.get("forensic_screen")),
+        _render_freshness_html(card.get("freshness")),
+        _render_valuation_diff_html(card.get("valuation_diff")),
+    ))
+    return f'<dl class="brief-dossier-grid" data-dossier-id="{escape(str(card.get("asset_id", "")), quote=True)}">{items}{ext_html}</dl>'

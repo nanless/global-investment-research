@@ -1443,14 +1443,17 @@ def _evaluate_markets_dual_track(
     sat_items: list[dict[str, Any]] = []
     sat_scores_l: list[float] = []
     sat_scores_r: list[float] = []
-    sat_val_map = {}
+    sat_val_map: dict[str, dict[str, Any]] = {}
     if isinstance(global_all_assets, dict):
         sat_track = global_all_assets.get("global_satellites_panoramic") or {}
         for row in (sat_track.get("indices") or ()):
             if isinstance(row, dict):
-                sid = str(row.get("index_id") or row.get("id") or "")
+                sid = str(row.get("kline_id") or row.get("index_id") or row.get("id") or "").strip()
+                scode = str(row.get("code") or "").strip()
                 if sid:
                     sat_val_map[sid] = row
+                if scode:
+                    sat_val_map[scode] = row
     sat_catalog: list[tuple[str, str, str]] = [
         ("idx_TOPIX", "TOPIX", "日本东证指数"),
         ("idx_N225", "N225", "日经225"),
@@ -1464,8 +1467,15 @@ def _evaluate_markets_dual_track(
     ]
     for sym_id, code, name in sat_catalog:
         tel = _idx_tel(sym_id)
-        sv = sat_val_map.get(sym_id) or {}
+        sv = sat_val_map.get(sym_id) or sat_val_map.get(code) or {}
+        sv_val = sv.get("valuation") if isinstance(sv.get("valuation"), dict) else {}
         mp = _sf(sv.get("adjusted_mispricing_pct"))
+        if mp is None:
+            mp = _sf(sv_val.get("adjusted_mispricing_pct"))
+        if mp is None:
+            mp = _sf(sv.get("base_mispricing_pct"))
+        if mp is None:
+            mp = _sf(sv_val.get("base_mispricing_pct"))
         trigs: list[str] = []
         ls = 38.0
         if mp is not None:
@@ -1473,16 +1483,17 @@ def _evaluate_markets_dual_track(
             if mp >= 6.0:
                 trigs.append(f"结构估值偏低({mp:+.1f}%)")
         if tel.get("available"):
-            dd = tel.get("dd_250d_pct") or 0.0
-            dev200 = tel.get("dev_200d_pct") or 0.0
+            dd = _sf(tel.get("dd_250d_pct"))
+            dev200 = _sf(tel.get("dev_200d_pct"))
             rsi = tel.get("rsi_14")
-            if dd <= -15.0:
-                ls += 20.0
-                trigs.append(f"距高点回撤 {dd:.1f}%")
-            elif dd <= -8.0:
-                ls += 11.0
-                trigs.append(f"回调 {dd:.1f}%")
-            if dev200 <= -6.0:
+            if dd is not None:
+                if dd <= -15.0:
+                    ls += 20.0
+                    trigs.append(f"距高点回撤 {dd:.1f}%")
+                elif dd <= -8.0:
+                    ls += 11.0
+                    trigs.append(f"回调 {dd:.1f}%")
+            if dev200 is not None and dev200 <= -6.0:
                 ls += 10.0
                 trigs.append(f"低于年线 {dev200:.1f}%")
             if rsi is not None and rsi <= 38.0:
@@ -1512,6 +1523,7 @@ def _evaluate_markets_dual_track(
             "combined_tier": ct,
             "combined_label": cl,
             "combined_tone": ctone,
+            "mispricing_pct": round(mp, 2) if mp is not None else None,
             "telemetry": tel,
         })
 
@@ -1543,16 +1555,17 @@ def _evaluate_markets_dual_track(
             elif mkey == "us_stock" and us_erp_ttm is not None and us_erp_ttm < 0.0:
                 ls -= 15.0
             if tel.get("available"):
-                dd = tel.get("dd_250d_pct") or 0.0
-                dev200 = tel.get("dev_200d_pct") or 0.0
+                dd = _sf(tel.get("dd_250d_pct"))
+                dev200 = _sf(tel.get("dev_200d_pct"))
                 rsi = tel.get("rsi_14")
-                if dd <= -15.0:
-                    ls += 22.0
-                    trigs.append(f"回撤{dd:.1f}%")
-                elif dd <= -8.0:
-                    ls += 11.0
-                    trigs.append(f"回调{dd:.1f}%")
-                if dev200 <= -6.0:
+                if dd is not None:
+                    if dd <= -15.0:
+                        ls += 22.0
+                        trigs.append(f"回撤{dd:.1f}%")
+                    elif dd <= -8.0:
+                        ls += 11.0
+                        trigs.append(f"回调{dd:.1f}%")
+                if dev200 is not None and dev200 <= -6.0:
                     ls += 10.0
                     trigs.append(f"低于年线{dev200:.1f}%")
                 if rsi is not None and rsi <= 36.0:
@@ -2080,7 +2093,15 @@ def _evaluate_sectors_dual_track(
             "telemetry": tel,
         })
 
-    results.sort(key=lambda x: (-x["left_score"], -x["right_score"], x["name"]))
+    results.sort(
+        key=lambda x: (
+            x.get("left_score") is None,
+            -(float(x["left_score"]) if x.get("left_score") is not None else 0.0),
+            x.get("right_score") is None,
+            -(float(x["right_score"]) if x.get("right_score") is not None else 0.0),
+            str(x.get("name") or ""),
+        )
+    )
     return results
 
 
@@ -2288,13 +2309,33 @@ def _evaluate_stocks_dual_track(
             anti_traps.append(liq_gate["reason"])
 
         # Hard accounting traps from valuation/engine.py
-        if "loss_making_or_extreme_multiple_guard" in triggered_guards or (
-            pe is not None and (pe <= 0 or pe > 100)
-        ):
-            anti_traps.append("亏损或极端高估值(>100x)，禁盲目抄底")
-            if pe is None or pe <= 0.0 or pe > 100.0:
+        # Distinguish genuine loss-making (pe <= 0 or eps <= 0) from profitable high-multiple growth (pe > 100):
+        # profitable high-PE names receive an anti-trap cap + explicit risk warning instead of blind 0-score hard_block
+        # unless accompanied by loss-making / negative-FCF / compliance red flags.
+        extra_m = sf.get("extra_verified_metrics") if isinstance(sf.get("extra_verified_metrics"), dict) else {}
+        eps_val = _sf(sf.get("eps_ttm"))
+        if eps_val is None:
+            eps_val = _sf(sf.get("eps"))
+        is_loss_making = bool(
+            extra_m.get("is_loss_making_annual")
+            or extra_m.get("is_loss_making_ttm")
+            or (pe is not None and pe <= 0.0)
+            or (eps_val is not None and eps_val <= 0.0)
+            or ("loss_making_or_extreme_multiple_guard" in triggered_guards and (pe is None or pe <= 0.0))
+        )
+        high_pe_growth_cap: float | None = None
+        if is_loss_making:
+            anti_traps.append("亏损或负盈利，禁盲目抄底")
+            hard_block = True
+            hard_reason = hard_reason or "亏损/负盈利禁抄底"
+        elif pe is not None and pe > 100.0:
+            if "loss_making_or_extreme_multiple_guard" in triggered_guards or "negative_fcf_guard" in triggered_guards:
+                anti_traps.append(f"极端高估值(PE {pe:.1f}x > 100x)触发硬护栏，禁盲目抄底")
                 hard_block = True
-                hard_reason = hard_reason or "亏损/极端估值禁抄底"
+                hard_reason = hard_reason or "极端高估值硬护栏禁抄底"
+            else:
+                high_pe_growth_cap = 45.0
+                anti_traps.append(f"高估值成长股(PE {pe:.1f}x > 100x)：左侧封顶防追贵")
         if "negative_fcf_guard" in triggered_guards and "interest_coverage_lt_2x_guard" in triggered_guards:
             hard_block = True
             hard_reason = hard_reason or "负自由现金流叠低利息覆盖"
@@ -2309,7 +2350,7 @@ def _evaluate_stocks_dual_track(
         if is_gold_miner and gold_miners_locked:
             anti_traps.append("黄金右侧红灯锁：高弹性金矿股禁追高，仅限观察")
 
-        anti_trap_cap: float | None = None
+        anti_trap_cap: float | None = high_pe_growth_cap
         if "cyclical_peak_roe_trap_guard" in triggered_guards or code in ("MU", "601919", "01919.HK", "601872", "01138.HK"):
             dd_cyc = _sf(tel.get("dd_250d_pct"))
             dy_cyc_gross = dy
@@ -2362,25 +2403,27 @@ def _evaluate_stocks_dual_track(
 
         # Pillar 2: Drawdown & Long-Term Position (25 pts)
         if tel.get("available"):
-            dd = tel.get("dd_250d_pct") or 0.0
-            dev200 = tel.get("dev_200d_pct") or 0.0
-            if dd <= -22.0:
-                ls += 18.0
-                trigs.append(f"较近{tel['dd_window_bars']}个交易日收盘高点深跌 {dd:.1f}%")
-            elif dd <= -14.0:
-                ls += 12.0
-                trigs.append(f"较近{tel['dd_window_bars']}个交易日收盘高点回撤 {dd:.1f}%")
-            elif dd <= -8.0:
-                ls += 5.0
-            elif dd > -3.0:
-                ls -= 8.0  # Near 52w high is NOT a left-side dip!
+            dd = _sf(tel.get("dd_250d_pct"))
+            dev200 = _sf(tel.get("dev_200d_pct"))
+            if dd is not None:
+                if dd <= -22.0:
+                    ls += 18.0
+                    trigs.append(f"较近{tel['dd_window_bars']}个交易日收盘高点深跌 {dd:.1f}%")
+                elif dd <= -14.0:
+                    ls += 12.0
+                    trigs.append(f"较近{tel['dd_window_bars']}个交易日收盘高点回撤 {dd:.1f}%")
+                elif dd <= -8.0:
+                    ls += 5.0
+                elif dd > -3.0:
+                    ls -= 8.0  # Near 52w high is NOT a left-side dip!
 
-            if dev200 <= -10.0:
-                ls += 9.0
-                window = 120 if tel.get("dev_200d_basis") == "120d" else 200
-                trigs.append(f"相对{window}日均线 {dev200:.1f}%")
-            elif dev200 <= -4.0:
-                ls += 4.0
+            if dev200 is not None:
+                if dev200 <= -10.0:
+                    ls += 9.0
+                    window = 120 if tel.get("dev_200d_basis") == "120d" else 200
+                    trigs.append(f"相对{window}日均线 {dev200:.1f}%")
+                elif dev200 <= -4.0:
+                    ls += 4.0
 
             # Pillar 3: Oversold Exhaustion & Volume Capitulation (20 pts)
             rsi = tel.get("rsi_14")
@@ -2524,7 +2567,7 @@ def _evaluate_commodities_dual_track(
     if isinstance(bm_raw, list):
         for row in bm_raw:
             if isinstance(row, dict):
-                bid = str(row.get("id") or row.get("benchmark_id") or "")
+                bid = str(row.get("id") or row.get("benchmark_id") or row.get("kline_id") or "").strip()
                 if bid:
                     bm_map[bid] = row
     elif isinstance(bm_raw, dict):
@@ -2540,7 +2583,14 @@ def _evaluate_commodities_dual_track(
         cot_info = cots.get(spec["cot"]) or {}
         cot_pct = _sf(cot_info.get("percentile"))
         bm_val = bm_map.get(cid) if isinstance(bm_map, dict) else None
-        mp = _sf((bm_val or {}).get("adjusted_mispricing_pct"))
+        bm_val_nested = (bm_val or {}).get("valuation") if isinstance((bm_val or {}).get("valuation"), dict) else {}
+        mp = _sf(bm_val_nested.get("adjusted_mispricing_pct"))
+        if mp is None:
+            mp = _sf((bm_val or {}).get("adjusted_mispricing_pct"))
+        if mp is None:
+            mp = _sf(bm_val_nested.get("base_mispricing_pct"))
+        if mp is None:
+            mp = _sf((bm_val or {}).get("base_mispricing_pct"))
 
         # The ETF sleeve cannot confer trading rights on a spot or futures benchmark.
         if cid in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"):
@@ -2558,6 +2608,7 @@ def _evaluate_commodities_dual_track(
                 "combined_tier": "hard_block" if closed else "watch_wait",
                 "combined_label": "个人代理渠道受限" if closed else "金价基准，仅观察",
                 "combined_tone": "danger" if closed else "neutral",
+            "mispricing_pct": round(mp, 2) if mp is not None else None,
                 "cot_percentile": cot_pct, "telemetry": tel,
                 "vehicle_note": "本项不分配仓位。实物金基金另核本期授权。",
                 "vehicle_risk": spec["vehicle_risk"],
@@ -2622,15 +2673,16 @@ def _evaluate_commodities_dual_track(
 
         # Pillar 3: Deep Drawdown & Oversold (25 pts)
         if tel.get("available"):
-            dd = tel.get("dd_250d_pct") or 0.0
+            dd = _sf(tel.get("dd_250d_pct"))
             rsi = tel.get("rsi_14")
             z60 = tel.get("z_60d")
-            if dd <= -20.0:
-                ls += 18.0
-                trigs.append(f"较阶段高点深跌{dd:.1f}%")
-            elif dd <= -12.0:
-                ls += 10.0
-                trigs.append(f"回调{dd:.1f}%")
+            if dd is not None:
+                if dd <= -20.0:
+                    ls += 18.0
+                    trigs.append(f"较阶段高点深跌{dd:.1f}%")
+                elif dd <= -12.0:
+                    ls += 10.0
+                    trigs.append(f"回调{dd:.1f}%")
             if rsi is not None and rsi <= 34.0:
                 ls += 12.0
                 trigs.append(f"RSI14={rsi:.1f}超卖")
@@ -2666,6 +2718,7 @@ def _evaluate_commodities_dual_track(
             "combined_label": cl,
             "combined_tone": ctone,
             "cot_percentile": cot_pct,
+            "mispricing_pct": round(mp, 2) if mp is not None else None,
             "vehicle_note": spec["vehicle"],
             "vehicle_risk": spec["vehicle_risk"],
             "telemetry": tel,
@@ -3155,6 +3208,15 @@ def _evaluate_etfs_dual_track(
                 ):
                     cl = f"🎯 左侧实物底仓（上限{gold_lr['left_buy_cap_pct']:.2f}%）· 右侧锁0%"
                     ctone = "left"
+                phys_gold_buy_allowed = bool(
+                    is_low_fee_gold
+                    and not hard_block
+                    and not g_hard_halted
+                    and not estate_warn
+                    and etf_badge.get("left_authorized")
+                    and not etf_liq_gate.get("liquidity_trap")
+                    and not iopv_gate.get("hard_blocked")
+                )
                 out[code] = {
                     "code": code,
                     "name": name,
@@ -3180,17 +3242,8 @@ def _evaluate_etfs_dual_track(
                     "dd_window_bars": tel.get("dd_window_bars"),
                     "dd_peak_pct": tel.get("dd_peak_pct"),
                     "rsi_14": tel.get("rsi_14"),
-                    "action_authorized": False,
+                    "action_authorized": phys_gold_buy_allowed,
                 }
-                phys_gold_buy_allowed = bool(
-                    is_low_fee_gold
-                    and not hard_block
-                    and not g_hard_halted
-                    and not estate_warn
-                    and etf_badge.get("left_authorized")
-                    and not etf_liq_gate.get("liquidity_trap")
-                    and not iopv_gate.get("hard_blocked")
-                )
                 _attach_research_and_action_envelopes(
                     out[code],
                     new_buy_allowed=phys_gold_buy_allowed,
@@ -3199,6 +3252,7 @@ def _evaluate_etfs_dual_track(
                     liquidity_gate=etf_liq_gate,
                     iopv_premium_gate=iopv_gate,
                 )
+                out[code]["action_authorized"] = bool(out[code]["action_authorization"]["action_authorized"])
             continue
 
         # General ETFs: Inherit underlying index / market / bond / commodity Left & Right score (region-gated!)
@@ -3257,19 +3311,20 @@ def _evaluate_etfs_dual_track(
         ls = base_l
         cap_e: float | None = None
         if tel.get("available"):
-            dd = tel.get("dd_250d_pct") or 0.0
+            dd = _sf(tel.get("dd_250d_pct"))
             rsi = tel.get("rsi_14")
-            dev200_e = tel.get("dev_200d_pct")
-            if dd <= -14.0:
-                ls += 8.0
-                trigs.append(f"ETF较阶段高点回撤{dd:.1f}%")
-            elif dd <= -8.0:
-                ls += 3.0
-            elif dd > -3.0:
-                ls -= 18.0
-                anti_traps.append(f"贴近阶段高点(回撤{dd:.1f}%)，非左侧深坑买点")
-            elif dd > -7.0:
-                ls -= 8.0
+            dev200_e = _sf(tel.get("dev_200d_pct"))
+            if dd is not None:
+                if dd <= -14.0:
+                    ls += 8.0
+                    trigs.append(f"ETF较阶段高点回撤{dd:.1f}%")
+                elif dd <= -8.0:
+                    ls += 3.0
+                elif dd > -3.0:
+                    ls -= 18.0
+                    anti_traps.append(f"贴近阶段高点(回撤{dd:.1f}%)，非左侧深坑买点")
+                elif dd > -7.0:
+                    ls -= 8.0
             if rsi is not None and rsi <= 35.0:
                 ls += 7.0
                 trigs.append(f"ETF RSI14={rsi:.1f}超卖")
@@ -3737,16 +3792,38 @@ def evaluate_all_assets_dual_track(
     )
 
     # These rankings have no security-specific out-of-sample authorization.
-    # Gold's separate eligibility check belongs to the physical product view.
+    # Low-fee physical gold ETFs (518660/518850) keep top-level `action_authorized`
+    # strictly aligned with `action_authorization` and `gold_authorization`.
     for item in [*sectors, *stocks.values(), *etfs.values(), *commodities, *fi_items]:
-        item["action_authorized"] = False
-        item["rule_source"] = "valuation_trend_observation"
-        if "research_observation" not in item or "action_authorization" not in item:
-            _attach_research_and_action_envelopes(
-                item,
-                new_buy_allowed=False,
-                eligibility_scope="observation_only",
+        aa = item.get("action_authorization") if isinstance(item.get("action_authorization"), dict) else None
+        is_low_fee_phys_gold = (
+            item.get("asset_class") == "gold"
+            and item.get("gold_sub_type") == "physical"
+            and bool(item.get("low_fee_track_a_eligible"))
+            and aa is not None
+            and aa.get("eligibility_scope") == "low_fee_physical_gold_etf_only"
+        )
+        if is_low_fee_phys_gold:
+            eff_gold_auth = bool(
+                aa.get("new_buy_allowed")
+                and aa.get("action_authorized")
+                and not item.get("hard_block")
+                and gold_auth.get("left_authorized")
+                and not gold_auth.get("hard_halted")
             )
+            item["action_authorized"] = eff_gold_auth
+            aa["action_authorized"] = eff_gold_auth
+            aa["new_buy_allowed"] = eff_gold_auth
+            item["rule_source"] = "gold_dual_track_authorization"
+        else:
+            item["action_authorized"] = False
+            item["rule_source"] = "valuation_trend_observation"
+            if "research_observation" not in item or "action_authorization" not in item:
+                _attach_research_and_action_envelopes(
+                    item,
+                    new_buy_allowed=False,
+                    eligibility_scope="observation_only",
+                )
     # Enrich core markets with sector-level right-track breadth when available
     for mk_key, sec_mkt in (("a_share", "a-share"), ("hk_stock", "hk-stock"), ("us_stock", "us-stock")):
         mk_row = (market_eval.get("core_markets") or {}).get(mk_key)
@@ -3816,14 +3893,26 @@ def evaluate_all_assets_dual_track(
             and s["left_tier"] in ("strong_dip", "staged_value")
             and s["right_tier"] in ("right_go", "right_probe")
         ],
-        key=lambda x: (-(x["left_score"] + x["right_score"]), -x["right_score"], x["code"]),
+        key=lambda x: (
+            x.get("left_score") is None or x.get("right_score") is None,
+            -((x.get("left_score") or 0.0) + (x.get("right_score") or 0.0)),
+            x.get("right_score") is None,
+            -(x.get("right_score") or 0.0),
+            str(x.get("code") or ""),
+        ),
     )[:6]
     top_right_stocks = sorted(
         [
             s for s in stocks.values()
             if not s["hard_block"] and s["right_tier"] in ("right_go", "right_probe")
         ],
-        key=lambda x: (-x["right_score"], -x["left_score"], x["code"]),
+        key=lambda x: (
+            x.get("right_score") is None,
+            -(x.get("right_score") or 0.0),
+            x.get("left_score") is None,
+            -(x.get("left_score") or 0.0),
+            str(x.get("code") or ""),
+        ),
     )[:6]
     _right_etf_cands = sorted(
         [
@@ -3832,7 +3921,13 @@ def evaluate_all_assets_dual_track(
             and e["asset_class"] != "cash_mmf"
             and e["right_tier"] in ("right_go", "right_probe")
         ],
-        key=lambda x: (-x["right_score"], -x["left_score"], x["code"]),
+        key=lambda x: (
+            x.get("right_score") is None,
+            -(x.get("right_score") or 0.0),
+            x.get("left_score") is None,
+            -(x.get("left_score") or 0.0),
+            str(x.get("code") or ""),
+        ),
     )
     top_right_etfs: list[dict[str, Any]] = []
     _seen_r_bk: set[str] = set()

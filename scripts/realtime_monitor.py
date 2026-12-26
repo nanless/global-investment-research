@@ -1448,7 +1448,7 @@ def parse_html_anchors(raw_bytes: bytes, source: str, base_url: str, now_ts: flo
         title = _strip_html(label)
         if len(title) < 8:
             continue
-        if not any(k in title for k in ("央行", "货币", "逆回购", "利率", "财政", "国债", "关税", "税", "金融", "政策", "债券", "公告", "通知", "会议")):
+        if not any(k in title for k in ("央行", "货币", "逆回购", "利率", "财政", "国债", "关税", "税", "金融", "政策", "债券", "公告", "通知", "会议", "商务", "出口", "进口", "反倾销", "增值税", "所得税", "减税", "退税")):
             continue
         url = urljoin(base_url, html.unescape(href.strip()))
         try:
@@ -1503,10 +1503,130 @@ FEED_SOURCES: tuple[tuple[str, str, str, bool, dict[str, str]], ...] = (
     ("ft_markets", "rss", "https://www.ft.com/markets?format=rss", False, {}),
 )
 
+def parse_eu_presscorner_json(raw_bytes: bytes, source: str = "eu_presscorner", now_ts: float | None = None) -> list[NewsItem]:
+    """Parse European Commission PressCorner JSON API into verified official NewsItem entries."""
+    payload = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+    if isinstance(payload, dict):
+        rows = (
+            payload.get("docuLanguageResource")
+            or payload.get("documents")
+            or payload.get("results")
+            or payload.get("items")
+            or []
+        )
+    elif isinstance(payload, list):
+        rows = payload
+    else:
+        rows = []
+    if not isinstance(rows, list):
+        raise ValueError("EU PressCorner JSON payload has unexpected format")
+    out: list[NewsItem] = []
+    seen: set[str] = set()
+    for row in rows[:30]:
+        if not isinstance(row, dict):
+            continue
+        title = _strip_html(str(row.get("title") or row.get("headline") or row.get("leadText") or ""))
+        if not title:
+            continue
+        raw_date = str(
+            row.get("publishDate")
+            or row.get("eventDate")
+            or row.get("date")
+            or row.get("publicationDate")
+            or ""
+        ).strip()
+        ts = _parse_pubdate_ts(raw_date)
+        if ts is None:
+            continue
+        ref_code = str(row.get("refCode") or row.get("reference") or row.get("id") or "").strip()
+        raw_url = str(row.get("url") or row.get("detailUrl") or "").strip()
+        if not raw_url and ref_code:
+            slug = re.sub(r"[^A-Za-z0-9_/-]+", "", ref_code).replace("/", "_").lower()
+            raw_url = f"https://ec.europa.eu/commission/presscorner/detail/en/{slug}"
+        url = urljoin("https://ec.europa.eu/commission/presscorner/", raw_url) if raw_url else ""
+        if not url or url in seen:
+            continue
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not (parsed.hostname or "").endswith("ec.europa.eu"):
+            continue
+        seen.add(url)
+        body = _strip_html(str(row.get("leadText") or row.get("summary") or row.get("subtitle") or title))[:500]
+        out.append(
+            NewsItem(
+                source=source,
+                title=title[:180],
+                body=body,
+                published_ts=ts,
+                url=url,
+                importance_flag=1,
+                is_official=True,
+                date_only=_is_date_only_str(raw_date),
+                entry_id=ref_code or parsed.path,
+                content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            )
+        )
+    if rows and not out:
+        raise ValueError("EU PressCorner API returned no usable dated entries")
+    return out
+
+
+def parse_federal_register_json(raw_bytes: bytes, source: str, now_ts: float | None = None) -> list[NewsItem]:
+    """Parse Federal Register v1 documents JSON (PRESDOCU / BIS / OFAC / USTR) into official NewsItems."""
+    payload = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+    rows = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("Federal Register JSON payload missing results list")
+    out: list[NewsItem] = []
+    seen: set[str] = set()
+    for row in rows[:30]:
+        if not isinstance(row, dict):
+            continue
+        title = _strip_html(str(row.get("title") or ""))
+        doc_num = str(row.get("document_number") or "").strip()
+        pub_day = str(row.get("publication_date") or "").strip()[:10]
+        html_url = str(row.get("html_url") or "").strip()
+        if not (title and doc_num and pub_day and html_url) or doc_num in seen:
+            continue
+        parsed = urlsplit(html_url)
+        if parsed.scheme != "https" or parsed.hostname != "www.federalregister.gov":
+            continue
+        try:
+            day_obj = date.fromisoformat(pub_day)
+        except ValueError:
+            continue
+        ts = datetime.combine(day_obj, wall_time.min, NEW_YORK).timestamp()
+        seen.add(doc_num)
+        abstract = _strip_html(str(row.get("abstract") or row.get("excerpts") or title))[:500]
+        out.append(
+            NewsItem(
+                source=source,
+                title=title[:180],
+                body=abstract,
+                published_ts=ts,
+                url=html_url,
+                importance_flag=1,
+                is_official=True,
+                date_only=True,
+                entry_id=doc_num,
+                content_sha256=hashlib.sha256(abstract.encode("utf-8")).hexdigest(),
+            )
+        )
+    return out
+
+
 # Editorial discovery includes slower institutional feeds outside the alert loop.
 RESEARCH_FEED_SOURCES = (
     ("bis_press", "rss", "https://www.bis.org/doclist/all_pressrels.rss", True, {}),
+    ("bis_speeches_rss", "rss", "https://www.bis.org/doclist/cbspeeches.rss", True, {}),
     ("boe_stats", "rss", "https://www.bankofengland.co.uk/rss/statistics", True, {}),
+    ("us_congress_presented_rss", "rss", "https://www.congress.gov/rss/presented-to-president.xml", True, {}),
+    ("eu_presscorner", "eu_presscorner", "https://ec.europa.eu/commission/presscorner/api/documents?language=en&pagesize=20&pagenumber=1", True, {"Accept": "application/json"}),
+    ("mofcom_notices", "html_mof", "https://www.mofcom.gov.cn/zwgk/zcfb/index.html", True, {}),
+    ("chinatax_notices", "html_mof", "https://www.chinatax.gov.cn/chinatax/n810341/n810755/index.html", True, {}),
+    ("us_presdocu_register", "federal_register", "https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Btype%5D%5B%5D=PRESDOCU", True, {"Accept": "application/json"}),
+    ("us_bis_register", "federal_register", "https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau", True, {"Accept": "application/json"}),
+    ("us_ofac_register", "federal_register", "https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Bagencies%5D%5B%5D=foreign-assets-control-office", True, {"Accept": "application/json"}),
+    ("us_ustr_register", "federal_register", "https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Bagencies%5D%5B%5D=trade-representative-office-of-united-states", True, {"Accept": "application/json"}),
 )
 
 _OFFICIAL_FEED_HOSTS = {
@@ -1628,6 +1748,10 @@ def _fetch_one_feed(
             return src, parse_pbc_notices(raw, src, url, now_ts), None
         if kind == "html_mof":
             return src, parse_html_anchors(raw, src, url, now_ts), None
+        if kind == "eu_presscorner":
+            return src, parse_eu_presscorner_json(raw, src, now_ts), None
+        if kind == "federal_register":
+            return src, parse_federal_register_json(raw, src, now_ts), None
         if kind == "rss":
             return src, parse_rss_xml(raw, src, is_official=is_official, limit=rss_limit), None
         return src, [], f"unknown kind {kind}"
@@ -2286,18 +2410,78 @@ _BILINGUAL_ENTITY_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:中国人民银行|中国央行|央行|\bpboc\b|潘功胜)", re.I), "@ent_pboc"),
     (re.compile(r"(?:日本央行|\bboj\b|bank\s+of\s+japan|植田和男)", re.I), "@ent_boj"),
     (re.compile(r"(?:欧洲央行|\becb\b|european\s+central\s+bank|lagarde|拉加德)", re.I), "@ent_ecb"),
+    (re.compile(r"(?:英国央行|\bboe\b|bank\s+of\s+england)", re.I), "@ent_boe"),
+    (re.compile(r"(?:国际清算银行|bank\s+for\s+international\s+settlements|\bbis\s+speech|\bbis\s+press)", re.I), "@ent_bis_bank"),
+    (re.compile(r"(?:美国商务部工业与安全局|工业与安全局|bureau\s+of\s+industry\s+and\s+security|\bbis\b(?=\s+(?:export|rule|entity|chip|ban|semiconductor|control|expand)))", re.I), "@ent_us_bis"),
+    (re.compile(r"(?:\bofac\b|外国资产控制办公室|foreign\s+assets\s+control)", re.I), "@ent_ofac"),
+    (re.compile(r"(?:\bustr\b|美国贸易代表办公室|trade\s+representative)", re.I), "@ent_ustr"),
+    (re.compile(r"(?:欧盟委员会|欧盟|\beu\b|european\s+commission|european\s+union)", re.I), "@ent_eu"),
+    (re.compile(r"(?:美国国会|参议院|众议院|\bcongress\b|\bsenate\b|presented\s+to\s+president)", re.I), "@ent_congress"),
+    (re.compile(r"(?:中国商务部|商务部|\bmofcom\b)", re.I), "@ent_mofcom"),
+    (re.compile(r"(?:国家税务总局|税务总局|\bchinatax\b|state\s+taxation\s+administration)", re.I), "@ent_chinatax"),
+    (re.compile(r"(?:财政部|\bmof\b|u\.?s\.?\s+treasury|treasury\s+department)", re.I), "@ent_treasury"),
     (re.compile(r"(?:香港金管局|金管局|\bhkma\b)", re.I), "@ent_hkma"),
     (re.compile(r"(?:证监会|\bcsrc\b|吴清)", re.I), "@ent_csrc"),
     (re.compile(r"(?:欧佩克|\bopec\+?)", re.I), "@ent_opec"),
-    (re.compile(r"(?:降息|下调利率|cuts?\s+rates?|rate\s+cut|lowers?\s+rates?)", re.I), "@act_cut"),
-    (re.compile(r"(?:加息|上调利率|hikes?\s+rates?|rate\s+hike|raises?\s+rates?)", re.I), "@act_hike"),
+    (re.compile(r"(?:白宫|总统行政令|行政令|white\s+house|executive\s+order|presidential\s+proclamation|\bpresdocu\b)", re.I), "@ent_presdocu"),
+    (re.compile(r"(?:半导体|芯片|光刻机|semiconductors?|chips?|\bnvda\b|nvidia|英伟达)", re.I), "@ent_semi"),
+    (re.compile(r"(?:原油|石油|霍尔木兹|crude\s+oil|hormuz|brent|wti)", re.I), "@ent_oil"),
+    (re.compile(r"(?:黄金|现货金|gold|bullion|\bxau\b)", re.I), "@ent_gold"),
+    (re.compile(r"(?:降息|下调利率|cuts?\s+(?:interest\s+)?rates?|rate\s+cut|lowers?\s+(?:interest\s+)?rates?)", re.I), "@act_cut"),
+    (re.compile(r"(?:加息|上调利率|hikes?\s+(?:interest\s+)?rates?|rate\s+hike|raises?\s+(?:interest\s+)?rates?)", re.I), "@act_hike"),
     (re.compile(r"(?:降准|存款准备金率|\brrr\b)", re.I), "@act_rrr"),
     (re.compile(r"(?:关税|tariffs?|section\s+(?:122|232|301))", re.I), "@act_tariff"),
-    (re.compile(r"(?:出口管制|实体清单|export\s+controls?|entity\s+list)", re.I), "@act_export_ctrl"),
+    (re.compile(r"(?:出口管制|实体清单|制裁|export\s+controls?|entity\s+list|sanctions?)", re.I), "@act_export_ctrl"),
     (re.compile(r"(?:非农|payrolls?|nonfarm)", re.I), "@ent_nfp"),
     (re.compile(r"(?:通胀|\bcpi\b|\bpce\b|inflation)", re.I), "@ent_infl"),
 )
-_BILINGUAL_NUM_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(?:bp|bps|基点|个基点|%)\b", re.I)
+_BILINGUAL_NUM_RE = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s*(?:bp|bps|基点|个基点|%)(?![A-Za-z0-9])", re.I)
+_EN_WORD_RE = re.compile(r"[a-z][a-z0-9]{1,24}")
+_CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]{2,}")
+_EN_STOPWORDS: frozenset[str] = frozenset({
+    "the", "and", "for", "with", "that", "this", "from", "into", "over", "after",
+    "amid", "says", "said", "will", "has", "have", "are", "was", "were", "its",
+    "new", "announces", "announced", "report", "news", "press", "release", "statement",
+})
+_CJK_STOP_CHARS: frozenset[str] = frozenset("的了在是与和或将称据称对把被给于等及个")
+_RETRACTION_CUE_RE = re.compile(
+    r"(?:官方辟谣|辟谣|严正声明|澄清|否认|驳斥|不实消息|撤稿|撤回|更正声明|更正|"
+    r"\b(?:retract(?:ed|ion)?|debunk(?:ed)?|denies|denied|false\s+claim|correction|withdrawn|clarification)\b)",
+    re.IGNORECASE,
+)
+
+
+def _extract_canonical_entities(text: str) -> set[str]:
+    raw = str(text or "")
+    entities: set[str] = set()
+    for pat, token in _BILINGUAL_ENTITY_PATTERNS:
+        if pat.search(raw):
+            entities.add(token)
+    for m in _BILINGUAL_NUM_RE.finditer(raw):
+        entities.add(f"@num_{m.group(1)}")
+    return entities
+
+
+def _tokenize_mixed_bilingual(text: str) -> set[str]:
+    """Word-level English + CJK 2/3-gram mixed tokenizer for bilingual news deduplication."""
+    raw = str(text or "")
+    low = raw.lower()
+    tokens: set[str] = set()
+    for word in _EN_WORD_RE.findall(low):
+        if word in _EN_STOPWORDS:
+            continue
+        stem = word[:-1] if (len(word) > 4 and word.endswith("s") and not word.endswith("ss")) else word
+        tokens.add(f"w:{stem}")
+    for run in _CJK_RUN_RE.findall(raw):
+        filtered = "".join(ch for ch in run if ch not in _CJK_STOP_CHARS)
+        if len(filtered) == 2:
+            tokens.add(f"c:{filtered}")
+        elif len(filtered) >= 3:
+            for i in range(len(filtered) - 1):
+                tokens.add(f"c:{filtered[i : i + 2]}")
+            for i in range(len(filtered) - 2):
+                tokens.add(f"c:{filtered[i : i + 3]}")
+    return tokens
 
 
 def _title_shingles(text: str) -> set[str]:
@@ -2308,11 +2492,8 @@ def _title_shingles(text: str) -> set[str]:
         if len(clean) >= 3
         else ({clean} if clean else set())
     )
-    for pat, token in _BILINGUAL_ENTITY_PATTERNS:
-        if pat.search(raw):
-            shingles.add(token)
-    for m in _BILINGUAL_NUM_RE.finditer(raw):
-        shingles.add(f"@num_{m.group(1)}")
+    shingles.update(_tokenize_mixed_bilingual(raw))
+    shingles.update(_extract_canonical_entities(raw))
     return shingles
 
 
@@ -2322,15 +2503,20 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     # Cross-language semantic fast path when >= 2 canonical entity/action/number tokens overlap.
     sem_a = {t for t in a if t.startswith("@")}
     sem_b = {t for t in b if t.startswith("@")}
+    best = len(a & b) / len(a | b)
     if len(sem_a) >= 2 and len(sem_b) >= 2:
         sem_inter = len(sem_a & sem_b)
         if sem_inter >= 2:
             sem_j = sem_inter / len(sem_a | sem_b)
             if sem_j >= 0.5:
-                return max(sem_j, len(a & b) / len(a | b))
-    inter = len(a & b)
-    union = len(a | b)
-    return inter / union if union else 0.0
+                best = max(best, sem_j)
+    # Mixed word-level Jaccard for same-language or bilingual ticker-heavy headlines
+    tok_a = {t for t in a if t.startswith(("w:", "c:"))}
+    tok_b = {t for t in b if t.startswith(("w:", "c:"))}
+    if tok_a and tok_b:
+        tok_j = len(tok_a & tok_b) / len(tok_a | tok_b)
+        best = max(best, tok_j)
+    return best
 
 
 def _intraday_sigma_scale(sym: str, now_cst: datetime | None) -> float:
@@ -3225,9 +3411,177 @@ class MonitorStateStore:
                 last_error TEXT NOT NULL DEFAULT '',
                 backoff_until REAL NOT NULL DEFAULT 0.0
             );
+            CREATE TABLE IF NOT EXISTS cluster_lifecycle (
+                cluster_key TEXT PRIMARY KEY,
+                status TEXT NOT NULL DEFAULT 'active',
+                original_severity TEXT NOT NULL DEFAULT '',
+                original_title TEXT NOT NULL DEFAULT '',
+                retracted_at_ts REAL,
+                retraction_reason TEXT NOT NULL DEFAULT '',
+                retraction_source TEXT NOT NULL DEFAULT '',
+                retraction_url TEXT NOT NULL DEFAULT '',
+                updated_ts REAL NOT NULL
+            );
             """
         )
         self._conn.commit()
+
+    def upsert_cluster_lifecycle(
+        self,
+        cluster_key: str,
+        *,
+        status: str = "active",
+        severity: str = "",
+        title: str = "",
+        now_ts: float | None = None,
+        persist: bool = True,
+    ) -> dict[str, Any]:
+        ts = float(now_ts if now_ts is not None else time.time())
+        rec = {
+            "cluster_key": str(cluster_key),
+            "status": str(status),
+            "original_severity": str(severity),
+            "original_title": str(title)[:240],
+            "updated_ts": ts,
+        }
+        if persist:
+            with self._conn:
+                self._conn.execute(
+                    """
+                    INSERT INTO cluster_lifecycle(
+                        cluster_key, status, original_severity, original_title, updated_ts
+                    ) VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(cluster_key) DO UPDATE SET
+                        original_severity = CASE WHEN cluster_lifecycle.original_severity = '' THEN excluded.original_severity ELSE cluster_lifecycle.original_severity END,
+                        original_title = CASE WHEN cluster_lifecycle.original_title = '' THEN excluded.original_title ELSE cluster_lifecycle.original_title END,
+                        updated_ts = excluded.updated_ts
+                    """,
+                    (rec["cluster_key"], rec["status"], rec["original_severity"], rec["original_title"], ts),
+                )
+        return rec
+
+    def mark_cluster_retracted(
+        self,
+        cluster_key: str,
+        *,
+        status: str = "retracted",
+        reason: str = "",
+        source: str = "",
+        url: str = "",
+        now_ts: float | None = None,
+        persist: bool = True,
+    ) -> dict[str, Any]:
+        """Retroactively mark an existing cluster as officially debunked or retracted."""
+        if status not in ("debunked", "retracted", "corrected"):
+            raise ValueError(f"Unsupported cluster retraction status: {status!r}")
+        ts = float(now_ts if now_ts is not None else time.time())
+        existing = self.get_cluster_lifecycle(cluster_key)
+        orig_sev = str((existing or {}).get("original_severity") or "")
+        orig_title = str((existing or {}).get("original_title") or "")
+        redacted_url = http_transport.redact_secrets(str(url or ""))
+        rec = {
+            "cluster_key": str(cluster_key),
+            "status": status,
+            "original_severity": orig_sev,
+            "original_title": orig_title,
+            "retracted_at_ts": ts,
+            "retraction_reason": str(reason or "")[:300],
+            "retraction_source": str(source or "")[:80],
+            "retraction_url": redacted_url[:300],
+            "updated_ts": ts,
+        }
+        if persist:
+            with self._conn:
+                self._conn.execute(
+                    """
+                    INSERT INTO cluster_lifecycle(
+                        cluster_key, status, original_severity, original_title,
+                        retracted_at_ts, retraction_reason, retraction_source, retraction_url, updated_ts
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(cluster_key) DO UPDATE SET
+                        status = excluded.status,
+                        retracted_at_ts = excluded.retracted_at_ts,
+                        retraction_reason = excluded.retraction_reason,
+                        retraction_source = excluded.retraction_source,
+                        retraction_url = excluded.retraction_url,
+                        updated_ts = excluded.updated_ts
+                    """,
+                    (
+                        rec["cluster_key"],
+                        rec["status"],
+                        rec["original_severity"],
+                        rec["original_title"],
+                        rec["retracted_at_ts"],
+                        rec["retraction_reason"],
+                        rec["retraction_source"],
+                        rec["retraction_url"],
+                        rec["updated_ts"],
+                    ),
+                )
+        return rec
+
+    def get_cluster_lifecycle(self, cluster_key: str | None = None) -> dict[str, Any] | None:
+        if cluster_key is not None:
+            row = self._conn.execute(
+                """
+                SELECT cluster_key, status, original_severity, original_title,
+                       retracted_at_ts, retraction_reason, retraction_source, retraction_url, updated_ts
+                FROM cluster_lifecycle WHERE cluster_key = ?
+                """,
+                (str(cluster_key),),
+            ).fetchone()
+            return dict(row) if row is not None else None
+        rows = self._conn.execute(
+            """
+            SELECT cluster_key, status, original_severity, original_title,
+                   retracted_at_ts, retraction_reason, retraction_source, retraction_url, updated_ts
+            FROM cluster_lifecycle ORDER BY updated_ts DESC
+            """
+        ).fetchall()
+        return {str(r["cluster_key"]): dict(r) for r in rows}
+
+    def detect_and_mark_retractions(
+        self,
+        items: Sequence[NewsItem],
+        *,
+        now_ts: float | None = None,
+        lookback_sec: int = 86400,
+        persist: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Detect official debunking / retraction notices and retroactively flag matching clusters."""
+        ts = float(now_ts if now_ts is not None else time.time())
+        cutoff = ts - max(60, int(lookback_sec))
+        rows = self._conn.execute(
+            "SELECT cluster_key, domain_id, shingles_json FROM recent_clusters WHERE latest_ts >= ?",
+            (cutoff,),
+        ).fetchall()
+        if not rows:
+            return []
+        marked: list[dict[str, Any]] = []
+        for it in items:
+            text = f"{it.title} {it.body}"
+            if not _RETRACTION_CUE_RE.search(text):
+                continue
+            sh = _title_shingles(it.title) | _extract_canonical_entities(text)
+            is_debunk = bool(re.search(r"(?:辟谣|否认|不实消息|驳斥|\bdebunk|\bdenies|\bfalse\s+claim)", text, re.I))
+            status = "debunked" if is_debunk else "retracted"
+            for r in rows:
+                try:
+                    old_sh = set(json.loads(r["shingles_json"]))
+                except Exception:
+                    continue
+                if _jaccard(sh, old_sh) >= 0.30:
+                    rec = self.mark_cluster_retracted(
+                        str(r["cluster_key"]),
+                        status=status,
+                        reason=it.title[:200],
+                        source=it.source,
+                        url=it.url,
+                        now_ts=ts,
+                        persist=persist,
+                    )
+                    marked.append(rec)
+        return marked
 
     def get_feed_health(self, source_id: str | None = None) -> dict[str, Any] | None:
         if source_id is not None:
@@ -3745,6 +4099,15 @@ class MonitorStateStore:
                     sent_count = sent_clusters.sent_count + 1
                 """,
                 (signal.cluster_key, now_ts, signal.score, signal.severity, signal.max_z, 1 if signal.is_official else 0),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO cluster_lifecycle(cluster_key, status, original_severity, original_title, updated_ts)
+                VALUES (?, 'active', ?, ?, ?)
+                ON CONFLICT(cluster_key) DO UPDATE SET
+                    updated_ts = excluded.updated_ts
+                """,
+                (signal.cluster_key, signal.severity, signal.title[:240], now_ts),
             )
 
     def export_recent_signals(self, hours: int = 24, *, now_ts: float | None = None) -> list[dict[str, Any]]:

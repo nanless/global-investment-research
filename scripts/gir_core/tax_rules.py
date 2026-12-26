@@ -237,6 +237,99 @@ def estimate_mmf_effective_vat_rate(
     return round(clamped * AM_PRODUCT_SIMPLIFIED_VAT_RATE, 6)
 
 
+# 2025-08-08 债券增值税复征细则补充（老券续发行豁免 + 自然人月付息小规模起征点）
+CN_BOND_VAT_20250808_POLICY_DETAILS: dict[str, Any] = {
+    "notice": BOND_VAT_NOTICE,
+    "effective_date": BOND_VAT_EFFECTIVE_DATE,
+    "grandfathered_reopening_exempt": True,
+    "reopening_rule_zh": (
+        "2025-08-08 前已发行的国债、地方政府债、金融债，在 2025-08-08 后进行续发行（增发老券代码）的，"
+        "其利息收入继续沿用老券免征增值税政策，不按新发券复征。"
+    ),
+    "natural_person_monthly_interest_threshold_rmb": 100_000,
+    "natural_person_threshold_rule_zh": (
+        "自然人个人直接持有金融债等应税债券取得利息时，适用增值税小规模纳税人月销售额 10 万元（含本数）以下免税起征点口径；"
+        "公募基金/资管产品管理人则作为独立纳税主体按 3/103 简易计征，不套用个人 10 万元小规模免税起征点。"
+    ),
+    "note_zh": (
+        "公募债基持有 2025-08-08 前老券及其后续续发行份额均免征增值税；仅 2025-08-08 起新发利率债按 3/103 简易计征。"
+        "个人直持国债/地方债免增值税与个税，直持金融债须区分自然人月付息 10 万元小规模起征点与资管产品 3/103 税负。"
+    ),
+}
+
+# =============================================================================
+# 1B. 2026 CSRC Public-Fund Sales Fee Reform (`证监会公告〔2025〕22号`)
+# =============================================================================
+
+CSRC_2026_SALES_FEE_NOTICE = "证监会公告〔2025〕22号"
+CSRC_2026_SALES_FEE_EFFECTIVE_DATE = "2026-01-01"
+
+# 证监会公告〔2025〕22号第 7–11、29 条：普通场外代销认/申购费与销售服务费上限（含货币基金 0.15%/年）
+CSRC_2026_SALES_FEE_CAPS: dict[str, dict[str, Any]] = {
+    "equity": {
+        "a_front_cap_pct": 0.80,
+        "c_service_cap_pa_pct": 0.40,
+        "c_fee_exempt_after_days": 365.0,
+    },
+    "mixed": {
+        "a_front_cap_pct": 0.50,
+        "c_service_cap_pa_pct": 0.40,
+        "c_fee_exempt_after_days": 365.0,
+    },
+    "index": {
+        "a_front_cap_pct": 0.30,
+        "c_service_cap_pa_pct": 0.20,
+        "c_fee_exempt_after_days": 365.0,
+    },
+    "bond": {
+        "a_front_cap_pct": 0.30,
+        "c_service_cap_pa_pct": 0.20,
+        "c_fee_exempt_after_days": 365.0,
+        # 赎回费个人 vs 机构口径差异：个人持债基满 7 日后可依基金合同免收或降档，
+        # 机构投资者持债基不满 30 日仍受短期赎回费刚性约束（通常须满 30 日方可豁免），二者不可混同。
+        "personal_redemption_exempt_min_days": 7,
+        "institutional_redemption_exempt_min_days": 30,
+    },
+    "index_bond": {
+        "a_front_cap_pct": 0.30,
+        "c_service_cap_pa_pct": 0.20,
+        "c_fee_exempt_after_days": 365.0,
+        "personal_redemption_exempt_min_days": 7,
+        "institutional_redemption_exempt_min_days": 30,
+    },
+    "money_market": {
+        "a_front_cap_pct": 0.0,
+        "c_service_cap_pa_pct": 0.15,
+        "c_fee_exempt_after_days": None,
+        "note_zh": (
+            "货币市场基金不收取认/申购费，销售服务费上限为 0.15%/年（证监会公告〔2025〕22号），"
+            "且不适用非货基金持满 1 年免收 C 类销售服务费的豁免口径。"
+        ),
+    },
+}
+
+# 个人持债基满 7 日 vs 机构持债基满 30 日赎回费差异结构化说明
+CSRC_2026_BOND_REDEMPTION_FEE_RULES: dict[str, Any] = {
+    "notice": CSRC_2026_SALES_FEE_NOTICE,
+    "under_7_days_floor_pct": 1.50,
+    "personal_investor_exempt_after_days": 7,
+    "institutional_investor_exempt_after_days": 30,
+    "note_zh": (
+        "债券基金赎回费须严格区分持有人身份：持有不满 7 日的，个人与机构均按不低于 1.5% 计收并全额计入基金财产；"
+        "持有满 7 日但未满 30 日的，个人投资者可依据基金合同约定适用 0% 或较低赎回费，而机构投资者在未满 30 日前"
+        "仍受短期赎回费约束（满 30 日后方按合同豁免或降档），测算短持成本时严禁将个人与机构门槛混为一谈。"
+    ),
+}
+
+
+def resolve_csrc_2026_sales_fee_cap(fund_type: str) -> dict[str, Any]:
+    """Return canonical CSRC 2026 sales-fee cap specification for a public fund category."""
+    key = str(fund_type or "").strip().lower()
+    if key not in CSRC_2026_SALES_FEE_CAPS:
+        raise ValueError(f"Unsupported fund_type {fund_type!r}; expected one of {sorted(CSRC_2026_SALES_FEE_CAPS)}")
+    return dict(CSRC_2026_SALES_FEE_CAPS[key])
+
+
 # =============================================================================
 # 2. US-China & Cross-Border ETF Tax Rules, QII Registry & IRS 1446(f) PTPs
 # =============================================================================
@@ -257,12 +350,45 @@ SAFE_FACILITATION_QUOTA_NOTICE_ZH: str = (
     "境内个人年度便利化购汇额度为等值 50,000 美元（国家外汇管理局（SAFE）便利化额度），法定不得用于境外证券/房产/资本项目投资；"
     "离岸路线仅适用于已有合规境外资金或法定批准渠道，普通个人跨境配置优先核查境内 QDII、港股通、互认基金或大湾区跨境理财通。"
 )
+QDII_RMB_SAFE_QUOTA_RULE: dict[str, Any] = {
+    "rmb_subscription_rmb_qdii_uses_safe_quota": False,
+    "new_fx_purchase_for_usd_qdii_share_uses_safe_quota": True,
+    "existing_compliant_usd_subscription_uses_safe_quota": False,
+    "safe_annual_quota_usd": SAFE_ANNUAL_FACILITATION_QUOTA_USD,
+    "note_zh": (
+        "个人使用人民币直接申购境内公募 QDII 基金的人民币份额（含场内 QDII ETF 与场外人民币份额），"
+        "占用的是基金公司机构的 QDII 外汇额度，不占用个人每年等值 5 万美元 SAFE 便利化购汇额度；"
+        "仅当个人通过银行新购汇换取美元以申购 QDII 美元现汇份额时，其中的个人购汇环节占用年度 5 万美元便利化额度。"
+    ),
+}
 QDII_ETF_PREMIUM_HARD_WARN_PCT: float = 2.0
 MRF_MAINLAND_SALES_CAP_PCT: float = 80.0
 MRF_CGT_EXEMPT_UNTIL: str = "2027-12-31"
 MRF_DIVIDEND_IIT_RATE: float = 0.20
-MRF_BANNED_CODES: frozenset[str] = frozenset({"968118"})
+# 语义更准确的互认基金暂停/不可申购代码清单（968118 系触发 80% 内地销售上限而暂停内地申购，非监管违禁）
+MRF_SUSPENDED_OR_UNAVAILABLE_CODES: frozenset[str] = frozenset({"968118"})
+# 向后兼容别名：保留 MRF_BANNED_CODES 供存量调用方与测试无缝使用
+MRF_BANNED_CODES: frozenset[str] = MRF_SUSPENDED_OR_UNAVAILABLE_CODES
 MRF_WARNING_CODES: frozenset[str] = frozenset({"968001"})
+MRF_CODE_STATUS_DETAILS: dict[str, dict[str, Any]] = {
+    "968118": {
+        "code": "968118",
+        "status": "suspended_mainland_sales_cap_80pct",
+        "is_regulatory_ban": False,
+        "available_for_mainland_subscription": False,
+        "reason_zh": (
+            "968118 因内地销售规模触及香港互认基金 80% 客地销售占比上限而暂停内地申购（属额度触发暂停，而非监管违禁/违规产品）；"
+            "因客观无法新申购，须归入不可配置/排除清单。"
+        ),
+    },
+    "968001": {
+        "code": "968001",
+        "status": "warning_cap_and_tax_check",
+        "is_regulatory_ban": False,
+        "available_for_mainland_subscription": True,
+        "reason_zh": "968001 须实时核查内地销售占比余量、限购状态与分红代扣 20% 个税口径。",
+    },
+}
 WMC_2_CLOSED_LOOP_QUOTA_RMB: int = 3_000_000
 
 CROSS_BORDER_7_ROUTES_REGISTRY: dict[str, dict[str, Any]] = {
@@ -302,9 +428,13 @@ CROSS_BORDER_7_ROUTES_REGISTRY: dict[str, dict[str, Any]] = {
         "dividend_iit_pct": round(MRF_DIVIDEND_IIT_RATE * 100.0, 2),
         "mainland_sales_cap_pct": MRF_MAINLAND_SALES_CAP_PCT,
         "banned_codes": tuple(sorted(MRF_BANNED_CODES)),
+        "suspended_or_unavailable_codes": tuple(sorted(MRF_SUSPENDED_OR_UNAVAILABLE_CODES)),
         "warning_codes": tuple(sorted(MRF_WARNING_CODES)),
         "us_estate_tax_applies": False,
-        "note_zh": "内地销售占比上限放宽至 80%，差价暂免个税至 2027-12-31，分红按 20% 代扣个税；严禁配置 968118，警示核查 968001。",
+        "note_zh": (
+            "内地销售占比上限放宽至 80%，差价暂免个税至 2027-12-31，分红按 20% 代扣个税；"
+            "968118 因触发 80% 销售上限暂停内地申购（非监管违禁，属不可申购清单），警示核查 968001。"
+        ),
     },
     "wmc_2": {
         "route_id": "wmc_2",
@@ -905,12 +1035,25 @@ def resolve_stock_tax_profile(
 
 GOLD_VAT_NOTICE = "财政部 税务总局公告2025年第11号"
 GOLD_VAT_EFFECTIVE_DATE = "2025-11-01"
+GOLD_VAT_EFFECTIVE_END_DATE = "2027-12-31"
+GOLD_VAT_EXECUTION_PERIOD: tuple[str, str] = (GOLD_VAT_EFFECTIVE_DATE, GOLD_VAT_EFFECTIVE_END_DATE)
 GOLD_NON_INVESTMENT_INPUT_VAT_OLD: float = 0.13
 GOLD_NON_INVESTMENT_INPUT_VAT_NEW: float = 0.06
 
 GOLD_VAT_RULES: dict[str, Any] = {
     "notice": GOLD_VAT_NOTICE,
     "effective_date": GOLD_VAT_EFFECTIVE_DATE,
+    "effective_end_date": GOLD_VAT_EFFECTIVE_END_DATE,
+    "execution_period": {
+        "start_date": GOLD_VAT_EFFECTIVE_DATE,
+        "end_date": GOLD_VAT_EFFECTIVE_END_DATE,
+    },
+    "ordinary_invoice_non_deductible": True,
+    "ordinary_invoice_note_zh": (
+        "依据财政部、税务总局公告2025年第11号（执行期 2025-11-01 至 2027-12-31），"
+        "非投资性用途购入黄金若取得增值税普通发票（普票）不得抵扣进项税额；"
+        "合规计算抵扣扣除率由 13% 下调至 6%，进一步拉大实体金饰/加工金与场内投资金 ETF 的税费落差。"
+    ),
     "investment_exchange_gold": {
         "vat_regime": "exchange_exempt_or_immediate_refund",
         "effective_input_vat_cut_pp": 0.0,
@@ -921,19 +1064,35 @@ GOLD_VAT_RULES: dict[str, Any] = {
         "old_input_vat_deduction_rate": GOLD_NON_INVESTMENT_INPUT_VAT_OLD,
         "new_input_vat_deduction_rate": GOLD_NON_INVESTMENT_INPUT_VAT_NEW,
         "deduction_cut_pp": 7.0,
-        "note_zh": "非投资用途（首饰/零售加工）黄金进项税抵扣率由13%下调至6%（2025-11-01生效），显著扩大金饰相对ETF的税费价差。",
+        "ordinary_invoice_deductible": False,
+        "note_zh": (
+            "非投资用途（首饰/零售加工）黄金进项税扣除率由 13% 下调至 6%（执行期 2025-11-01 至 2027-12-31），"
+            "且增值税普通发票（普票）不可抵扣，显著扩大金饰相对 ETF 的税费价差。"
+        ),
     },
 }
 
 CHANNEL_SHUTDOWN_EFFECTIVE_DATE = "2026-07-24"
+PAPER_GOLD_SUSPENSION_PERIOD = "2020-2022"
+PAPER_GOLD_SUSPENSION_START_DATE = "2020-11-28"
+PAPER_GOLD_SUSPENSION_END_DATE = "2022-08-15"
 
 PERMANENTLY_CLOSED_RETAIL_CHANNELS: dict[str, dict[str, Any]] = {
     "paper_gold": {
         "canonical_id": "paper_gold",
         "aliases": ("纸黄金", "账户贵金属", "银行纸黄金", "paper_gold"),
         "status": "permanently_closed",
+        "shutdown_phase": "new_open_suspended_2020_2022_then_full_exit",
+        "new_open_suspended_period": PAPER_GOLD_SUSPENSION_PERIOD,
+        "new_open_suspended_start_date": PAPER_GOLD_SUSPENSION_START_DATE,
+        "new_open_suspended_end_date": PAPER_GOLD_SUSPENSION_END_DATE,
+        "full_exit_effective_date": CHANNEL_SHUTDOWN_EFFECTIVE_DATE,
+        # 保留 effective_date 为统一全面清退节点以兼容既有调用与测试；新开户暂停节点见 new_open_suspended_* 字段
         "effective_date": CHANNEL_SHUTDOWN_EFFECTIVE_DATE,
-        "note_zh": "商业银行个人纸黄金/账户贵金属渠道已永久关停（最晚全面清退节点2026-07-24），禁止列入可执行配置通道。",
+        "note_zh": (
+            "商业银行个人纸黄金/账户贵金属渠道已于 2020–2022 年陆续暂停新开户与买入开仓"
+            "（区别于 2026-07-24 的银行代理上金所个人贵金属停办清算节点），仅剩存量平仓与逐步清退，禁止列入可执行配置通道。"
+        ),
     },
     "bank_sge_personal_proxy": {
         "canonical_id": "bank_sge_personal_proxy",
@@ -944,8 +1103,14 @@ PERMANENTLY_CLOSED_RETAIL_CHANNELS: dict[str, dict[str, Any]] = {
             "个人贵金属延期代理",
         ),
         "status": "permanently_closed",
+        "shutdown_phase": "full_proxy_liquidation_2026_07_24",
+        "shutdown_event": "银行代理上金所个人贵金属停办清算",
+        "full_exit_effective_date": CHANNEL_SHUTDOWN_EFFECTIVE_DATE,
         "effective_date": CHANNEL_SHUTDOWN_EFFECTIVE_DATE,
-        "note_zh": "银行代理个人上海黄金交易所贵金属延期/现货交易业务（含个人Au(T+D)代理）已于2026-07-24永久关停，严禁推荐。",
+        "note_zh": (
+            "银行代理个人上海黄金交易所贵金属延期/现货交易业务（含个人 Au(T+D) 代理）真实停办清算节点为 2026-07-24"
+            "（与 2020–2022 年暂停新开户的银行纸黄金分属不同政策节点），已永久关停、严禁推荐。"
+        ),
     },
 }
 
@@ -958,6 +1123,17 @@ def get_closed_channel_info(channel_key: str) -> dict[str, Any] | None:
         if low == cid.lower() or raw in meta["aliases"] or low in tuple(a.lower() for a in meta["aliases"]):
             return meta
     return None
+
+
+def is_channel_new_open_suspended(channel_key: str, *, as_of_date: str | date | None = None) -> bool:
+    """Return True if a closed retail channel has suspended new account openings / new buys."""
+    info = get_closed_channel_info(channel_key)
+    if info is None:
+        return False
+    if as_of_date is None:
+        return True
+    cutoff = info.get("new_open_suspended_start_date") or info["effective_date"]
+    return _parse_date(as_of_date) >= _parse_date(cutoff)
 
 
 def is_channel_permanently_closed(channel_key: str, *, as_of_date: str | date | None = None) -> bool:
@@ -1263,13 +1439,20 @@ __all__ = [
     "CHANNEL_SHUTDOWN_EFFECTIVE_DATE",
     "CN_BOND_ETF_TAX_SPECS",
     "CN_BOND_HOLDER_TAX_MATRIX",
+    "CN_BOND_VAT_20250808_POLICY_DETAILS",
     "CN_MMF_VAT_RULE",
     "CN_OFFSHORE_CGT_RATE",
     "CN_OFFSHORE_DIVIDEND_IIT",
     "CROSS_BORDER_7_ROUTES_REGISTRY",
+    "CSRC_2026_BOND_REDEMPTION_FEE_RULES",
+    "CSRC_2026_SALES_FEE_CAPS",
+    "CSRC_2026_SALES_FEE_EFFECTIVE_DATE",
+    "CSRC_2026_SALES_FEE_NOTICE",
     "GOLD_NON_INVESTMENT_INPUT_VAT_NEW",
     "GOLD_NON_INVESTMENT_INPUT_VAT_OLD",
     "GOLD_VAT_EFFECTIVE_DATE",
+    "GOLD_VAT_EFFECTIVE_END_DATE",
+    "GOLD_VAT_EXECUTION_PERIOD",
     "GOLD_VAT_NOTICE",
     "GOLD_VAT_RULES",
     "HK_ETF_STAMP_DUTY",
@@ -1283,12 +1466,18 @@ __all__ = [
     "IRS_1446F_GROSS_PROCEEDS_WHT",
     "MRF_BANNED_CODES",
     "MRF_CGT_EXEMPT_UNTIL",
+    "MRF_CODE_STATUS_DETAILS",
     "MRF_DIVIDEND_IIT_RATE",
     "MRF_MAINLAND_SALES_CAP_PCT",
+    "MRF_SUSPENDED_OR_UNAVAILABLE_CODES",
     "MRF_WARNING_CODES",
     "ONSHORE_QDII_INDIVIDUAL_CGT",
+    "PAPER_GOLD_SUSPENSION_END_DATE",
+    "PAPER_GOLD_SUSPENSION_PERIOD",
+    "PAPER_GOLD_SUSPENSION_START_DATE",
     "PERMANENTLY_CLOSED_RETAIL_CHANNELS",
     "QDII_ETF_PREMIUM_HARD_WARN_PCT",
+    "QDII_RMB_SAFE_QUOTA_RULE",
     "RETAIL_DIRECT_CGB_IIT_RATE",
     "RETAIL_DIRECT_CGB_VAT_RATE",
     "SAFE_ANNUAL_FACILITATION_QUOTA_USD",
@@ -1307,9 +1496,11 @@ __all__ = [
     "estimate_bond_etf_vat_share",
     "estimate_mmf_effective_vat_rate",
     "get_closed_channel_info",
+    "is_channel_new_open_suspended",
     "is_channel_permanently_closed",
     "is_us_ptp_1446f",
     "normalize_hk_code",
+    "resolve_csrc_2026_sales_fee_cap",
     "resolve_etf_tax_profile",
     "resolve_hk_dividend_tax",
     "resolve_stock_tax_profile",

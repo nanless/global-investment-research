@@ -95,7 +95,7 @@ def render_regime_axes_panel(
     mode_chip_txt = (
         "已获方向授权"
         if eff_mode == "promoted_directional"
-        else "波动观察模式（未获方向授权）"
+        else "波动观察（未获方向授权）"
     )
     vol_chip_cls = "chip-danger" if vol_mult_val >= 1.25 else ("chip-warn" if vol_mult_val > 1.05 else "chip-neutral")
     cov_txt = f"总体数据覆盖 {overall_cov:.1f}%" if overall_cov is not None else "总体数据覆盖待核"
@@ -143,7 +143,7 @@ def render_regime_axes_panel(
         f'<span class="status-chip {vol_chip_cls}">波动乘数参考 {vol_mult_val:.2f}x</span>'
         f'<span class="status-chip chip-neutral">{_esc(cov_txt)}</span>'
         "</div>"
-        f'<div class="gaa-score-grid">{"".join(cards)}</div>'
+        f'<div class="gaa-score-grid gaa-grid-5">{"".join(cards)}</div>'
         f'<div class="causal-legend">🛡️ {_esc(btc_notice)}</div>'
         "</section>"
     )

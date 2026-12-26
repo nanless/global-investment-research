@@ -22,12 +22,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import math
+import statistics
 from typing import Any
 
 try:
     from ..gir_core import gold_authorization, json_io, tax_rules as default_tax_rules
+    from . import forensic_stdlib
 except ImportError:  # Direct invocation with scripts/ on sys.path
     from gir_core import gold_authorization, json_io, tax_rules as default_tax_rules  # type: ignore[no-redef]
+    from valuation import forensic_stdlib  # type: ignore[no-redef]
 
 
 # =============================================================================
@@ -261,6 +264,29 @@ DEFAULT_WACC_BY_MARKET: dict[str, float] = {
     "us-stock": 9.0,
 }
 
+# Dynamic bank cost-of-equity anchor: max(rf_10y, 2.2%) + ERP_bank_prior (5.5%)
+BANK_RF_FLOOR_PCT: float = 2.2
+BANK_ERP_PRIOR_PCT: float = 5.5
+
+# Regulatory & delisting hard-block registries (PBOC 银发〔2026〕42号 & delisted tickers)
+CRYPTO_COMPLIANCE_BLOCKED_CODES: frozenset[str] = frozenset({
+    "COIN",
+    "MSTR",
+})
+
+DELISTED_BLOCKED_CODES: frozenset[str] = frozenset({
+    "00011",
+    "00011.HK",
+})
+
+# Missing-pillar gentle shrinkage toward neutral 0: weighted_sum / (avail + 0.25 * (1 - avail))
+MISSING_PILLAR_SHRINKAGE_LAMBDA: float = 0.25
+
+# Peer-group robust MAD winsorization before pooling mean/variance when n >= 4
+MAD_WINSOR_MIN_N: int = 4
+MAD_WINSOR_SCALE: float = 1.4826
+MAD_WINSOR_SIGMA_MULT: float = 3.5
+
 # Pseudo-defensive staple codes subject to high-PE valuation cap (>26x) in core_consumer_pharma
 PSEUDO_DEFENSIVE_STAPLE_CODES: frozenset[str] = frozenset({
     "COST",
@@ -449,6 +475,52 @@ def _resolve_eb_prior(signal_basis: str | None) -> tuple[float, float] | None:
     return None
 
 
+def _mad_winsorize_peers(values: list[float]) -> list[float]:
+    """Winsorize peer values to `median ± 3.5 * (1.4826 * MAD)` when `n >= 4`."""
+    if len(values) < MAD_WINSOR_MIN_N:
+        return list(values)
+    med = statistics.median(values)
+    mad = statistics.median([abs(x - med) for x in values])
+    robust_sigma = MAD_WINSOR_SCALE * mad
+    if robust_sigma <= 1e-12:
+        return list(values)
+    half_width = MAD_WINSOR_SIGMA_MULT * robust_sigma
+    lo = med - half_width
+    hi = med + half_width
+    return [min(hi, max(lo, x)) for x in values]
+
+
+def _resolve_bank_cost_of_equity(
+    market: str,
+    rf_10y_pct: float | None,
+    *,
+    erp_bank_prior_pct: float = BANK_ERP_PRIOR_PCT,
+) -> tuple[float, str]:
+    """Resolve bank cost of equity Ke (%): dynamic `max(rf_10y, 2.2%) + ERP` or market default."""
+    if rf_10y_pct is not None and math.isfinite(rf_10y_pct):
+        ke = max(float(rf_10y_pct), BANK_RF_FLOOR_PCT) + float(erp_bank_prior_pct)
+        return round(ke, 4), "dynamic_rf_floor_plus_erp"
+    return DEFAULT_WACC_BY_MARKET.get(str(market or "").strip().lower(), 9.0), "default_market_wacc"
+
+
+def compute_shrunk_composite_z(
+    weighted_sum: float,
+    avail_weight: float,
+    *,
+    shrinkage_lambda: float = MISSING_PILLAR_SHRINKAGE_LAMBDA,
+) -> float | None:
+    """Shrink missing-pillar composite Z gently toward neutral 0:
+    `weighted_sum / (avail_weight + shrinkage_lambda * (1.0 - avail_weight))`.
+    """
+    if avail_weight < 0.40 or not math.isfinite(weighted_sum) or not math.isfinite(avail_weight):
+        return None
+    missing_weight = max(0.0, 1.0 - avail_weight)
+    denom = avail_weight + shrinkage_lambda * missing_weight
+    if denom <= 1e-12:
+        return None
+    return round(winsorize(weighted_sum / denom), 4)
+
+
 def _empirical_bayes_z_score(
     value: float,
     peers: list[float],
@@ -458,6 +530,10 @@ def _empirical_bayes_z_score(
     k0: float = EB_PRIOR_K0,
 ) -> tuple[float | None, float, str]:
     """Compute winsorized Hierarchical Empirical Bayes Z-score with Bessel (n-1) variance.
+
+    When peer sample size `n >= 4`, peer values are robustly winsorized to
+    `median ± 3.5 * (1.4826 * MAD)` prior to pooling mean and variance so a single
+    distorted multiple (e.g. outlier PE) cannot skew the whole peer distribution.
 
     Returns `(z_score, peer_shrinkage_weight, z_basis)`:
       - When an economic prior `(mu_0, sigma_0)` exists for `signal_basis`:
@@ -472,7 +548,8 @@ def _empirical_bayes_z_score(
     if not math.isfinite(value):
         return None, 0.0, "invalid_value"
     clean = [float(x) for x in peers if x is not None and math.isfinite(float(x))]
-    n = len(clean)
+    pooled = _mad_winsorize_peers(clean)
+    n = len(pooled)
     prior = _resolve_eb_prior(signal_basis)
 
     if prior is not None:
@@ -484,12 +561,12 @@ def _empirical_bayes_z_score(
             z_basis = "eb_prior_only"
         elif n == 1:
             w_peer = 1.0 / (1.0 + k0)
-            mu_post = w_peer * clean[0] + (1.0 - w_peer) * mu_0
+            mu_post = w_peer * pooled[0] + (1.0 - w_peer) * mu_0
             sigma_post = sigma_0
             z_basis = "eb_singleton_prior_shrunk"
         else:
-            x_bar = sum(clean) / n
-            s2 = sum((x - x_bar) ** 2 for x in clean) / (n - 1)
+            x_bar = sum(pooled) / n
+            s2 = sum((x - x_bar) ** 2 for x in pooled) / (n - 1)
             w_peer = n / (n + k0)
             mu_post = (n * x_bar + k0 * mu_0) / (n + k0)
             var_post = ((n - 1) * s2 + k0 * (sigma_0 ** 2)) / ((n - 1) + k0)
@@ -504,8 +581,8 @@ def _empirical_bayes_z_score(
 
     if n < 2:
         return 0.0, 0.0, "peer_singleton_flat"
-    mean_v = sum(clean) / n
-    var = sum((x - mean_v) ** 2 for x in clean) / (n - 1)
+    mean_v = sum(pooled) / n
+    var = sum((x - mean_v) ** 2 for x in pooled) / (n - 1)
     std_v = math.sqrt(var)
     if std_v < 1e-6:
         return 0.0, 1.0, "peer_sample_bessel"
@@ -555,6 +632,8 @@ def _stock_valuation_raw_signal(
     rec: dict[str, Any],
     paradigm: str,
     sovereign_10y_pct: float | None,
+    *,
+    bank_erp_prior_pct: float = BANK_ERP_PRIOR_PCT,
 ) -> tuple[float | None, str]:
     """Extract higher-is-cheaper raw valuation yield/signal strictly from verified fields."""
     pe = _safe_float(rec.get("pe_ttm"))
@@ -572,7 +651,17 @@ def _stock_valuation_raw_signal(
     if paradigm == "banks_pb_rotce":
         rotce = _safe_float(rec.get("rotce_pct"))
         if p_tbv is not None and p_tbv > 0.05 and rotce is not None:
-            ke = DEFAULT_WACC_BY_MARKET.get(str(rec.get("market") or "").lower(), 9.0)
+            effective_rf = (
+                sovereign_10y_pct
+                if sovereign_10y_pct is not None
+                else _safe_float(rec.get("rf_10y_pct"))
+            )
+            rec_erp = _safe_float(rec.get("bank_erp_prior_pct"))
+            ke, _ = _resolve_bank_cost_of_equity(
+                str(rec.get("market") or ""),
+                effective_rf,
+                erp_bank_prior_pct=rec_erp if rec_erp is not None else bank_erp_prior_pct,
+            )
             justified_ptbv = max(0.35, (rotce - 2.0) / max(3.0, ke - 2.0))
             return round((justified_ptbv / p_tbv - 1.0) * 100.0, 3), "p_tbv_vs_rotce_ke"
         if pe is not None and pe > 0.5:
@@ -736,12 +825,25 @@ def _evaluate_guardrails(
     paradigm: str,
     *,
     gold_locked: bool | None = None,
+    forensic_screen: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run hard accounting, balance-sheet, cyclical-peak, and gold red-light guardrails."""
+    """Run hard accounting, compliance, delisting, balance-sheet, cyclical-peak, and gold guardrails."""
     mkt = str(rec.get("market") or "").strip().lower()
     code = str(rec.get("code") or "").strip().upper()
     ckey = _canonical_key(mkt, code)
     norm_code = ckey.split(":", 1)[1] if ":" in ckey else code
+    bare_code = norm_code[:-3] if norm_code.endswith(".HK") else norm_code
+    is_crypto_blocked = (
+        norm_code in CRYPTO_COMPLIANCE_BLOCKED_CODES
+        or bare_code in CRYPTO_COMPLIANCE_BLOCKED_CODES
+        or code in CRYPTO_COMPLIANCE_BLOCKED_CODES
+    )
+    is_delisted_blocked = (
+        norm_code in DELISTED_BLOCKED_CODES
+        or bare_code in DELISTED_BLOCKED_CODES
+        or code in DELISTED_BLOCKED_CODES
+        or (bare_code.isdigit() and bare_code.zfill(5) in DELISTED_BLOCKED_CODES)
+    )
     is_gold_exposed = (
         norm_code in gold_authorization.GOLD_LOCKED_STOCK_CODES
         or ckey in gold_authorization.GOLD_DOSSIER_KEYS
@@ -774,6 +876,14 @@ def _evaluate_guardrails(
     disclosures: list[str] = []
     safety_penalty_z = 0.0
     valuation_z_cap: float | None = None
+
+    # Guardrail 0a: PBOC 银发〔2026〕42号 Crypto-Exposed Equity Compliance Hard Block (COIN / MSTR)
+    if is_crypto_blocked:
+        triggered.append("pboc_2026_42_crypto_compliance_block")
+
+    # Guardrail 0b: Delisted Security Hard Block (00011 / 00011.HK)
+    if is_delisted_blocked:
+        triggered.append("delisted_security_block")
 
     # Guardrail 1: Gold Red-Light Mutex (ZERO new-buy override when active!)
     if is_gold_locked:
@@ -872,11 +982,34 @@ def _evaluate_guardrails(
     if paradigm == "reits_p_affo":
         disclosures.append("reit_noi_growth_double_count_prevented")
 
-    if is_gold_locked:
+    # Guardrail 10: Optional forensic accounting severe alerts (Beneish M / Piotroski F / Altman Z''-EM)
+    forensic_alerts: list[str] = []
+    if isinstance(forensic_screen, Mapping):
+        for alert in forensic_screen.get("severe_alerts") or ():
+            if isinstance(alert, str) and alert not in triggered:
+                triggered.append(alert)
+                forensic_alerts.append(alert)
+        if "beneish_m_score_manipulation_alert" in forensic_alerts:
+            safety_penalty_z -= 1.00
+        if "piotroski_f_score_weak_alert" in forensic_alerts:
+            safety_penalty_z -= 0.75
+        if "altman_z_em_distress_alert" in forensic_alerts:
+            safety_penalty_z -= 0.75
+
+    hard_block = bool(is_crypto_blocked or is_delisted_blocked or is_gold_locked)
+
+    if hard_block:
         severity = "blocked"
     elif any(
         g in triggered
-        for g in ("negative_fcf_guard", "interest_coverage_lt_2x_guard", "cyclical_peak_roe_trap_guard")
+        for g in (
+            "negative_fcf_guard",
+            "interest_coverage_lt_2x_guard",
+            "cyclical_peak_roe_trap_guard",
+            "beneish_m_score_manipulation_alert",
+            "piotroski_f_score_weak_alert",
+            "altman_z_em_distress_alert",
+        )
     ):
         severity = "caution"
     elif triggered:
@@ -885,6 +1018,9 @@ def _evaluate_guardrails(
         severity = "none"
 
     return {
+        "hard_block": hard_block,
+        "crypto_compliance_blocked": is_crypto_blocked,
+        "delisted_blocked": is_delisted_blocked,
         "is_gold_exposed": is_gold_exposed,
         "gold_locked": is_gold_locked,
         "cyclical_peak_trap_triggered": cyclical_peak_guard,
@@ -895,6 +1031,7 @@ def _evaluate_guardrails(
         "roic_below_wacc_triggered": roic_below_wacc,
         "interest_coverage_lt_2x_triggered": low_icov,
         "high_goodwill_pledge_triggered": high_gw_pledge,
+        "forensic_severe_alerts": forensic_alerts,
         "triggered": triggered,
         "disclosures": disclosures,
         "severity": severity,
@@ -919,6 +1056,9 @@ def evaluate_stock_valuation(
     sovereign_10y_pct: float | None = None,
     sovereign_10y_by_market: Mapping[str, float | None] | None = None,
     hk_lers_proxy_10y_pct: float | None = None,
+    shrink_missing_pillars: bool = False,
+    include_forensic: bool = False,
+    bank_erp_prior_pct: float = BANK_ERP_PRIOR_PCT,
 ) -> dict[str, Any]:
     """Evaluate a single stock using its economic paradigm, guardrails, and EB fixed-weight Z-score."""
     mkt = str(record.get("market") or "").strip().lower()
@@ -949,10 +1089,23 @@ def evaluate_stock_valuation(
 
     rf_10y, rf_basis = _resolve_rf(mkt)
 
-    guardrails = _evaluate_guardrails(record, paradigm, gold_locked=gold_locked)
+    forensic_screen: dict[str, Any] | None = None
+    if include_forensic or isinstance(record.get("forensic_inputs"), Mapping):
+        forensic_screen = forensic_stdlib.evaluate_forensic_screen(
+            {**record, "valuation_paradigm": paradigm}
+        )
+
+    guardrails = _evaluate_guardrails(
+        record,
+        paradigm,
+        gold_locked=gold_locked,
+        forensic_screen=forensic_screen,
+    )
 
     # Compute raw signals for target and peer group (strict same-basis pooling!)
-    v_raw, v_basis = _stock_valuation_raw_signal(record, paradigm, rf_10y)
+    v_raw, v_basis = _stock_valuation_raw_signal(
+        record, paradigm, rf_10y, bank_erp_prior_pct=bank_erp_prior_pct
+    )
     q_raw, q_basis = _stock_quality_raw_signal(record, paradigm)
     s_raw, s_basis = _stock_safety_raw_signal(record, paradigm)
 
@@ -962,7 +1115,9 @@ def evaluate_stock_valuation(
     for p in peer_group:
         p_mkt = str(p.get("market") or mkt).strip().lower()
         p_rf, _ = _resolve_rf(p_mkt)
-        pv, pv_basis = _stock_valuation_raw_signal(p, paradigm, p_rf)
+        pv, pv_basis = _stock_valuation_raw_signal(
+            p, paradigm, p_rf, bank_erp_prior_pct=bank_erp_prior_pct
+        )
         pq, pq_basis = _stock_quality_raw_signal(p, paradigm)
         ps, ps_basis = _stock_safety_raw_signal(p, paradigm)
         # Never mix trailing quote, common A/H EPS, or annual earnings multiples.
@@ -1045,9 +1200,12 @@ def evaluate_stock_valuation(
             pillar_count += 1
             shrink_w_sum += weight * pillar_shrink[pillar]
 
+    composite_z_shrunk = compute_shrunk_composite_z(weighted_sum, avail_weight)
     if avail_weight >= 0.40:
-        composite_z: float | None = round(winsorize(weighted_sum / avail_weight), 4)
+        composite_z_unshrunk: float | None = round(winsorize(weighted_sum / avail_weight), 4)
+        composite_z: float | None = composite_z_shrunk if shrink_missing_pillars else composite_z_unshrunk
     else:
+        composite_z_unshrunk = None
         composite_z = None
 
     if avail_weight >= 0.99:
@@ -1071,6 +1229,9 @@ def evaluate_stock_valuation(
         primary_z_basis = "insufficient_data"
 
     # Paradigm-specific analytical diagnostics (e.g. utility after-tax spread, bank TBV check, EB shrinkage)
+    effective_weight_denom = round(
+        avail_weight + MISSING_PILLAR_SHRINKAGE_LAMBDA * max(0.0, 1.0 - avail_weight), 4
+    )
     paradigm_diagnostics: dict[str, Any] = {
         "paradigm_label_zh": PARADIGM_METADATA[paradigm]["label_zh"],
         "valuation_signal_basis": v_basis,
@@ -1081,6 +1242,9 @@ def evaluate_stock_valuation(
         "valuation_sample_size": len(peer_v),
         "peer_shrinkage_weight": peer_shrinkage_weight,
         "z_basis": primary_z_basis,
+        "composite_z_shrunk": composite_z_shrunk,
+        "missing_pillar_shrinkage_lambda": MISSING_PILLAR_SHRINKAGE_LAMBDA,
+        "effective_weight_denominator": effective_weight_denom,
         "pillar_shrinkage_weights": {
             p: round(pillar_shrink[p], 4) for p in COMPOSITE_WEIGHTS if pillar_scores[p] is not None
         },
@@ -1096,6 +1260,15 @@ def evaluate_stock_valuation(
             paradigm_diagnostics["implied_spread_vs_10y_bp"] = round(v_raw * 100.0, 1)
     if paradigm == "banks_pb_rotce":
         paradigm_diagnostics["uses_p_tbv_not_total_pb"] = _safe_float(record.get("p_tbv")) is not None
+        bank_rf = rf_10y if rf_10y is not None else _safe_float(record.get("rf_10y_pct"))
+        rec_erp = _safe_float(record.get("bank_erp_prior_pct"))
+        ke_val, ke_basis = _resolve_bank_cost_of_equity(
+            mkt,
+            bank_rf,
+            erp_bank_prior_pct=rec_erp if rec_erp is not None else bank_erp_prior_pct,
+        )
+        paradigm_diagnostics["bank_ke_pct"] = ke_val
+        paradigm_diagnostics["bank_ke_basis"] = ke_basis
     if paradigm == "cyclical_mid_cycle":
         paradigm_diagnostics["cyclical_peak_intensity"] = guardrails["cyclical_peak_intensity"]
     if paradigm == "saas_rule_of_40":
@@ -1103,9 +1276,13 @@ def evaluate_stock_valuation(
         if r40_eff is not None and dil_applied:
             paradigm_diagnostics["rule_of_40_eff_pct"] = round(r40_eff, 2)
 
-    # Action signal strictly respects gold red-light mutex, guardrails, confidence tiering, & maturity hurdle
+    # Action signal strictly respects compliance/delisted/gold hard blocks, guardrails, confidence & maturity hurdle
     signal_hurdle = 0.75 if paradigm_maturity == "primary_paradigm" else 0.90
-    if guardrails["gold_locked"]:
+    if guardrails["delisted_blocked"]:
+        action_signal = "delisted_blocked"
+    elif guardrails["crypto_compliance_blocked"]:
+        action_signal = "compliance_blocked_crypto"
+    elif guardrails["gold_locked"]:
         action_signal = "gold_red_light_locked_zero_new_buy"
     elif composite_z is None:
         action_signal = "data_pending_neutral"
@@ -1140,7 +1317,7 @@ def evaluate_stock_valuation(
     else:
         action_signal = "fair_value_neutral"
 
-    return {
+    result: dict[str, Any] = {
         "valuation_paradigm": paradigm,
         "model_type": "fixed_weight_economic_z_score",
         "weights": dict(COMPOSITE_WEIGHTS),
@@ -1155,10 +1332,14 @@ def evaluate_stock_valuation(
         "quality_z": qual_z,
         "safety_z": safe_z,
         "composite_z": composite_z,
+        "composite_z_shrunk": composite_z_shrunk,
         "guardrails": guardrails,
         "paradigm_diagnostics": paradigm_diagnostics,
         "action_signal": action_signal,
     }
+    if forensic_screen is not None:
+        result["forensic_screen"] = forensic_screen
+    return result
 
 
 # =============================================================================
@@ -1275,16 +1456,25 @@ def evaluate_etf_valuation(
 
 
 __all__ = [
+    "BANK_ERP_PRIOR_PCT",
+    "BANK_RF_FLOOR_PCT",
     "COMPOSITE_WEIGHTS",
+    "CRYPTO_COMPLIANCE_BLOCKED_CODES",
     "CYCLICAL_PEAK_TRAP_WATCH_CODES",
     "DEFAULT_WACC_BY_MARKET",
+    "DELISTED_BLOCKED_CODES",
     "EB_PRIOR_K0",
+    "MAD_WINSOR_MIN_N",
+    "MAD_WINSOR_SCALE",
+    "MAD_WINSOR_SIGMA_MULT",
+    "MISSING_PILLAR_SHRINKAGE_LAMBDA",
     "PARADIGM_METADATA",
     "PSEUDO_DEFENSIVE_STAPLE_CODES",
     "SIGNAL_BASIS_ECONOMIC_PRIORS",
     "VALID_PARADIGMS",
     "Z_WINSOR_BOUNDS",
     "classify_valuation_paradigm",
+    "compute_shrunk_composite_z",
     "evaluate_etf_valuation",
     "evaluate_stock_valuation",
     "winsorize",

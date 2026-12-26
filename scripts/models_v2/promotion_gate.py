@@ -40,7 +40,7 @@ to `scripts/models_v2/scoring.py` (Single Source of Truth).
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import date, datetime
 import hashlib
 import json
 from typing import Any, Callable, Sequence
@@ -475,8 +475,62 @@ def gate1_pit_canary(report: dict[str, Any]) -> dict[str, Any]:
     if not maturity_ok:
         reasons.append(f"t+h成熟队列未严格执行（enforced={maturity_enforced}, violations={maturity_violations}）")
 
-    passed = (not has_nan_inf) and pit_timestamp_ok and canary_ok and maturity_ok
-    return {
+    # 1d. Optional LLM pretraining knowledge-cutoff anti-memorization check
+    llm_used = report.get("llm_used") is True
+    raw_llm_cutoff = report.get("llm_knowledge_cutoff_date")
+    llm_cutoff_iso: str | None = None
+    llm_leakage_ok = True
+    if llm_used:
+        def _parse_iso_day_strict(val: Any) -> date | None:
+            if isinstance(val, datetime):
+                return val.date()
+            if isinstance(val, date):
+                return val
+            if isinstance(val, str) and len(val.strip()) >= 10:
+                try:
+                    return date.fromisoformat(val.strip()[:10])
+                except ValueError:
+                    return None
+            return None
+
+        cutoff_day = _parse_iso_day_strict(raw_llm_cutoff)
+        if cutoff_day is None:
+            llm_leakage_ok = False
+            reasons.append(
+                f"LLM参与评估但缺少有效的知识截止日期 llm_knowledge_cutoff_date={raw_llm_cutoff!r}，无法排除预训练记忆泄露"
+            )
+        else:
+            llm_cutoff_iso = cutoff_day.isoformat()
+            raw_ev_dates: list[Any] = []
+            if report.get("event_date") is not None:
+                raw_ev_dates.append(report.get("event_date"))
+            if isinstance(report.get("event_dates"), (list, tuple)):
+                raw_ev_dates.extend(report["event_dates"])
+            if not raw_ev_dates and isinstance(timestamps, (list, tuple)):
+                for pair in timestamps:
+                    if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                        raw_ev_dates.append(pair[1])
+            if not raw_ev_dates:
+                llm_leakage_ok = False
+                reasons.append("LLM参与评估但缺少待核事件日期 event_date，拒绝放行")
+            else:
+                leaked_days: list[str] = []
+                for ev_raw in raw_ev_dates:
+                    ev_day = _parse_iso_day_strict(ev_raw)
+                    if ev_day is None:
+                        llm_leakage_ok = False
+                        reasons.append(f"LLM评估事件日期非法：{ev_raw!r}")
+                        break
+                    if ev_day <= cutoff_day:
+                        leaked_days.append(ev_day.isoformat())
+                if leaked_days:
+                    llm_leakage_ok = False
+                    reasons.append(
+                        f"疑似LLM预训练记忆泄露：事件日期 {leaked_days[0]} <= 知识截止日 {llm_cutoff_iso}（共{len(leaked_days)}条），强制阻断"
+                    )
+
+    passed = (not has_nan_inf) and pit_timestamp_ok and canary_ok and maturity_ok and llm_leakage_ok
+    out_g1: dict[str, Any] = {
         "gate": "G1_pit_canary",
         "passed": passed,
         "has_nan_inf": has_nan_inf,
@@ -486,6 +540,11 @@ def gate1_pit_canary(report: dict[str, Any]) -> dict[str, Any]:
         "maturity_violations": maturity_violations,
         "reasons": reasons,
     }
+    if llm_used or raw_llm_cutoff is not None:
+        out_g1["llm_used"] = llm_used
+        out_g1["llm_knowledge_cutoff_date"] = llm_cutoff_iso
+        out_g1["llm_leakage_ok"] = llm_leakage_ok
+    return out_g1
 
 
 def gate2_effective_sample_and_regimes(report: dict[str, Any]) -> dict[str, Any]:

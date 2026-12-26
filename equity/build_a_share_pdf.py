@@ -16,6 +16,7 @@ from pdf_common import (
     missing_chart_data,
     BASE_DIR,
     clean_svg_text,
+    darken_text_hex,
     norm_chart_title as _norm_chart_title,
     sanitize_hex_color,
     sanitize_svg_anchor,
@@ -36,6 +37,8 @@ _A2_WARM_COLORS = frozenset({
     "#9f2326", "#c94a4a", "#dc5c4b", "#e67e22", "#f0934b",
 })
 
+# LEGACY_STATIC_FALLBACK_WARNING: 以下为 2026-11 历史静态退化兜底坐标与估值样本，
+# 仅供无本期 chart_live.a7.points 时保持旧版渲染不崩，严禁当作最新实时行情使用。
 DEFAULT_A7_POINTS = [
     ("招商银行 7.2x(A折H)",  76, 114, "g", "#009E73",  8,   3, "start"),
     ("工商银行 8.5x",        96, 148, "g", "#009E73",  0,  15, "middle"),
@@ -140,7 +143,7 @@ def svg_chart_a1_cycles(meta_override: dict | None = None) -> str:
     for val in [2000, 3000, 4000, 5000, 6000]:
         y = y_p(val)
         grid += f'<line x1="60" y1="{y}" x2="834" y2="{y}" stroke="#f1f5f9" stroke-width="1"/>'
-        grid += f'<text x="53" y="{y+4}" text-anchor="end" font-size="10.0" fill="#64748b">{val:,}</text>'
+        grid += f'<text x="53" y="{y+4}" text-anchor="end" font-size="10.0" fill="#475569">{val:,}</text>'
 
     halo = 'paint-order="stroke" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round"'
     nodes = ""
@@ -160,14 +163,19 @@ def svg_chart_a1_cycles(meta_override: dict | None = None) -> str:
         elif idx == 4:
             nodes += f'<text x="{x-7}" y="{y3+3}" text-anchor="end" font-size="9.2" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
         elif idx == 6:
-            nodes += f'<text x="{x}" y="{y3-10}" text-anchor="middle" font-size="9.0" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
+            y_3514 = round(min(y3 - 26.0, y_300_200w - 6.0), 1)
+            nodes += (
+                f'<line x1="{x}" y1="{y3-5}" x2="{x+1}" y2="{y_3514+3}" '
+                'stroke="#0072B2" stroke-width="0.9" stroke-dasharray="2,2" opacity="0.78"/>'
+            )
+            nodes += f'<text x="{x+1}" y="{y_3514}" text-anchor="middle" font-size="9.0" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
         elif idx == 8:
             nodes += f'<text x="{x+7}" y="{y3+3}" text-anchor="start" font-size="9.6" fill="#0072B2" font-weight="800" {halo}>{c3:,.0f}</text>'
         else:
             nodes += f'<text x="{x}" y="{y3-10}" text-anchor="middle" font-size="9.4" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
 
         if idx == 0:
-            nodes += f'<text x="{x-4}" y="{ys+15}" text-anchor="middle" font-size="9.0" fill="#b45309" font-weight="600" {halo}>{ss:,.0f}</text>'
+            nodes += f'<text x="{x+12}" y="{ys+4}" text-anchor="start" font-size="9.0" fill="#b45309" font-weight="600" {halo}>{ss:,.0f}</text>'
         elif idx in (1, 2, 4, 6):
             nodes += f'<text x="{x}" y="{ys+15}" text-anchor="middle" font-size="9.0" fill="#b45309" font-weight="600" {halo}>{ss:,.0f}</text>'
         elif idx == 7:
@@ -193,7 +201,7 @@ def svg_chart_a1_cycles(meta_override: dict | None = None) -> str:
         <rect x="136" y="{y_300_200w-21}" width="218" height="17" fill="#fef2f2" fill-opacity="0.96" stroke="#fca5a5" stroke-width="0.8" rx="3"/>
         <text x="245" y="{y_300_200w-9}" text-anchor="middle" font-size="9.0" fill="#b91c1c" font-weight="700">{c3_tag}</text>
         <rect x="122" y="{y_sse_200w+5}" width="180" height="17" fill="#ecfdf5" fill-opacity="0.96" stroke="#86efac" stroke-width="0.8" rx="3"/>
-        <text x="212" y="{y_sse_200w+17}" text-anchor="middle" font-size="9.0" fill="#047857" font-weight="700">{sse_tag}</text>
+        <text x="212" y="{y_sse_200w+17}" text-anchor="middle" font-size="9.0" fill="#065f46" font-weight="700">{sse_tag}</text>
         {nodes}
         <rect x="64" y="10" width="14" height="4.5" fill="#0072B2"/>
         <text x="83" y="16" font-size="10.0" fill="#1e293b" font-weight="600">沪深 300（本期 {c3_now:,.0f}，较 2026.06 参考点 {dd_pct:+.1f}%）</text>
@@ -249,19 +257,20 @@ def svg_chart_a2_split_and_futures(meta_override: dict | None = None) -> str:
             col = "#c2410c"
         elif pct < 0 and col.lower() in _A2_WARM_COLORS:
             col = "#0f766e"
+        txt_col = col if abs(pct) < 1e-9 else darken_text_hex(col)
         y = 44 + i * step_y
         left += f'<text x="142" y="{y+12}" text-anchor="end" font-size="9.3" fill="#1e293b" font-weight="600">{html_mod.escape(clean_svg_text(str(name)))}</text>'
         if abs(pct) < 1e-9:
             left += f'<rect x="{x0}" y="{y+1}" width="2.0" height="13.5" fill="{col}" opacity="0.86" rx="1"/>'
-            left += f'<text x="{x0+7}" y="{y+12}" font-size="9.0" fill="{col}" font-weight="700">0.00%</text>'
+            left += f'<text x="{x0+7}" y="{y+12}" font-size="9.0" fill="{txt_col}" font-weight="700">0.00%</text>'
         elif pct > 0:
             w = max(round(pct * px_per_pct, 1), 2.0)
             left += f'<rect x="{x0}" y="{y+1}" width="{w}" height="13.5" fill="{col}" opacity="0.86" rx="2.5"/>'
-            left += f'<text x="{x0+w+5}" y="{y+12}" font-size="9.0" fill="{col}" font-weight="700">▲+{pct:.2f}%</text>'
+            left += f'<text x="{x0+w+5}" y="{y+12}" font-size="9.0" fill="{txt_col}" font-weight="700">▲+{pct:.2f}%</text>'
         else:
             w = max(round(abs(pct) * px_per_pct, 1), 2.0)
             left += f'<rect x="{x0-w}" y="{y+1}" width="{w}" height="13.5" fill="{col}" opacity="0.86" rx="2.5"/>'
-            left += f'<text x="{x0+6}" y="{y+12}" font-size="9.0" fill="{col}" font-weight="700">▼{pct:.2f}%</text>'
+            left += f'<text x="{x0+6}" y="{y+12}" font-size="9.0" fill="{txt_col}" font-weight="700">▼{pct:.2f}%</text>'
 
     right = ""
     for i, item in enumerate(futs[:4]):
@@ -286,7 +295,7 @@ def svg_chart_a2_split_and_futures(meta_override: dict | None = None) -> str:
         right += f'<rect x="440" y="{y}" width="396" height="53" fill="{bg}" stroke="{col}" stroke-width="1.1" rx="5"/>'
         right += f'<text x="450" y="{y+16}" font-size="9.4" fill="#0f172a" font-weight="700">{html_mod.escape(clean_svg_text(str(nm)))}</text>'
         right += f'<text x="828" y="{y+16}" text-anchor="end" font-size="9.0" fill="#475569">{ann_lbl}</text>'
-        right += f'<text x="450" y="{y+32}" font-size="9.0" fill="{col}" font-weight="700">{html_mod.escape(clean_svg_text(str(headline)))}</text>'
+        right += f'<text x="450" y="{y+32}" font-size="9.0" fill="{darken_text_hex(col)}" font-weight="700">{html_mod.escape(clean_svg_text(str(headline)))}</text>'
         right += f'<text x="450" y="{y+46}" font-size="9.0" fill="#475569">{html_mod.escape(clean_svg_text(str(sub)))}</text>'
 
     return f'''
@@ -349,7 +358,7 @@ def svg_chart_a3_macro_k_split(meta_override: dict | None = None) -> str:
         y = 46 + i * 39
         rows_c += f'<rect x="14" y="{y}" width="404" height="33" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9" rx="4"/>'
         rows_c += f'<text x="22" y="{y+14}" font-size="9.3" fill="#1e293b" font-weight="700">{html_mod.escape(clean_svg_text(str(k)))}</text>'
-        rows_c += f'<text x="22" y="{y+27}" font-size="9.0" fill="#64748b">{html_mod.escape(clean_svg_text(str(sub)))}</text>'
+        rows_c += f'<text x="22" y="{y+27}" font-size="9.0" fill="#475569">{html_mod.escape(clean_svg_text(str(sub)))}</text>'
         rows_c += f'<text x="410" y="{y+18}" text-anchor="end" font-size="9.4" fill="#b45309" font-weight="800">{html_mod.escape(clean_svg_text(str(v)))}</text>'
 
     rows_h = ""
@@ -358,8 +367,8 @@ def svg_chart_a3_macro_k_split(meta_override: dict | None = None) -> str:
         y = 46 + i * 39
         rows_h += f'<rect x="432" y="{y}" width="404" height="33" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="0.9" rx="4"/>'
         rows_h += f'<text x="440" y="{y+14}" font-size="9.3" fill="#064e3b" font-weight="700">{html_mod.escape(clean_svg_text(str(k)))}</text>'
-        rows_h += f'<text x="440" y="{y+27}" font-size="9.0" fill="#047857">{html_mod.escape(clean_svg_text(str(sub)))}</text>'
-        rows_h += f'<text x="828" y="{y+18}" text-anchor="end" font-size="9.4" fill="#009E73" font-weight="800">{html_mod.escape(clean_svg_text(str(v)))}</text>'
+        rows_h += f'<text x="440" y="{y+27}" font-size="9.0" fill="#065f46">{html_mod.escape(clean_svg_text(str(sub)))}</text>'
+        rows_h += f'<text x="828" y="{y+18}" text-anchor="end" font-size="9.4" fill="#007a59" font-weight="800">{html_mod.escape(clean_svg_text(str(v)))}</text>'
 
     return f'''
     <div class="chart-box">
@@ -369,7 +378,7 @@ def svg_chart_a3_macro_k_split(meta_override: dict | None = None) -> str:
         <rect x="0" y="0" width="850" height="284" fill="#ffffff" rx="6"/>
         <rect x="14" y="10" width="404" height="26" fill="#475569" rx="4"/>
         <text x="216" y="27" text-anchor="middle" font-size="9.8" fill="#ffffff" font-weight="700">▼ 偏冷的一面：传统内需与财政承压（封顶全面普涨）</text>
-        <rect x="432" y="10" width="404" height="26" fill="#009E73" rx="4"/>
+        <rect x="432" y="10" width="404" height="26" fill="#007a59" rx="4"/>
         <text x="634" y="27" text-anchor="middle" font-size="9.8" fill="#ffffff" font-weight="700">▲ 偏热的一面：硬科技业绩爆发 + 央行/长钱托底</text>
         {rows_c}
         {rows_h}
@@ -420,15 +429,16 @@ def svg_chart_a4_clock(meta_override: dict | None = None) -> str:
         cx, cw, arrow_col = card_specs[idx]
         hdr = html_mod.escape(clean_svg_text(str(c.get("header", ""))))
         col = sanitize_hex_color(c.get("color"), "#ea580c")
+        hdr_bg = darken_text_hex(col)
         bg = sanitize_hex_color(c.get("bg"), "#fff7ed")
         bd = sanitize_hex_color(c.get("border"), col)
         cards_svg += f'<rect x="{cx}" y="34" width="{cw}" height="102" fill="{bg}" stroke="{bd}" stroke-width="1.4" rx="5"/>'
-        cards_svg += f'<rect x="{cx}" y="34" width="{cw}" height="22" fill="{col}" rx="4"/>'
+        cards_svg += f'<rect x="{cx}" y="34" width="{cw}" height="22" fill="{hdr_bg}" rx="4"/>'
         cards_svg += f'<text x="{cx + cw/2}" y="49" text-anchor="middle" font-size="9.2" fill="#ffffff" font-weight="700">{hdr}</text>'
         ys = [72, 87, 102, 120]
         for j, it in enumerate(c.get("items", [])[:4]):
             if isinstance(it, (list, tuple)):
-                txt, tc, bold = str(it[0]), sanitize_hex_color(it[1], "#1e293b"), bool(it[2])
+                txt, tc, bold = str(it[0]), darken_text_hex(it[1], "#1e293b"), bool(it[2])
             else:
                 txt, tc, bold = str(it), "#1e293b", False
             fw = "700" if bold else "500"
@@ -481,28 +491,29 @@ def svg_chart_a5_targets_and_math(meta_override: dict | None = None) -> str:
 
     x_now = x_c(c3_now)
     left = f'<line x1="{x_now}" y1="42" x2="{x_now}" y2="210" stroke="#D55E00" stroke-width="1.5" stroke-dasharray="4,3"/>'
-    left += f'<text x="{x_now}" y="36" text-anchor="middle" font-size="9.0" fill="#D55E00" font-weight="700">{as_short} {c3_now:,}</text>'
+    left += f'<text x="{x_now}" y="36" text-anchor="middle" font-size="9.0" fill="#b54900" font-weight="700">{as_short} {c3_now:,}</text>'
     for v in [3500, 4000, 4500, 5000]:
         xv = x_c(v)
         left += f'<line x1="{xv}" y1="44" x2="{xv}" y2="210" stroke="#f1f5f9" stroke-width="1"/>'
-        left += f'<text x="{xv}" y="224" text-anchor="middle" font-size="9.0" fill="#64748b">{v:,}</text>'
+        left += f'<text x="{xv}" y="224" text-anchor="middle" font-size="9.0" fill="#475569">{v:,}</text>'
 
     for i, (nm, lo, hi, mid, col) in enumerate(bands):
         y = 52 + i * 26.5
         x1, x2, xm = x_c(lo), x_c(hi), x_c(mid)
         pct = ((mid - c3_now) / max(1.0, float(c3_now))) * 100.0
+        txt_col = darken_text_hex(col)
         left += f'<text x="169" y="{y+10}" text-anchor="end" font-size="9.0" fill="#1e293b" font-weight="600">{nm}</text>'
         left += f'<line x1="{x1}" y1="{y+6}" x2="{x2}" y2="{y+6}" stroke="{col}" stroke-width="5.0" opacity="0.28" stroke-linecap="round"/>'
         left += f'<circle cx="{xm}" cy="{y+6}" r="4.0" fill="{col}"/>'
         lbl = f"{mid:,} ({pct:+.0f}%)"
         if i == 0:
-            left += f'<text x="{xm}" y="{y-2}" text-anchor="middle" font-size="9.0" fill="{col}" font-weight="700">{lbl}</text>'
+            left += f'<text x="{xm}" y="{y-2}" text-anchor="middle" font-size="9.0" fill="{txt_col}" font-weight="700">{lbl}</text>'
         else:
-            left += f'<text x="{x2+5}" y="{y+9.5}" font-size="9.0" fill="{col}" font-weight="700">{lbl}</text>'
+            left += f'<text x="{x2+5}" y="{y+9.5}" font-size="9.0" fill="{txt_col}" font-weight="700">{lbl}</text>'
 
     cards = [
-        ("2006–2026.11 年化收益（含2026回调）", "纯股债 7.65%", "加15%黄金 8.12%", "相差 0.47 个百分点", "#009E73"),
-        ("2006–2025 长期年化收益", "纯股债 8.21%", "加15%黄金 8.89%", "相差 0.68 个百分点", "#009E73"),
+        ("2006–2026.11 年化收益（含2026回调）", "纯股债 7.65%", "加15%黄金 8.12%", "相差 0.47 个百分点", "#007a59"),
+        ("2006–2025 长期年化收益", "纯股债 8.21%", "加15%黄金 8.89%", "相差 0.68 个百分点", "#007a59"),
         ("历史上最惨一年跌了多少（越少越好）", "纯股债 -21.2%", "加15%黄金 -18.3%", "相差约 3 个百分点", "#0072B2"),
         ("每承担 1 份波动换来的回报（性价比）", "纯股债 0.349", "加15%黄金 0.391", "综合性价比 +12%", "#7c3aed"),
     ]
@@ -512,7 +523,7 @@ def svg_chart_a5_targets_and_math(meta_override: dict | None = None) -> str:
         right += f'<rect x="466" y="{y}" width="370" height="39" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9" rx="5"/>'
         right += f'<text x="476" y="{y+15}" font-size="9.0" fill="#0f172a" font-weight="700">{title_c}</text>'
         right += f'<text x="826" y="{y+15}" text-anchor="end" font-size="9.0" fill="{col}" font-weight="700">{badge}</text>'
-        right += f'<text x="476" y="{y+31}" font-size="9.0" fill="#64748b">{v1}  →  <tspan fill="{col}" font-weight="800">{v2}</tspan></text>'
+        right += f'<text x="476" y="{y+31}" font-size="9.0" fill="#475569">{v1}  →  <tspan fill="{col}" font-weight="800">{v2}</tspan></text>'
 
     title_a5 = _norm_chart_title("原刊对 2027 年的沪深 300 情景估计与历史组合比较")
     return f'''
@@ -574,8 +585,9 @@ def svg_chart_a6_sector_heatmap(meta_override: dict | None = None) -> str:
         if pct >= 0:
             w = max(round(pct * px_pct, 1), 2.0)
             col = "#c94a4a" if pct >= 2.5 else "#e67e22"
+            txt_col = "#b91c1c" if pct >= 2.5 else "#b45309"
             bars += f'<rect x="{x_pct0}" y="{y+1.5}" width="{w}" height="13" fill="{col}" opacity="0.86" rx="2"/>'
-            bars += f'<text x="{x_pct0+w+5}" y="{y+12.5}" font-size="9.0" fill="{col}" font-weight="700">▲+{pct:.2f}%</text>'
+            bars += f'<text x="{x_pct0+w+5}" y="{y+12.5}" font-size="9.0" fill="{txt_col}" font-weight="700">▲+{pct:.2f}%</text>'
         else:
             w = max(round(abs(pct) * px_pct, 1), 2.0)
             bars += f'<rect x="{x_pct0-w}" y="{y+1.5}" width="{w}" height="13" fill="#0f766e" opacity="0.86" rx="2"/>'
@@ -592,7 +604,7 @@ def svg_chart_a6_sector_heatmap(meta_override: dict | None = None) -> str:
         else:
             wf = max(round(abs(flw) * px_flw, 1), 2.0)
             bars += f'<rect x="{x_flw0-wf}" y="{y+1.5}" width="{wf}" height="13" fill="#64748b" opacity="0.85" rx="2"/>'
-            bars += f'<text x="{x_flw0+5}" y="{y+12.5}" font-size="9.0" fill="#64748b" font-weight="700">{flw:.1f}亿</text>'
+            bars += f'<text x="{x_flw0+5}" y="{y+12.5}" font-size="9.0" fill="#475569" font-weight="700">{flw:.1f}亿</text>'
 
     axes = (
         f'<line x1="442" y1="10" x2="442" y2="{svg_h-12}" stroke="#e2e8f0" stroke-width="1.2"/>'
@@ -662,9 +674,10 @@ def svg_chart_a7_stock_quadrant(meta_override: dict | None = None) -> str:
     for item in pts:
         nm, x, y, sh, col_raw, dx, dy, anc_raw = item
         col = sanitize_hex_color(col_raw, "#334155")
+        txt_col = darken_text_hex(col)
         anc = sanitize_svg_anchor(anc_raw, "start")
         dots += svg_shape(str(sh), float(x), float(y), col)
-        dots += f'<text x="{float(x)+float(dx)}" y="{float(y)+float(dy)}" text-anchor="{anc}" font-size="9.0" fill="{col}" font-weight="700">{html_mod.escape(clean_svg_text(str(nm)))}</text>'
+        dots += f'<text x="{float(x)+float(dx)}" y="{float(y)+float(dy)}" text-anchor="{anc}" font-size="9.0" fill="{txt_col}" font-weight="700">{html_mod.escape(clean_svg_text(str(nm)))}</text>'
 
     return f'''
     <div class="chart-box">
@@ -689,7 +702,7 @@ def svg_chart_a7_stock_quadrant(meta_override: dict | None = None) -> str:
         <text x="824" y="292" text-anchor="end" font-size="9.0" fill="#b91c1c" font-weight="600">极贵/泡沫（100–500 倍）→</text>
         {dots}
         <rect x="34" y="300" width="800" height="18" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.7" rx="3"/>
-        <text x="434" y="313" text-anchor="middle" font-size="9.0" fill="#334155" font-weight="600">图例：<tspan fill="#009E73" font-weight="800">●</tspan> 当下底座（可逢低配） ｜ <tspan fill="#0072B2" font-weight="800">◆</tspan> 未来主攻（已上锁，等转绿/回调） ｜ <tspan fill="#D97706" font-weight="800">▲</tspan> 分歧观察 ｜ <tspan fill="#D55E00" font-weight="800">×</tspan> 高危回避（不碰）</text>
+        <text x="434" y="313" text-anchor="middle" font-size="9.0" fill="#334155" font-weight="600">图例：<tspan fill="#007a59" font-weight="800">●</tspan> 当下底座（可逢低配） ｜ <tspan fill="#0072B2" font-weight="800">◆</tspan> 未来主攻（已上锁，等转绿/回调） ｜ <tspan fill="#b45309" font-weight="800">▲</tspan> 分歧观察 ｜ <tspan fill="#b54900" font-weight="800">×</tspan> 高危回避（不碰）</text>
       </svg>
       <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>{takeaway_a7}</div>
       <div class="chart-note">{note_a7}</div>

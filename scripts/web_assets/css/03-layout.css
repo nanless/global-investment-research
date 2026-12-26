@@ -430,6 +430,70 @@ body.tool-page .subnav-bar { position: static; }
 .watch-drawer-remove { flex-shrink: 0; }
 .watch-drawer-foot { display: flex; justify-content: flex-end; padding-top: 8px; border-top: 1px solid var(--border); }
 .watch-drawer-empty { padding: 28px 16px; }
+/* Watchlist Drawer Dual Tabs (Holdings | X-Ray) */
+.watch-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.watch-tab-btn {
+  flex: 1 1 0;
+  appearance: none;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.watch-tab-btn:hover { color: var(--ink); border-color: var(--border-strong); }
+.watch-tab-btn.active,
+.watch-tab-btn[aria-selected="true"] {
+  background: var(--link);
+  border-color: var(--link);
+  color: #ffffff;
+  font-weight: 700;
+}
+[data-theme="dark"] .watch-tab-btn.active,
+[data-theme="dark"] .watch-tab-btn[aria-selected="true"] {
+  background: var(--link);
+  border-color: var(--link);
+  color: #0b1220;
+  font-weight: 700;
+}
+.watch-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.watch-tab-panel[hidden] { display: none; }
+/* Global Gold Authorization Expiry Banner */
+[data-gold-expiry] {
+  margin: 0 0 14px 0;
+  padding: 9px 14px;
+  border: 1px solid var(--st-amber-brd);
+  border-left: 3px solid var(--st-amber);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface);
+  color: var(--st-amber-txt);
+  font-size: calc(13px * var(--read-scale, 1));
+  font-weight: 650;
+  line-height: 1.55;
+}
+[data-theme="dark"] [data-gold-expiry] {
+  background: var(--surface-warm);
+  border-color: var(--st-amber-brd);
+  border-left-color: #fbbf24;
+  color: #fde68a;
+}
 .drawer-head {
   display: flex;
   align-items: center;
@@ -500,9 +564,16 @@ body.tool-page .subnav-bar { position: static; }
 .page-main {
   flex: 1 0 auto;
   width: 100%;
+  min-width: 0;
   max-width: 1240px;
   margin: 0 auto;
   padding: 22px 20px 64px 20px;
+}
+body:has(.kline-terminal-grid) .page-main {
+  padding-top: 10px;
+}
+body:has(#scr-view-pool) .page-main {
+  padding-top: 12px;
 }
 .sec-head {
   display: flex;
@@ -525,5 +596,5 @@ body.tool-page .subnav-bar { position: static; }
   gap: 8px;
   letter-spacing: -0.01em;
 }
-.sec-sub { font-size: 12.5px; color: var(--ink-3); }
+.sec-sub { font-size: calc(12.5px * var(--read-scale, 1)); color: var(--ink-3); }
 }

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from . import promotion_gate
+from .quant_recipes_stdlib import fit_causal_jump_model, sliced_wasserstein_shift
 
 if __package__ and "." in __package__:
     from ..gir_core.gold_authorization import gold_snapshot_time
@@ -787,6 +788,7 @@ __all__ = [
     "PBOC_42_BTC_NOTICE", "SPDR_11_CODES", "build_regime_axes_from_repo",
     "build_track_governance_block", "compute_global_regime_axes",
     "compute_pit_percentile", "compute_ratio_return_pct",
-    "compute_spdr_11_realized_corr", "compute_spx_tlt_corr", "promotion_gate",
-    "summarize_regime_axes",
+    "compute_spdr_11_realized_corr", "compute_spx_tlt_corr",
+    "fit_causal_jump_model", "promotion_gate",
+    "sliced_wasserstein_shift", "summarize_regime_axes",
 ]

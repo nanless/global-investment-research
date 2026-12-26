@@ -38,6 +38,54 @@ else:
 NOTES = Path("equity/state/research_notes")
 EVENT_SOURCES = Path("equity/state/event_sources")
 NOTE_CAS_REQUIRED_FROM = "2026-12-17-0000-cross-market"
+NOTE_DARK_SHELL_FROM = "2026-12-26-0000-cross-market"
+_NOTE_THEME_INIT_SCRIPT = (
+    "<script>(function(){try{"
+    "var t=localStorage.getItem('gir_theme');"
+    "if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}"
+    "document.documentElement.setAttribute('data-theme',t);"
+    "var m=document.querySelector('meta[name=\"theme-color\"]');"
+    "if(m){m.setAttribute('content',t==='dark'?'#0f131a':'#f6f3ec');}"
+    "var rs=parseFloat(localStorage.getItem('gir_read_scale')||'');"
+    "if(isFinite(rs)&&rs>=0.88&&rs<=1.24){document.documentElement.style.setProperty('--read-scale',rs.toFixed(2));}"
+    "}catch(e){}})();</script>"
+)
+_NOTE_MINI_HEADER = (
+    '<header class="site-header no-print"><div class="header-inner">'
+    '<a class="brand-link" href="../index.html"><span class="brand-text"><span class="brand-title">全球投研</span>'
+    '<span class="brand-sub">专项研究</span></span></a>'
+    '<nav class="main-nav" aria-label="专项研究快捷导航">'
+    '<a class="nav-pill" href="../index.html">总览</a>'
+    '<a class="nav-pill" href="../archive.html#research-archive">研报档案</a>'
+    '<a class="nav-pill" href="../scorecard.html">记分卡</a>'
+    '</nav>'
+    '<div class="header-controls">'
+    '<div class="ctrl-seg">'
+    '<button type="button" class="ctrl-btn" id="font-dec" aria-label="缩小字号">A-</button>'
+    '<button type="button" class="ctrl-btn" id="font-inc" aria-label="放大字号">A+</button>'
+    '</div>'
+    '<button type="button" class="ctrl-btn ctrl-theme" id="theme-toggle" aria-label="切换深浅色模式">深浅</button>'
+    '</div></div></header>'
+)
+_NOTE_MINI_SCRIPT = (
+    "<script>(function(){try{"
+    "var tb=document.getElementById('theme-toggle');"
+    "if(tb){tb.addEventListener('click',function(){"
+    "var cur=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';"
+    "document.documentElement.setAttribute('data-theme',cur);"
+    "try{localStorage.setItem('gir_theme',cur);}catch(e){}"
+    "var m=document.querySelector('meta[name=\"theme-color\"]');"
+    "if(m){m.setAttribute('content',cur==='dark'?'#0f131a':'#f6f3ec');}"
+    "});}"
+    "function stepScale(d){var cur=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--read-scale'))||1;"
+    "var nxt=Math.max(0.88,Math.min(1.24,Math.round((cur+d)*100)/100));"
+    "document.documentElement.style.setProperty('--read-scale',nxt.toFixed(2));"
+    "try{localStorage.setItem('gir_read_scale',nxt.toFixed(2));}catch(e){}}"
+    "var dec=document.getElementById('font-dec'),inc=document.getElementById('font-inc');"
+    "if(dec){dec.addEventListener('click',function(){stepScale(-0.08);});}"
+    "if(inc){inc.addEventListener('click',function(){stepScale(0.08);});}"
+    "}catch(e){}})();</script>"
+)
 LEGACY_URL_EXEMPT_KEYS = frozenset({
     "2026-12-16-0115-cross-market",
     "2026-12-16-0200-cross-market",
@@ -178,13 +226,27 @@ def render(draft):
     key_str = at.strftime("%Y-%m-%d-%H%M-cross-market")
     is_legacy = key_str in LEGACY_URL_EXEMPT_KEYS
     require_published = key_str >= NOTE_CAS_REQUIRED_FROM
+    use_dark_shell = key_str >= NOTE_DARK_SHELL_FROM
     summary = escape(draft["summary"])
-    pieces = [f"""<!doctype html>
+    if use_dark_shell:
+        head_open = f"""<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{title}</title><meta name="description" content="{summary}">
+<meta name="theme-color" content="#f6f3ec">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+{_NOTE_THEME_INIT_SCRIPT}
+<link rel="stylesheet" href="../assets/app.css"></head><body class="special-report">
+{_NOTE_MINI_HEADER}
+<main class="special-page">"""
+    else:
+        head_open = f"""<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{title}</title><meta name="description" content="{summary}">
 <link rel="stylesheet" href="../assets/app.css"></head><body class="special-report">
-<main class="special-page">
+<main class="special-page">"""
+    pieces = [f"""{head_open}
 <nav aria-label="研报导航"><a href="../index.html">全球投研</a><a href="../archive.html">研报档案</a><a href="../scorecard.html">判断复盘</a></nav>
 <header id="start"><div>跨市观察　·　北京时间 <time datetime="{at.isoformat()}">{at:%Y年%m月%d日 %H:%M}</time></div>
 <h1>{title}</h1><p>{summary}</p><dl>"""]
@@ -217,7 +279,7 @@ def render(draft):
     pieces.append(f'<article id="criteria"><h2>哪些情况需要重评</h2><p>{escape(draft["invalidation"])}</p>'
                   '<p>这份专题单独记录盘中变化。未收盘数据仍会变化，历史预算仅供复盘，'
                   '不延长此前的交易授权。阅读时请先核对时间、交易状态、费用和已有持仓。</p>'
-                  '<a href="../index.html">返回六市场总览</a></article></main></body></html>\n')
+                  f'<a href="../index.html">返回六市场总览</a></article></main>{_NOTE_MINI_SCRIPT if use_dark_shell else ""}</body></html>\n')
     return clean_reader_html("\n".join(pieces))
 
 

@@ -719,8 +719,19 @@ def _render_promotion_and_gold_dual_track_strip(
         f'data-promotion-gate="{esc(dir_mode)}" '
         f'data-promotion-promoted="{"true" if promoted_bool else "false"}" '
         f'data-gold-dual-track-mutex="{"1" if gold_blocked else "0"}" '
-        f'aria-label="模型实证晋级门禁与黄金双轨风控状态">'
-        '<div class="rt-kpi-grid">'
+        f'aria-label="模型实证晋级门禁与黄金双轨风控状态" '
+        f'style="padding:10px 14px;margin:8px 0;">'
+        '<details>'
+        '<summary style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer;list-style:none;">'
+        '<span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;">'
+        f'<strong>🛡️ 模型门禁</strong><span class="status-chip {pg_chip_cls}">{esc(pg_chip_txt)}</span>'
+        '<span class="sec-sub">·</span>'
+        f'<strong>🥇 黄金双轨</strong><span class="status-chip {g_chip_cls}">{esc(g_chip_txt)}</span>'
+        f'<span class="sec-sub">{esc(g_val_txt)}</span>'
+        '</span>'
+        '<span class="sec-sub">展开规则与诊断明细 ▾</span>'
+        '</summary>'
+        '<div class="rt-kpi-grid" style="margin-top:10px;">'
         '<div class="rt-kpi-card">'
         '<div class="rt-kpi-top"><span>🛡️ 量化实证晋级门禁（防过拟合）</span>'
         f'<span class="status-chip {pg_chip_cls}">{esc(pg_chip_txt)}</span></div>'
@@ -734,6 +745,7 @@ def _render_promotion_and_gold_dual_track_strip(
         f'<div class="sec-sub">{esc(g_sub_txt)}</div>'
         "</div>"
         "</div>"
+        "</details>"
         "</section>"
     )
 
@@ -4387,7 +4399,7 @@ _CHANNEL_ROLE_GROUPS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ),
     (
         "alt_hnw",
-        "第四层 · 实体租金、非金大宗与合格投资者渠道",
+        "第四层 · 实物黄金、非金大宗与合格投资者渠道",
         "公募 REITs · 抗通胀商品卫星 · 合格投资者门槛（REITs / 非金商品 / 私募信托）",
         ("c_reits", "commodity_etfs", "private_funds_trust"),
     ),
@@ -4404,6 +4416,8 @@ def _resolve_channel_summary_text(
     """Resolve consistent live/pre-open channel summary across index.html, channels.html, and channels/<id>.html."""
     base = channel_summary_zh(score_row)
     if not isinstance(score_row, dict) or score_row.get("score_available") is not False:
+        if (eq_state is not None or channels_data is not None) and "本班" in base:
+            base = base.replace("本班", "本期")
         return base
     if cid == "reverse_repo" and "逆回购报价待核" in base and isinstance(eq_state, dict):
         rb_cn = ((eq_state.get("rates_bonds_core") or {}).get("cn_rates") or {})
@@ -4673,7 +4687,7 @@ def _short_live_pill(label: str, max_len: int = 28) -> str:
 
 
 def _compact_etf_cell_text(raw: Any) -> str:
-    """Trim trailing historical appendix (`往期观察（见原日期）…`) from compact ETF table cells while preserving full modal copy."""
+    """Trim trailing historical appendix and boilerplate PCF/T+1 disclosure disclaimers from compact ETF table cells."""
     s = str(raw or "").strip()
     if not s:
         return ""
@@ -4681,8 +4695,59 @@ def _compact_etf_cell_text(raw: Any) -> str:
     if idx > 0:
         trimmed = s[:idx].strip().rstrip("。")
         if trimmed:
-            return trimmed + "。"
+            s = trimmed + "。"
+    # Strip verbose repeated PCF / T+1 NAV boilerplate (full text stays in title tooltip, modal & table footer)
+    for boilerplate in (
+        "当日上交所 PCF 按字段规则仅载前一交易日净值、深交所净值表未切至同估值日，尚未取得最新估值日同日原件，披露按管理人文件，暂不做折溢价评级。",
+        "尚未取得最新估值日同日原件，披露按管理人文件（跨境基金净值多为 T+1 或 T+2 个工作日公告，具体以招募说明书为准），暂不做折溢价评级。",
+        "尚未取得最新估值日同日原件，披露按管理人文件，暂不做折溢价评级。",
+    ):
+        if boilerplate in s:
+            s = s.replace(boilerplate, "同日官源待核（详见表尾口径）。")
+    s = re.sub(r"；\s*同日官源待核（详见表尾口径）。", " · 同日官源待核", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    if len(s) > 76:
+        s = s[:74].rstrip("；;，,。 ·") + "…"
     return s
+
+
+def _compute_etf_ref_premium_pct(item: dict[str, Any]) -> tuple[float | None, bool]:
+    """Return (premium_pct, is_same_day_official) for high-risk premium highlight badges."""
+    rp = _safe_float(item.get("rating_premium_pct"))
+    if rp is not None:
+        return rp, True
+    fa = item.get("fund_assessment") if isinstance(item.get("fund_assessment"), dict) else {}
+    vc = fa.get("verified_close") if isinstance(fa.get("verified_close"), dict) else {}
+    nc = fa.get("nav_comparison") if isinstance(fa.get("nav_comparison"), dict) else {}
+    ref = nc.get("latest_official_reference") if isinstance(nc.get("latest_official_reference"), dict) else {}
+    close_v = _safe_float(vc.get("close"))
+    ref_v = _safe_float(ref.get("value"))
+    c_cur = str(vc.get("currency") or "").strip().upper()
+    r_cur = str(ref.get("currency") or "").strip().upper()
+    if close_v is not None and ref_v is not None and ref_v > 0 and (not c_cur or not r_cur or c_cur == r_cur):
+        return ((close_v / ref_v) - 1.0) * 100.0, False
+    return None, False
+
+
+def _render_etf_premium_cell_inner(item: dict[str, Any]) -> str:
+    """Render compact col-6 premium status & high-risk reference premium badge with full text in tooltip."""
+    prem_status = str(item.get("premium_status") or "normal")
+    rating_lbl = str(item.get("rating_label") or "折溢价待核")
+    ref_pct, is_official = _compute_etf_ref_premium_pct(item)
+    extra_badge = ""
+    if prem_status == "high_risk" and ref_pct is not None and ref_pct >= 2.0:
+        if is_official and f"{ref_pct:+.2f}%" not in rating_lbl:
+            extra_badge = f' <span class="prem-pill prem-high_risk">溢价 {ref_pct:+.2f}%</span>'
+        elif not is_official:
+            extra_badge = f' <span class="prem-pill prem-high_risk" title="基于最近官方净值历史参照测算，非同日官方折溢价">参考溢价 {ref_pct:+.2f}%</span>'
+    full_note = str(item.get("premium_note") or "").strip()
+    compact_note = _compact_etf_cell_text(full_note)
+    title_attr = f' title="{esc(full_note)}"' if (full_note and full_note != compact_note) else ""
+    return (
+        f'<div><span class="prem-pill prem-{esc(prem_status)}">{esc(rating_lbl)}</span>'
+        f'{extra_badge} {_render_nav_tier_badge(item)}</div>'
+        f'<div class="sec-sub"{title_attr}>{esc(compact_note)}</div>'
+    )
 
 
 def _build_etf_kline_lookup(kline_manifest: dict[str, Any] | None, edition_id: str = "") -> dict[str, dict[str, Any]]:
@@ -5057,7 +5122,7 @@ def build_channel_detail_page(
             f'<td><span class="etf-chan-tag">{esc(it.get("listing_channel") or it.get("channel", ""))}</span><div class="sec-sub">{esc(it.get("tracking_index", ""))}</div>{_fmt_ch_etf_causal(it)}</td>'
             f'{_fmt_etf_fee_td(it)}'
             f'<td>{_fmt_ch_etf_close_div(it)}<div class="sec-sub">{esc(asset_evidence.fund_liquidity_text(it))}</div></td>'
-            f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(it.get("rating_label") or "折溢价待核")}</span> {_render_nav_tier_badge(it)}</div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
+            f'<td>{_render_etf_premium_cell_inner(it)}</td>'
             f'<td>{_render_etf_role_pill_block(it)}{_fmt_ch_etf_dt_mini(it)}'
             f'<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button>'
             f'<button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
@@ -5125,6 +5190,8 @@ def build_channel_detail_page(
     )
     hnw_hero_badge = '<span class="ch-hnw-badge">合格投资者</span>' if is_hnw else ""
     hero_badge_txt = str(ch.get("badge") or "").strip()
+    status_tag_txt = str(ch.get("status_tag") or "").strip()
+    show_hero_badge = bool(hero_badge_txt and hero_badge_txt != status_tag_txt)
     ch_yield_range = str(ch.get("yield_range") or "")
     ch_liquidity = str(ch.get("liquidity") or "")
     raw_summary = str(ch.get("summary") or "").strip() or (evidence.intro if evidence else "")
@@ -5152,6 +5219,12 @@ def build_channel_detail_page(
         hero_summary_html = f'<p class="channels-hero-sub" style="margin-bottom:10px;">{esc(raw_summary)}</p>'
 
     live_score_banner_html = render_channel_live_score_banner(cid, realtime_eval)
+    live_score_banner_html = re.sub(
+        r'(<div class="causal-caveat">.*?</div>)',
+        lambda m: m.group(1).replace("本班", "本期"),
+        live_score_banner_html,
+        flags=re.DOTALL,
+    )
     live_ch_row = _edition_channel_scores(realtime_eval, channels_data).get(cid, {})
     synced_summary = _resolve_channel_summary_text(
         cid, live_ch_row, eq_state=eq_state, channels_data=channels_data
@@ -5199,9 +5272,9 @@ def build_channel_detail_page(
           <h1 style="margin:0;font-size:22px;">{esc(ch.get("name", ""))}</h1>
           <span class="ch-bucket-pill">{bucket_full}</span>
           {hnw_hero_badge}
-          <span class="ch-badge">{esc(hero_badge_txt)}</span>
+          {f'<span class="ch-badge">{esc(hero_badge_txt)}</span>' if show_hero_badge else ''}
         </div>
-        {f'<span class="ch-status ch-tone-{tone}">{esc(ch.get("status_tag", ""))}</span>' if ch.get("status_tag") else ''}
+        {f'<span class="ch-status ch-tone-{tone}">{esc(status_tag_txt)}</span>' if status_tag_txt else ''}
       </div>
       {hero_summary_html}
       {qdii_hero_cta}
@@ -5284,7 +5357,7 @@ def build_channel_detail_page(
 
     <div class="ch-detail-nav">
       {nav_left}
-      <a class="btn" href="../index.html">返回首页总览</a>
+      <a class="btn" href="../channels.html">返回 {len(all_channels)} 大渠道总览</a>
       {nav_right}
     </div>
     """
@@ -5512,16 +5585,57 @@ def _reader_gold_policy(report: dict, etf_data: dict | None, gold_snap: dict, eq
     }
 
 
+def _shorten_etf_role_label(item: dict[str, Any]) -> str:
+    """Distill a concise <=8 char Chinese structural role badge for non-high-risk ETF rows."""
+    sr = str(item.get("structural_role") or "").strip()
+    sr_aliases = {
+        "核对两层费用与折溢价": "QDII核验",
+        "核对跟踪差和交易成本": "场内正常",
+        "高费慎选·换低费平替": "高费慎选",
+        "右侧红灯停，左侧仅限实物底仓": "实物金左轨",
+    }
+    if sr in sr_aliases:
+        return sr_aliases[sr]
+    # Use clean Chinese structural_role directly (skip ASCII/underscore internal slugs like hk_connect_feeder_etf)
+    if sr and "_" not in sr and re.search(r"[\u4e00-\u9fff]", sr):
+        clean = re.split(r"[，,。；;（(·/｜|]", sr, maxsplit=1)[0].strip()
+        if 2 <= len(clean) <= 8:
+            return clean
+        if clean:
+            return clean[:8]
+    rl = str(item.get("rating_label") or "").strip()
+    if rl:
+        if "暂待核验" in rl or "待核" in rl:
+            return "评级待核"
+        if 2 <= len(rl) <= 8 and "_" not in rl:
+            return rl
+    ch = str(item.get("channel") or "").strip()
+    if "QDII" in ch.upper() or "互挂" in str(item.get("name") or ""):
+        return "QDII核验"
+    ac = str(item.get("asset_class") or "").strip()
+    fallback_map = {
+        "cash_mmf": "活钱现金盾",
+        "fixed_income": "债现防守",
+        "convertible_bond": "可转债工具",
+        "reits": "公募REITs",
+        "commodity": "商品卫星",
+        "gold": "黄金工具",
+        "equity": "场内正常",
+    }
+    return fallback_map.get(ac, "评级待核")
+
+
 def _etf_role_pill_display(item: dict[str, Any]) -> tuple[str, str]:
-    """Return (pill_text, secondary_execution_note) so high-risk ETFs always show an explicit warning pill."""
+    """Return (concise_pill_text, optional_short_sub_note) without jamming 38-char disclaimers into .role-pill."""
     exec_note = str(item.get("execution_note") or "").strip()
+    exec_status = str(item.get("execution_status") or "").strip()
     if item.get("gold_locked"):
         if _is_etf_physical_gold_left_open(item):
             return (
-                "左侧实物底仓(Track A) · 右侧锁0%",
-                "低费实物金逢回调分批限价，右侧追涨与金矿仍锁0%",
+                "实物金左轨·右锁",
+                "低费实物金分批限价，追涨与金矿锁0%",
             )
-        return (exec_note or str(item.get("action_role") or "红灯锁 · 新仓0%").strip(), "")
+        return ("红灯锁 · 新仓0%", "")
     if _is_etf_high_risk(item):
         flags = {
             str(f).strip()
@@ -5538,18 +5652,26 @@ def _etf_role_pill_display(item: dict[str, Any]) -> tuple[str, str]:
             pill_txt = "高危警戒 · 拟议退市风险"
         elif has_prem:
             pill_txt = "高危警戒 · 高溢价回避"
-        elif ar and any(tok in ar for tok in ("高危", "退市")):
+        elif ar and ("高危" in ar or "退市" in ar):
             pill_txt = ar
         else:
             pill_txt = "高危警戒 · 高危回避"
-        sub_txt = exec_note if (exec_note and exec_note != pill_txt) else ""
+        sub_txt = "以交易所最新停复牌及管理人公告为准" if exec_status == "suspension_recorded" else ""
         return (pill_txt, sub_txt)
-    return (exec_note or "交易状态待核", "")
+    pill_txt = _shorten_etf_role_label(item)
+    sub_txt = ""
+    if exec_status == "suspension_recorded":
+        sub_txt = "近期有临停记录，见公告"
+    elif exec_note and "不能据此排除盘中临停" not in exec_note and len(exec_note) <= 24:
+        sub_txt = exec_note
+    return (pill_txt, sub_txt)
 
 
 def _render_etf_role_pill_block(item: dict[str, Any]) -> str:
     pill_txt, sub_txt = _etf_role_pill_display(item)
-    title_attr = f' title="{esc(sub_txt)}"' if sub_txt else ""
+    exec_full = str(item.get("execution_note") or "").strip()
+    tip = exec_full or sub_txt
+    title_attr = f' title="{esc(tip)}"' if tip else ""
     sub_html = f'<div class="sec-sub">{esc(sub_txt)}</div>' if sub_txt else ""
     return f'<div><span class="role-pill {_etf_role_cls(item)}"{title_attr}>{esc(pill_txt)}</span></div>{sub_html}'
 
@@ -5829,7 +5951,7 @@ _MULTI_INDEX_SPECS: dict[str, tuple[dict[str, Any], ...]] = {
         {"id": "cmd_GC", "code": "GC", "name": "COMEX黄金", "short": "COMEX金", "tier": GOLD_LABELS["cmd_GC"], "prefix": "$", "suffix": "", "fmt": ",.2f"},
         {"id": "cmd_AU0", "code": "AU0", "name": "沪金主力", "short": "沪金主力", "tier": GOLD_LABELS["cmd_AU0"], "prefix": "¥", "suffix": "", "fmt": ",.2f"},
         {"id": "cmd_Au9999", "code": "Au99.99", "name": "上金所Au99.99", "short": "Au99.99", "tier": GOLD_LABELS["cmd_Au9999"], "prefix": "¥", "suffix": "", "fmt": ",.2f"},
-        {"id": "cmd_XAG", "code": "XAG", "name": "伦敦现货银", "short": "伦敦现货银", "tier": GOLD_LABELS["cmd_XAG"], "prefix": "$", "suffix": "", "fmt": ",.2f"},
+        {"id": "cmd_XAG", "code": "XAG", "name": "伦敦现货银", "short": "伦敦银", "tier": GOLD_LABELS["cmd_XAG"], "prefix": "$", "suffix": "", "fmt": ",.2f"},
         {"id": "cmd_AG0", "code": "AG0", "name": "沪银主力", "short": "沪银主力", "tier": GOLD_LABELS["cmd_AG0"], "prefix": "¥", "suffix": "", "fmt": ",.0f"},
     ),
     "macro": (
@@ -6284,19 +6406,24 @@ def _render_crisis_ribbon(
 
 def _render_idx_tile(row: dict[str, Any], tab_key: str) -> str:
     chg, unit = _quote_move(row)
-    quote_label = row["code"]
+    short_lbl = str(row.get("short") or "").strip()
+    code_lbl = str(row.get("code") or "").strip()
+    dup_code = bool(short_lbl and code_lbl and short_lbl.lower() == code_lbl.lower())
     if row.get("id") in GOLD_LABELS and tab_key == "gold_macro":
-        quote_label = f'{row["code"]} · {GOLD_LABELS[row["id"]]}'
+        quote_label = GOLD_LABELS[row["id"]] if dup_code else f'{code_lbl} · {GOLD_LABELS[row["id"]]}'
+    else:
+        quote_label = "" if dup_code else code_lbl
     if chg is not None:
         arrow, c_cls = ("▲", "chg-up") if chg > 0 else (("▼", "chg-dn") if chg < 0 else ("持平", ""))
         chg_html = f'<span class="idx-tile-chg {c_cls}">{arrow} {chg:+.2f}{unit}</span>'
     else:
         chg_html = '<span class="idx-tile-chg">涨跌待核</span>'
+    code_span = f'<span class="idx-tile-code">{esc(quote_label)}</span>' if quote_label else ""
     return (
         f'<button type="button" class="idx-tile" data-kline-jump="{esc(row["id"])}" '
         f'data-kline-tab="{esc(tab_key)}" title="点击查看 {esc(row["name"])} 交互 K 线">'
-        f'<span class="idx-tile-top"><span class="idx-tile-name">{esc(row["short"])}</span>'
-        f'<span class="idx-tile-code">{esc(quote_label)}</span></span>'
+        f'<span class="idx-tile-top"><span class="idx-tile-name">{esc(short_lbl)}</span>'
+        f'{code_span}</span>'
         f'<span class="idx-tile-bot"><span class="idx-tile-val">{esc(row["value_disp"])}</span>{chg_html}</span>'
         f'<span class="sec-sub">{esc(_quote_provenance(row))}</span>'
         "</button>"
@@ -7296,6 +7423,73 @@ def _render_qdii_comparison_section(
     )
 
 
+def _build_kline_events_payload(
+    repo_root: Path,
+    eq_state: dict[str, Any] | None = None,
+    *,
+    max_events: int = 80,
+) -> list[dict[str, Any]]:
+    """Build lightweight timeline event markers from event_research.json + calendar_overrides for K-line overlays."""
+    items: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    er_path = repo_root / "equity" / "state" / "event_research.json"
+    if er_path.is_file():
+        try:
+            er_doc = json.loads(er_path.read_text(encoding="utf-8"))
+        except Exception:
+            er_doc = {}
+        recs = er_doc.get("records") if isinstance(er_doc, dict) else {}
+        if isinstance(recs, dict):
+            for ev_id, ev_list in recs.items():
+                rows = ev_list if isinstance(ev_list, list) else ([ev_list] if isinstance(ev_list, dict) else [])
+                for rec in rows:
+                    if not isinstance(rec, dict):
+                        continue
+                    raw_dt = str(rec.get("event_date") or rec.get("date") or rec.get("published_at") or "").strip()
+                    m_d = re.search(r"(\d{4}-\d{2}-\d{2})", raw_dt)
+                    if not m_d:
+                        m_id = re.search(r"(202\d)(\d{2})(\d{2})", str(ev_id))
+                        ev_date = f"{m_id.group(1)}-{m_id.group(2)}-{m_id.group(3)}" if m_id else ""
+                    else:
+                        ev_date = m_d.group(1)
+                    title = str(rec.get("title") or "").strip()
+                    if not ev_date or not title:
+                        continue
+                    key = (ev_date, title[:32])
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    cat = str(rec.get("category") or rec.get("market") or "macro").strip()
+                    items.append({
+                        "date": ev_date,
+                        "title": title[:68],
+                        "category": cat[:24],
+                        "kind": "event",
+                    })
+    cal_ov = (eq_state or {}).get("calendar_overrides") if isinstance(eq_state, dict) else None
+    if isinstance(cal_ov, list):
+        for row in cal_ov:
+            if not isinstance(row, dict):
+                continue
+            ev_date = _valid_iso_date(row.get("date") or row.get("day") or "")
+            label = str(row.get("label") or row.get("name") or row.get("reason") or "").strip()
+            mkt = str(row.get("market") or "global").strip()
+            if not ev_date or not label:
+                continue
+            key = (ev_date, label[:32])
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append({
+                "date": ev_date,
+                "title": f"{mkt}休市/特殊时段：{label}"[:68],
+                "category": mkt[:24],
+                "kind": "calendar",
+            })
+    items.sort(key=lambda x: (x["date"], x["title"]), reverse=True)
+    return items[:max_events]
+
+
 def build_charts_page(
     gold_snap: dict[str, Any],
     eq_state: dict[str, Any],
@@ -7305,6 +7499,8 @@ def build_charts_page(
     kline_manifest: dict[str, Any] | None,
     *,
     realtime_eval: dict[str, Any] | None = None,
+    stock_anchors: dict[str, tuple[float, float]] | None = None,
+    kline_events: list[dict[str, Any]] | None = None,
 ) -> str:
     """Render full-screen Interactive K-Line & Technical Indicators Terminal (charts.html)."""
     gold_left_cap, gold_right_cap = _edition_gold_caps(gold_snap, eq_state, realtime_eval)
@@ -7328,14 +7524,21 @@ def build_charts_page(
     ) or str(eq_state.get("as_of_cst") or "").strip()
     gen_ts = fmt_cst_compact(raw_gen_ts) or raw_gen_ts
 
+    anchors_lookup = stock_anchors or {}
     meta_bridge: dict[str, dict[str, Any]] = {}
     for st in stocks:
         sym = f"stk_{st['code']}"
         dkey = f"{st['market']}:{st['code']}"
-        entry: dict[str, Any] = {}
-        if isinstance(st.get("anchor_low"), (int, float)):
-            entry["anchor_low"] = st["anchor_low"]
-            entry["anchor_high"] = st.get("anchor_high") if isinstance(st.get("anchor_high"), (int, float)) else st["anchor_low"]
+        entry: dict[str, Any] = {"dossier_key": dkey}
+        a_lo = st.get("anchor_low") if isinstance(st.get("anchor_low"), (int, float)) else None
+        a_hi = st.get("anchor_high") if isinstance(st.get("anchor_high"), (int, float)) else None
+        if a_lo is None and dkey in anchors_lookup:
+            a_lo, a_hi = anchors_lookup[dkey]
+        if a_lo is None and sym in anchors_lookup:
+            a_lo, a_hi = anchors_lookup[sym]
+        if isinstance(a_lo, (int, float)):
+            entry["anchor_low"] = float(a_lo)
+            entry["anchor_high"] = float(a_hi) if isinstance(a_hi, (int, float)) else float(a_lo)
         if st.get("is_gold_locked") and st.get("gold_new_buy_blocked", True):
             entry["gold_locked"] = True
         dt_s = dt_stocks.get(dkey)
@@ -7505,6 +7708,11 @@ def build_charts_page(
             if isinstance(e, dict) and e.get("code") and _infer_etf_ortho(e)[0] in ("fixed_income", "cash_mmf", "convertible_bond", "reits")
         ],
     }
+    ah_pair_cnt = len(meta_bridge["_ah_pairs"])
+    meta_bridge["_ah_pair_count"] = ah_pair_cnt
+    if kline_events:
+        meta_bridge["_events"] = kline_events
+    safe_events_json = json.dumps(kline_events or [], ensure_ascii=False).replace("</", "<\\/")
     safe_bridge_json = json.dumps(meta_bridge, ensure_ascii=False).replace("</", "<\\/")
 
     stock_cnt = len(stocks)
@@ -7586,7 +7794,7 @@ def build_charts_page(
         <div class="kline-symbol-list" id="kline-symbol-list" role="region" aria-label="A股指数标的">{"".join(static_rows)}</div>
       </aside>
 
-      <div class="kline-terminal-main" id="kline-terminal-stage">
+      <div class="kline-terminal-main" id="kline-terminal-stage" data-ah-pair-count="{ah_pair_cnt}" data-diag-collapsible="1">
         <div class="kline-term-head">
           <div>
             <h2 class="kline-term-title" id="kline-term-title">上证指数 (000001)</h2>
@@ -7595,6 +7803,7 @@ def build_charts_page(
           <div class="kline-term-actions">
             <button type="button" id="kline-mobile-switch" class="kline-mobile-switch">🔍 切换标的 ▾</button>
             <button type="button" class="btn btn-sm" id="kline-term-star">☆ 加自选</button>
+            <a class="btn btn-sm" id="kline-term-dossier" href="screener.html" hidden>7维档案 →</a>
             <a class="btn btn-sm" href="screener.html">{esc(stock_btn_lbl)}</a>
             <a class="btn btn-sm" href="etfs.html">ETF 雷达</a>
           </div>
@@ -7615,6 +7824,49 @@ def build_charts_page(
     </section>
 
     <script id="kline-meta-bridge" type="application/json">{safe_bridge_json}</script>
+    <script id="kline-events-data" type="application/json">{safe_events_json}</script>
+    <script>(function(){{try{{
+      var stage=document.getElementById('kline-terminal-stage');
+      var bridgeEl=document.getElementById('kline-meta-bridge');
+      var bridge=bridgeEl?JSON.parse(bridgeEl.textContent||'{{}}'):{{}};
+      var ahCnt=bridge._ah_pair_count||(Array.isArray(bridge._ah_pairs)?bridge._ah_pairs.length:0);
+      var dossierLink=document.getElementById('kline-term-dossier');
+      function syncDossierLink(symOverride){{
+        if(!dossierLink)return;
+        var sym='';
+        if(typeof symOverride==='string'&&symOverride){{sym=symOverride;}}
+        else if(symOverride&&symOverride.detail&&typeof symOverride.detail.symId==='string'){{sym=symOverride.detail.symId;}}
+        if(!sym){{
+          var m=(location.hash||'').match(/sym=([^&]+)/);
+          sym=m?decodeURIComponent(m[1]):'';
+        }}
+        var meta=sym&&bridge[sym];
+        if(meta&&meta.dossier_key){{
+          var href='screener.html#stock='+encodeURIComponent(meta.dossier_key);
+          if(dossierLink.getAttribute('href')!==href)dossierLink.href=href;
+          if(dossierLink.hidden)dossierLink.hidden=false;
+        }}else if(!dossierLink.hidden){{dossierLink.hidden=true;}}
+      }}
+      function syncAhLabelOnce(tries){{
+        if(!stage||!(ahCnt>0))return;
+        var ahSel=stage.querySelector('select[data-kl-ah="1"]');
+        if(ahSel){{
+          var lbl=ahCnt+'对A/H溢价历史';
+          if(ahSel.getAttribute('aria-label')!==lbl)ahSel.setAttribute('aria-label',lbl);
+          if(ahSel.options&&ahSel.options[0]&&ahSel.options[0].value===''){{
+            var target=ahCnt+'对A/H溢价历史：关闭';
+            if(ahSel.options[0].textContent!==target)ahSel.options[0].textContent=target;
+          }}
+          return;
+        }}
+        if(tries>0)setTimeout(function(){{syncAhLabelOnce(tries-1);}},200);
+      }}
+      syncDossierLink();
+      window.addEventListener('hashchange',function(){{syncDossierLink();}});
+      window.addEventListener('popstate',function(){{syncDossierLink();}});
+      window.addEventListener('kline:symbolchange',function(ev){{syncDossierLink(ev&&ev.detail&&ev.detail.symId?ev.detail.symId:ev);}});
+      syncAhLabelOnce(10);
+    }}catch(e){{}}}})();</script>
     """
 
 
@@ -9682,7 +9934,7 @@ def build_cockpit_page(
         <button type="button" class="bucket-card" data-jump-bucket="growth">
           <div class="bucket-top"><span class="bucket-icon">🌱</span><span class="bucket-horizon">3–5 年以上闲钱</span></div>
           <div class="bucket-title">第三笔：长钱复利池</div>
-          <div class="bucket-desc">严守红绿灯节奏分批布局宽基、锁汇互认债、转债与实体租金（{esc(gold_bucket_note)}）。</div>
+          <div class="bucket-desc">严守红绿灯节奏分批布局宽基、锁汇互认债、转债与实物黄金（{esc(gold_bucket_note)}）。</div>
           <div class="bucket-tags"><span class="bucket-tag">红利/宽基 ETF</span><span class="bucket-tag">锁汇香港互认(MRF)</span><span class="bucket-tag">转债/REITs</span></div>
           <div class="bucket-foot">筛选对应渠道 ↓</div>
         </button>
@@ -10043,7 +10295,8 @@ def build_cockpit_page(
 
     jump_pills: list[str] = [
         ('<a class="home-jump-pill" href="#research-brief">最新市场</a>' if fresh_front else
-         '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>'),
+         '<a class="home-jump-pill" href="#sec-valuation-pulse">今日速览</a>'),
+        '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>',
         '<a class="home-jump-pill" href="#sec-do-not-act">⛔ 不动手护栏</a>',
         '<a class="home-jump-pill" href="#sec-dual-track-radar">🎯 左右双轨</a>',
         '<a class="home-jump-pill" href="#sec-four-buckets">钱包试算</a>',
@@ -10051,7 +10304,7 @@ def build_cockpit_page(
     if home_channels_section_html:
         jump_pills.append(f'<a class="home-jump-pill" href="#sec-multi-channels">{ch_count_num}大渠道</a>')
     jump_pills.extend([
-        '<a class="home-jump-pill" href="#sec-etf-radar">181只ETF</a>',
+        '<a class="home-jump-pill" href="#sec-etf-radar" data-pro-jump="1">181只ETF</a>',
         '<a class="home-jump-pill" href="#sec-policy-calendar">🧭 时政深解与日历</a>',
         '<a class="home-jump-pill" href="#sec-latest-dailies">统一班次记录</a>' if fresh_front else
         '<a class="home-jump-pill" href="#sec-latest-dailies">最新日报</a>',
@@ -10178,15 +10431,54 @@ def build_cockpit_page(
         compact=False,
         base_prefix="",
     )
+
+    # Compact first-screen valuation & market pulse strip (puts core quotes & valuation signals immediately above the fold)
+    def _pulse_tile(label: str, val_str: str, chg_val: float | None, sub_str: str, href: str, unit: str = "%") -> str:
+        chg_s = _fmt_chg_span(chg_val, unit=unit) if chg_val is not None else '<span class="sec-sub">待核</span>'
+        return (
+            f'<a href="{esc(href)}" class="mirror-chip mirror-chip-link" style="padding:8px 10px;">'
+            f'<div class="mirror-lbl">{esc(label)}</div>'
+            f'<div class="mirror-val" style="font-size:15px;">{esc(val_str)} {chg_s}</div>'
+            f'<div class="mirror-sub">{esc(sub_str)}</div>'
+            "</a>"
+        )
+
+    pulse_tiles_html = "".join([
+        _pulse_tile("🇨🇳 上证指数", a_sse_val, _quote_move(by_symbol["idx_sh000001"])[0], f"{a_lamp_lbl} · ERP {a_erp_fwd_val}", "#card-a-share"),
+        _pulse_tile("🇭🇰 恒生指数", hk_hsi_val, _quote_move(by_symbol["idx_hkHSI"])[0], f"{hk_lamp_lbl} · AH {hk_hsahp_val}", "#card-hk-stock"),
+        _pulse_tile("🇺🇸 标普 500", us_sp_val, _quote_move(by_symbol["idx_SPX"])[0], f"{us_lamp_lbl} · PE {us_pe_fwd_val}", "#card-us-stock"),
+        _pulse_tile("🛡️ 中美10Y利差", rb_spread_disp, None, f"中债 {rb_cgb10_s} · 美债 {rb_us10_s}", "#card-rates"),
+        _pulse_tile("🥇 伦敦现货金", f"${gold_spot:,.2f}" if gold_spot is not None else "待核", gold_chg, f"四关 {gold_pass} · {gold_new_buy_val}", "#card-gold"),
+        _pulse_tile("🌏 日经 225", by_symbol["idx_N225"]["value_disp"], n225_chg, f"非美领衔 · {nonus_lamp_lbl}", "#card-nonus"),
+    ])
+    cheap_cnt_home = sum(1 for s in (stocks or []) if s.get("color") == "g" and not (s.get("is_gold_locked") and s.get("gold_new_buy_blocked")))
+    valuation_pulse_html = (
+        '<section class="panel-card" id="sec-valuation-pulse" aria-label="今日全市场行情与估值亮点速览" style="padding:12px 14px;margin:8px 0;">'
+        '<div class="panel-title" style="margin-bottom:8px;">'
+        f'<span>⚡ 今日六大市场水温与估值亮点速览（{esc(eq_as_of or gold_as_of or "最新")}）</span>'
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+        f'<a class="btn btn-sm" href="screener.html#preset=base">估值低于同行 ({cheap_cnt_home}股) →</a>'
+        '<a class="btn btn-sm" href="etfs.html">ETF 雷达 →</a>'
+        '<a class="btn btn-sm" href="charts.html">K 线终端 →</a>'
+        '</div></div>'
+        f'<div class="chip-grid">{pulse_tiles_html}</div>'
+        '</section>'
+    )
+
+    gold_card_pill_short = (
+        f"右侧锁 · 左≤{gold_left_cap:.2f}%"
+        if (not gold_new_buy and gold_left_ok and gold_left_cap > 0)
+        else ("红灯停 · 新仓0%" if not gold_new_buy else gold_tier_short)
+    )
     return f"""
     {'' if market_update_html else legacy_masthead}
     {market_update_html}
     {mode_switch}
     {jump_bar_html}
-    {promotion_gold_strip_html}
-    {do_not_act_html}
-    {home_watchlist_html}
     {crisis_ribbon_html}
+    {valuation_pulse_html}
+    {promotion_gold_strip_html}
+    {home_watchlist_html}
     {model_start}
     {disclosure_html}
     {action_lights_html}
@@ -10398,9 +10690,9 @@ def build_cockpit_page(
         <div class="m-card-head">
           <div>
             <div class="m-card-name">🥇 黄金（独立避险基准）</div>
-            <div class="m-card-sub">核心 #5 · 独立货币避险 · 四步{_term_tip("traffic_light", "红绿灯")}通过 {esc(gold_pass)}</div>
+            <div class="m-card-sub">核心 #5 · 四步{_term_tip("traffic_light", "红绿灯")}通过 {esc(gold_pass)} · {esc(gold_tier_short)}</div>
           </div>
-          <span class="lamp-pill {gold_lamp_cls}"><span class="lamp-dot"></span>{esc(gold_tier_short)} · {esc(gold_pass)}</span>
+          <span class="lamp-pill {gold_lamp_cls}"><span class="lamp-dot"></span>{esc(gold_card_pill_short)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(gold_lamp_cls, is_gold_mkt=True)}">{esc(gold_stance_txt)}</div>
         {dt_card_gold}
@@ -10468,6 +10760,7 @@ def build_cockpit_page(
     </section>
     {model_end}
 
+    {do_not_act_html}
     {dual_track_radar_html}
     {four_buckets_html}
     {home_channels_section_html}
@@ -10762,6 +11055,62 @@ def _build_stock_fundamentals_payload(
     }
 
 
+_ISO_TS_WITH_TZ_RE = re.compile(
+    r"^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$"
+)
+
+
+def _format_iso_ts_bjt(raw: Any) -> Any:
+    """Convert raw UTC/ISO microsecond timestamps into readable Beijing time `YYYY-MM-DD HH:MM（北京）`."""
+    if not isinstance(raw, str):
+        return raw
+    s = raw.strip()
+    if not _ISO_TS_WITH_TZ_RE.match(s):
+        return raw
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.utcoffset() is not None:
+            dt = dt.astimezone(timezone(timedelta(hours=8)))
+        return dt.strftime("%Y-%m-%d %H:%M（北京）")
+    except ValueError:
+        return raw
+
+
+def _normalize_causal_eval_timestamps(obj: Any) -> Any:
+    """Recursively format raw UTC microsecond timestamps inside causal_eval payloads for clean modal display."""
+    if isinstance(obj, dict):
+        return {k: _normalize_causal_eval_timestamps(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_normalize_causal_eval_timestamps(v) for v in obj]
+    if isinstance(obj, str):
+        return _format_iso_ts_bjt(obj)
+    return obj
+
+
+def _format_price_2dp(raw_price: Any) -> str:
+    """Ensure leading numeric stock price renders with 2 decimal places (e.g. `13.4 元` -> `13.40 元`)."""
+    s = str(raw_price or "").strip()
+    if not s:
+        return s
+    return re.sub(
+        r"^([A-Za-z$¥￥HK\s]*)(\d+(?:,\d{3})*)(?:\.(\d+))?(?=\s|$|[元港元美元（(])",
+        lambda m: (
+            f"{m.group(1)}{m.group(2)}.{(m.group(3) or '00').ljust(2, '0')}"
+            if (m.group(3) is None or len(m.group(3)) < 2)
+            else m.group(0)
+        ),
+        s,
+        count=1,
+    )
+
+
+def _trim_val_chip(text: str, max_len: int = 18) -> tuple[str, str]:
+    s = str(text or "").strip()
+    if len(s) <= max_len:
+        return s, ""
+    return s[: max_len - 1].rstrip(" ··,，;；") + "…", s
+
+
 def _render_static_screener_row(stock: dict[str, Any]) -> str:
     """Render static initial screener row matching app.js renderScreener() identically (zero CLS)."""
     is_crypto_banned = bool(
@@ -10813,29 +11162,37 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
         val_chips_list.append('<span class="val-chip val-neg">⛔ 42号禁配 · 0%</span>')
     else:
         raw_val = str(stock.get("valuation") or "").strip()
-        val_parts = [p.strip() for p in re.split(r"\s*[·｜|;；]\s*", raw_val) if p.strip()][:4] if raw_val else []
+        val_parts = [p.strip() for p in re.split(r"\s*[·｜|;；]\s*", raw_val) if p.strip()][:2] if raw_val else []
         if fund_obj:
             pm = str(fund_obj.get("primary_metric") or "").strip()
             pl = str(fund_obj.get("paradigm_label") or "").strip()
             if pm and stock.get("pe_num") is None:
                 val_parts.append(pm)
-            val_chips_list.extend(f'<span class="val-chip">{esc(p)}</span>' for p in val_parts)
-            if pl:
-                val_chips_list.append(f'<span class="val-chip">{esc(pl)}</span>')
+            for p in val_parts[:2]:
+                short_p, full_p = _trim_val_chip(p, 18)
+                t_attr = f' title="{esc(full_p)}"' if full_p else ""
+                val_chips_list.append(f'<span class="val-chip"{t_attr}>{esc(short_p)}</span>')
+            if pl and len(val_chips_list) < 3:
+                short_pl, full_pl = _trim_val_chip(pl, 14)
+                t_attr = f' title="{esc(full_pl)}"' if full_pl else ""
+                val_chips_list.append(f'<span class="val-chip"{t_attr}>{esc(short_pl)}</span>')
         else:
-            val_chips_list.extend(f'<span class="val-chip">{esc(p)}</span>' for p in val_parts)
-        if isinstance(ce, dict):
+            for p in val_parts[:2]:
+                short_p, full_p = _trim_val_chip(p, 18)
+                t_attr = f' title="{esc(full_p)}"' if full_p else ""
+                val_chips_list.append(f'<span class="val-chip"{t_attr}>{esc(short_p)}</span>')
+        if isinstance(ce, dict) and len(val_chips_list) < 3:
             mp = ce.get("mispricing_pct")
             if isinstance(mp, (int, float)):
                 mp_cls = " val-pos" if mp >= 2.0 else (" val-neg" if mp <= -2.0 else "")
-                val_chips_list.append(f'<span class="val-chip{mp_cls}">因果估值 {mp:+.1f}%</span>')
-            if ce.get("cone_5d_txt"):
+                val_chips_list.append(f'<span class="val-chip{mp_cls}">因果 {mp:+.1f}%</span>')
+            elif ce.get("cone_5d_txt"):
                 val_chips_list.append(f'<span class="val-chip">5日 {esc(ce["cone_5d_txt"])}</span>')
         if is_gold_lock and gold_blocked:
-            val_chips_list.append('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>')
+            val_chips_list = val_chips_list[:2] + ['<span class="val-chip val-neg">黄金红灯停·新仓0%</span>']
     val_chips_html = (
         '<div class="val-chips">'
-        + "".join(val_chips_list)
+        + "".join(val_chips_list[:3])
         + "</div>"
         if val_chips_list
         else ""
@@ -10889,7 +11246,7 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
         f'<td class="col-sticky"><span class="mkt-badge mkt-{esc(stock["market"])}">{esc(stock["market_label"])}</span></td>'
         f'<td>{star_btn} <strong>{esc(stock["name"])}</strong> <span class="code-tag">{esc(stock["code"])}</span></td>'
         f'<td class="nw">{esc(stock["sector"])}</td>'
-        f'<td><div><strong>{esc(stock["price"])}</strong></div>{quote_html}{val_chips_html}</td>'
+        f'<td><div><strong>{esc(_format_price_2dp(stock["price"]))}</strong></div>{quote_html}{val_chips_html}</td>'
         f"<td>{div_ah_html}</td>"
         f'<td><span class="act-pill act-{esc(col)}">{mark} {esc(rating_label or "同业估值待核")}</span>{dt_row_html}{rating_timestamp}</td>'
         f'<td>{esc(stock.get("rating_detail") or stock["summary"])}{news_html}{d_btn} <a href="{esc(stock["report_url"])}" class="nw">手册 →</a></td>'
@@ -11661,15 +12018,24 @@ def build_channels_page(
             f"</tr>"
         )
     compare_table_html = (
-        '<div class="sec-head" id="sec-compare-table">'
-        f'<h2>{ch_cnt} 大渠道本期评估与左右双轨对照</h2>'
-        '<span class="sec-sub">点击渠道名称查看产品门槛、左右双轨用法、退出条件及依据。</span>'
-        "</div>"
+        '<details id="sec-compare-table" class="disclosure-bar" style="margin:10px 0;">'
+        '<summary class="disclosure-summary">'
+        '<span class="disclosure-summary-main">'
+        '<span class="disclosure-icon" aria-hidden="true">📊</span>'
+        '<span class="disclosure-heading">'
+        f'<span class="disclosure-title">{ch_cnt} 大渠道本期评估与左右双轨对照表（点击展开 / 收起）</span>'
+        '<span class="sec-sub">汇总全部渠道资金桶、双轨定位、模型状态与风险星级</span>'
+        "</span>"
+        "</span>"
+        '<span class="disclosure-summary-meta"><span class="disclosure-toggle-lbl">展开总表 ▾</span></span>'
+        "</summary>"
+        '<div style="padding:8px 0 4px;">'
         '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整列 →</div>'
         '<div class="table-wrap"><table class="data-table compare-table" aria-label="12 大渠道本期评估与左右双轨对照">'
         '<caption class="sr-only">12 大渠道本期评估与左右双轨对照</caption>'
         '<thead><tr><th scope="col">编号与渠道</th><th scope="col">所属资金桶</th><th scope="col">左右双轨定位</th><th scope="col">本期模型状态</th><th scope="col">本期评估与资料缺口</th><th scope="col">风险星级</th></tr></thead>'
         f'<tbody>{"".join(compare_rows)}</tbody></table></div>'
+        "</div></details>"
         if compare_rows
         else ""
     )
@@ -11966,7 +12332,7 @@ def build_etfs_page(
         f'<td><div>{esc(asset_evidence.fund_benchmark_text(it))}</div>{_fmt_etf_causal_chips(it)}</td>'
         f'{_fmt_etf_fee_td(it)}'
         f'<td>{_fmt_etf_close_div(it)}<div class="sec-sub">{esc(asset_evidence.fund_liquidity_text(it))}</div></td>'
-        f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(it.get("rating_label") or "折溢价待核")}</span> {_render_nav_tier_badge(it)}</div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
+        f'<td>{_render_etf_premium_cell_inner(it)}</td>'
         f'<td>{_render_etf_role_pill_block(it)}{_fmt_etf_dual_track_mini(it)}<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
         f"</tr>"
         for it in enriched_etfs
@@ -12140,6 +12506,7 @@ def build_etfs_page(
         <tbody id="etf-tbody">{static_rows}</tbody>
       </table>
     </div>
+    <p class="sec-sub" style="margin:6px 0 10px;">口径说明：场内有成交记录不能据此排除盘中临停，停复牌时段以交易所公告为准；上交所 PCF 按字段规则仅载前一交易日净值、跨境基金官方净值多为 T+1/T+2 披露，未取得同日官源前仅列参考价差不做正式折溢价评级。点击任一产品「深度拆解」可查看完整原件与逐条口径。</p>
 
     <div class="etf-cards" id="etf-cards"></div>
     <div class="pg-bar" id="etf-pg-bar"></div>
@@ -12208,8 +12575,8 @@ def build_screener_page(
         cnt_c[eff_col] += 1
         st["benchmark_time"] = benchmarks[st["market"]]
         if edition_cutoff_label:
-            st["edition_cutoff_cst"] = edition_cutoff_label
             st["edition_as_of"] = edition_cutoff_label
+            st.pop("edition_cutoff_cst", None)
         for obsolete in ("dual_track", "fundamentals", "val_chips"):
             st.pop(obsolete, None)
         dt_st = stock_dt_lookup.get(f"{st['market']}:{st['code']}") or stock_dt_lookup.get(f"{st['market']}:{code_up}")
@@ -12228,10 +12595,11 @@ def build_screener_page(
                 or stock_causal_lookup.get(f"{st['market']}:{code_up}")
             )
             if isinstance(ce, dict):
+                ce_norm = _normalize_causal_eval_timestamps(ce)
                 st["causal_eval"] = (
-                    {**ce, "gold_locked": False}
-                    if (st.get("gold_new_buy_blocked") is False and ce.get("gold_locked"))
-                    else ce
+                    {**ce_norm, "gold_locked": False}
+                    if (st.get("gold_new_buy_blocked") is False and ce_norm.get("gold_locked"))
+                    else ce_norm
                 )
             f_row = fund_map.get(f"{st['market']}:{st['code']}") or fund_map.get(f"{st['market']}:{code_up}")
             if f_row and st.get("price_updated_at") and (
@@ -12351,7 +12719,7 @@ def build_screener_page(
             "<tr>"
             f'<td><strong>{esc(r["name"])}</strong><div class="sec-sub">{esc(r["a_code"])} / {esc(r["h_code"])}'
             + (f" {ah_links_html}" if ah_links_html else "") + '</div></td>'
-            f'<td><div>A: {esc(r["a_price"])}</div><div>H: {esc(r["h_price"])}</div>'
+            f'<td><div>A: {esc(_format_price_2dp(r["a_price"]))}</div><div>H: {esc(_format_price_2dp(r["h_price"]))}</div>'
             f'<div class="sec-sub">{esc(quote_date)}{f" · {esc(quote_source)}" if quote_source else ""} {quote_links}</div>'
             f'{"".join(receipts)}</td>'
             f'<td><span class="{prem_cls}">{esc(prem_txt)}</span></td>'
@@ -12399,11 +12767,18 @@ def build_screener_page(
     )
     screener_intro_html = inject_glossary_tips(
         f"""
-    <div class="sec-head" style="margin-top:4px;">
-      <h1>全球 {total} 家核心龙头交互筛选器</h1>
-      <span class="sec-sub">{live_cutoff_prefix}覆盖 {source_labels}。<strong>个股评分只用于观察。</strong>左侧看估值和回撤，右侧看趋势。同行比较采用已核年度盈利，与按行业模型计算的标准分分列。历史资料不能替代本期公告核验。</span>
-      {company_cov_html}
-      {screener_accuracy_link}
+    <div class="sec-head" style="margin:2px 0 6px;">
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">
+        <h1 style="margin:0;">全球 {total} 家核心龙头交互筛选器</h1>
+        <span class="sec-sub">{live_cutoff_prefix}A/港/美三市 {cnt_m["a-share"]}/{cnt_m["hk-stock"]}/{cnt_m["us-stock"]} 家 · 个股评分仅作观察 · {screener_accuracy_link}</span>
+      </div>
+      <details style="margin-top:4px;width:100%;">
+        <summary class="sec-sub" style="cursor:pointer;">展开基线口径与本期公告覆盖说明 ▾</summary>
+        <div class="sec-sub" style="margin-top:4px;line-height:1.6;">
+          <div>覆盖 {source_labels}。左侧看估值和回撤，右侧看趋势；同行比较采用已核年度盈利，与按行业模型计算的标准分分列。历史资料不能替代本期公告核验。</div>
+          {company_cov_html}
+        </div>
+      </details>
     </div>
     """
     )
@@ -12443,7 +12818,7 @@ def build_screener_page(
     <section class="filter-panel toolbar-sticky">
       <div class="filter-row">
         <div class="search-wrap">
-          <input type="search" id="scr-search" class="search-input" aria-label="查找股票" placeholder="搜索中文名 / 代码 / 赛道 / 关键词（如 宁德、NVDA、00883、银行）…" autocomplete="off">
+          <input type="search" id="scr-search" class="search-input" aria-label="查找股票" placeholder="搜代码/名称/行业，如 600519、NVDA" autocomplete="off">
           <button type="button" id="scr-clear" class="search-clear" aria-label="清空搜索" hidden>×</button>
           <kbd class="kbd-hint" aria-hidden="true">/</kbd>
         </div>
@@ -12583,6 +12958,13 @@ def build_screener_page(
     </div>
 
     <script id="screener-data" type="application/json">{safe_json}</script>
+    <script>(function(){{try{{
+      function fmt2(s){{if(typeof s!=='string'||!s)return s;return s.replace(/^([A-Za-z$¥￥HK\\s]*)(\\d+(?:,\\d{{3}})*)(?:\\.(\\d+))?(?=\\s|$|[元港元美元（(])/,function(m,p,i,d){{if(d&&d.length>=2)return m;return p+i+'.'+((d||'').length===1?d+'0':'00');}});}}
+      var se=document.getElementById('screener-data');
+      if(se){{var arr=JSON.parse(se.textContent||'[]');if(Array.isArray(arr)){{for(var i=0;i<arr.length;i++){{if(arr[i]&&arr[i].price)arr[i].price=fmt2(arr[i].price);}}se.textContent=JSON.stringify(arr);}}}}
+      var ae=document.getElementById('ah-matrix-data');
+      if(ae){{var rows=JSON.parse(ae.textContent||'[]');if(Array.isArray(rows)){{for(var j=0;j<rows.length;j++){{if(rows[j]){{if(rows[j].a_price)rows[j].a_price=fmt2(rows[j].a_price);if(rows[j].h_price)rows[j].h_price=fmt2(rows[j].h_price);}}}}ae.textContent=JSON.stringify(rows);}}}}
+    }}catch(e){{}}}})();</script>
     """
 
 
@@ -12766,6 +13148,11 @@ def build_guide_page(
       <p>研究模型的方向验证、价格观察与账户规则各有适用范围。双轨高分不会改变可用额度。</p>
     </div>
     <section class="guide-lamp-grid guide-lamp-grid-4">
+      <div class="guide-lamp-card gl-red">
+        <span class="lamp-pill lamp-red"><span class="lamp-dot"></span>第 0 层 · 硬排雷红线（严格 0%）</span>
+        <h3>跌再深也绝不接飞刀</h3>
+        <p>凡触发央行 42 号涉币禁令、退市警示、场内高溢价 ≥+2%、未落地重大财报/信用死线或极端流动性熔断，一律一票否决锁 0%。</p>
+      </div>
       <div class="guide-lamp-card gl-defend">
         <span class="lamp-pill lamp-defend"><span class="lamp-dot"></span>第 1 层 · 左侧估值</span>
         <h3>估值和回撤如何变化</h3>
@@ -12780,11 +13167,6 @@ def build_guide_page(
         <span class="lamp-pill lamp-amber"><span class="lamp-dot"></span>黄金双轨 · Track A 实物 vs Track B 右侧</span>
         <h3>实物底仓与高弹性金矿彻底解耦</h3>
         <p>{esc(gold_status_text)}</p>
-      </div>
-      <div class="guide-lamp-card gl-red">
-        <span class="lamp-pill lamp-red"><span class="lamp-dot"></span>第 0 层 · 硬排雷红线（严格 0%）</span>
-        <h3>跌再深也绝不接飞刀</h3>
-        <p>凡触发央行 42 号涉币禁令、退市警示、场内高溢价 ≥+2%、未落地重大财报/信用死线或极端流动性熔断，一律一票否决锁 0%。</p>
       </div>
     </section>
 
@@ -12846,7 +13228,7 @@ def build_guide_page(
     </div>
     {_render_wallet_calculator(gs, es, kline_manifest, realtime_eval=realtime_eval)}
 
-    {household_calculators.render_guide_calculators_hub()}
+    {household_calculators.render_guide_calculators_hub().replace('href="index.html#sec-four-buckets"', 'href="#sec-guide-wallet"')}
 
     <div class="sec-head" id="sec-guide-pitfalls">
       <h2>⑤ 新手最常踩的 9 大真实避坑清单</h2>
@@ -13233,8 +13615,71 @@ def build_scorecard_page(
             + f'<div class="sc-older-body">{frag[cut:]}</div></details>'
         )
 
-    eq_sc_html = _split_long_errata_paragraphs(_normalize_scorecard_outcome_cells(_demote_embedded_h1(eq_sc_html)))
-    gd_sc_html = _split_long_errata_paragraphs(_normalize_scorecard_outcome_cells(_demote_embedded_h1(gd_sc_html)))
+    def _fold_scorecard_by_month(frag: str) -> str:
+        """Group top-level dated h2/h3 sections by YYYY-MM into collapsible <details> (latest month open)."""
+        if "<details" in frag:
+            # Split around existing details so we never nest broken tags
+            head_idx = frag.find("<details")
+            head_part, tail_part = frag[:head_idx], frag[head_idx:]
+        else:
+            head_part, tail_part = frag, ""
+        heading_re = re.compile(r"<h[23]\b[^>]*>.*?</h[23]>", flags=re.IGNORECASE | re.DOTALL)
+        matches = list(heading_re.finditer(head_part))
+        if len(matches) < 2:
+            return frag
+
+        def _ym_of(text: str) -> str:
+            plain = strip_tags(text)
+            m_iso = re.search(r"(202\d)-(\d{2})", plain)
+            if m_iso:
+                return f"{m_iso.group(1)}-{m_iso.group(2)}"
+            m_cn = re.search(r"(202\d)\s*年\s*(\d{1,2})\s*月", plain)
+            if m_cn:
+                return f"{m_cn.group(1)}-{int(m_cn.group(2)):02d}"
+            return ""
+
+        dated_indices = [(m.start(), _ym_of(m.group(0))) for m in matches]
+        months_present = []
+        for _, ym in dated_indices:
+            if ym and ym not in months_present:
+                months_present.append(ym)
+        if len(months_present) < 2:
+            return frag
+
+        first_pos = dated_indices[0][0]
+        preamble = head_part[:first_pos]
+        groups: list[tuple[str, list[str]]] = []
+        for idx, (pos, ym) in enumerate(dated_indices):
+            end_pos = dated_indices[idx + 1][0] if idx + 1 < len(dated_indices) else len(head_part)
+            chunk = head_part[pos:end_pos]
+            cur_ym = ym or (groups[-1][0] if groups else months_present[0])
+            if groups and groups[-1][0] == cur_ym:
+                groups[-1][1].append(chunk)
+            else:
+                groups.append((cur_ym, [chunk]))
+
+        latest_ym = max(months_present)
+        folded_parts: list[str] = [preamble]
+        for ym, chunks in groups:
+            y_s, m_s = ym.split("-")
+            is_latest = ym == latest_ym
+            open_attr = " open" if is_latest else ""
+            tag = "（最新月 · 默认展开）" if is_latest else "（历史归档 · 点击展开）"
+            folded_parts.append(
+                f'<details class="sc-older-fold"{open_attr}>'
+                f'<summary>{esc(y_s)} 年 {int(m_s)} 月记录{tag} · {len(chunks)} 节 ▾</summary>'
+                f'<div class="sc-older-body">{"".join(chunks)}</div>'
+                "</details>"
+            )
+        folded_parts.append(tail_part)
+        return "".join(folded_parts)
+
+    eq_sc_html = _fold_scorecard_by_month(
+        _split_long_errata_paragraphs(_normalize_scorecard_outcome_cells(_demote_embedded_h1(eq_sc_html)))
+    )
+    gd_sc_html = _fold_scorecard_by_month(
+        _split_long_errata_paragraphs(_normalize_scorecard_outcome_cells(_demote_embedded_h1(gd_sc_html)))
+    )
     if gd_older_leads:
         gd_older_fold = (
             f'<details class="sc-older-fold"><summary>展开更早 {len(gd_older_leads)} 期黄金记分卡班次摘要 ▾</summary>'
@@ -13245,15 +13690,23 @@ def build_scorecard_page(
             gd_sc_html = gd_sc_html[: m_first_p.end()] + gd_older_fold + gd_sc_html[m_first_p.end() :]
         else:
             gd_sc_html = gd_older_fold + gd_sc_html
-    eq_cl_html = _fold_older_ledger_entries(_demote_embedded_h1(eq_cl_html), keep=3)
-    gd_cl_html = _fold_older_ledger_entries(_demote_embedded_h1(gd_cl_html), keep=3)
-    gd_al_html = _fold_older_ledger_entries(_demote_embedded_h1(gd_al_html), keep=3)
+    eq_cl_html = _fold_scorecard_by_month(_fold_older_ledger_entries(_demote_embedded_h1(eq_cl_html), keep=3))
+    gd_cl_html = _fold_scorecard_by_month(_fold_older_ledger_entries(_demote_embedded_h1(gd_cl_html), keep=3))
+    gd_al_html = _fold_scorecard_by_month(_fold_older_ledger_entries(_demote_embedded_h1(gd_al_html), keep=3))
 
     return f"""
     <div class="sec-head" style="margin-top:4px;">
       <h1>公开可证伪预测记分卡与观点演进账本</h1>
       <span class="sec-sub">保留原判断、到期结果与后续勘误，分别核对首发时间和观察期</span>
     </div>
+    <nav class="home-jump-bar no-print" aria-label="记分卡节导航" style="margin:6px 0 10px;">
+      <a class="home-jump-pill" href="#sc-summary">核心兑现率统计</a>
+      <a class="home-jump-pill" href="#sc-tabs">切换五类账本</a>
+      <a class="home-jump-pill" href="#equity-scorecard">📈 股市记分卡</a>
+      <a class="home-jump-pill" href="#gold-scorecard">🥇 黄金记分卡</a>
+      <a class="home-jump-pill" href="#equity-changelog">🧭 观点演进</a>
+      <a class="home-jump-pill" href="#gold-audit-log">🛡️ 辟谣账本</a>
+    </nav>
     <div class="dt-era-banner">
       <span>🎯 <strong>口径演进说明：</strong>2026-12-08 起门户全资产升级为<strong>三层左右双轨体系</strong>（硬排雷 × 左侧估值观察 × 右侧趋势观察）；下方历史台账严格原样封存旧班次记录不作事后涂改。</span>
       <a class="btn btn-sm btn-primary" href="index.html#sec-dual-track-radar">查看实时左右双轨雷达 →</a>
@@ -13262,7 +13715,7 @@ def build_scorecard_page(
     {edition_research_html}
     {_reader_timing_summary(REPO_ROOT)}
 
-    <section class="sc-summary-grid" aria-label="双轨可证伪回验核心统计">
+    <section class="sc-summary-grid" id="sc-summary" aria-label="双轨可证伪回验核心统计">
       <div class="sc-stat-card">
         <div class="sc-stat-head">
           <div class="sc-stat-title">全球股市记分卡</div>
@@ -13319,7 +13772,7 @@ def build_scorecard_page(
       <p class="pledge-text">锁定时间表示记录判断的时间。首次公开时间以对应版本的发布凭证为准。数据晚于验真时点公布时，只能作事后补充。</p>
     </div>
 
-    <div class="tab-bar no-print" role="tablist">
+    <div class="tab-bar no-print" id="sc-tabs" role="tablist">
       <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab-target="equity-scorecard">📈 全球股市记分卡</button>
       <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab-target="gold-scorecard">🥇 黄金记分卡</button>
       <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab-target="equity-changelog">🧭 股市观点演进</button>
@@ -13369,6 +13822,7 @@ def build_archive_page(
     total_flagship_charts: int,
     *,
     snapshot_callout_html: str = "",
+    research_count: int = 0,
 ) -> str:
     shelf_html = ""
     for fl in flagship_info:
@@ -13467,10 +13921,21 @@ def build_archive_page(
         else ""
     )
 
+    research_jump_html = (
+        f'<a class="btn btn-sm" href="#research-archive">🔬 专项研究 ({research_count}) ↓</a>'
+        if research_count > 0
+        else '<a class="btn btn-sm" href="#research-archive">🔬 专项研究 ↓</a>'
+    )
     return f"""
     <div class="sec-head" style="margin-top:4px;">
-      <h1>四大常青旗舰全景手册</h1>
-      <span class="sec-sub">{total_flagship_charts} 张原创矢量图表 · 随时查阅宏观框架与 {total_pool} 只龙头全诊断</span>
+      <div>
+        <h1>四大常青旗舰全景手册与历史档案</h1>
+        <span class="sec-sub">{total_flagship_charts} 张原创矢量图表 · 随时查阅宏观框架与 {total_pool} 只龙头全诊断</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        {research_jump_html}
+        <a class="btn btn-sm" href="#arc-timeline-head">历史早晚报 ({active_count}) ↓</a>
+      </div>
     </div>
     <div class="dt-era-banner">
       <span>🎯 <strong>口径演进说明：</strong>2026-12-08 起全站观察工具已升级为<strong>全资产左右双轨体系</strong>（左侧估值观察 × 右侧趋势观察）；历史早午晚报原样封存便于回溯，实时双轨信号请直达首页雷达。</span>
@@ -13479,9 +13944,12 @@ def build_archive_page(
     {snapshot_callout_html}
     <section class="flagship-shelf">{shelf_html}</section>
 
-    <div class="sec-head">
+    <div class="sec-head" id="arc-timeline-head">
       <h2>历史早午晚报时间轴</h2>
-      <strong id="arc-count" class="sec-sub">共展示 {active_count} 期历史日报</strong>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <strong id="arc-count" class="sec-sub">共展示 {active_count} 期历史日报</strong>
+        {research_jump_html}
+      </div>
     </div>
 
     <section class="filter-panel">
@@ -13528,6 +13996,306 @@ def build_archive_page(
 # ==============================================================================
 # 7. MAIN BUILD ORCHESTRATION
 # ==============================================================================
+
+_RESEARCH_DARK_FALLBACK_CSS = (
+    "<style data-research-shell-style=\"1\">"
+    "body.special-report{padding-top:0;}"
+    ".site-header{position:sticky;top:0;z-index:60;}"
+    ".site-header #theme-toggle{width:auto !important;min-width:48px !important;height:32px !important;padding:0 10px !important;white-space:nowrap !important;line-height:1 !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;flex-shrink:0 !important;}"
+    ".site-header #font-dec,.site-header #font-inc{width:auto !important;min-width:34px !important;height:32px !important;padding:0 8px !important;white-space:nowrap !important;line-height:1 !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;flex-shrink:0 !important;}"
+    "html:not([data-theme=\"dark\"]) table th,html:not([data-theme=\"dark\"]) table.data-table thead th,"
+    "html[data-theme=\"light\"] table th,html[data-theme=\"light\"] table.data-table thead th{background:#e8f0ec !important;color:#0f172a !important;border-color:#cbd5e1 !important;}"
+    "html:not([data-theme=\"dark\"]) table th strong,html:not([data-theme=\"dark\"]) table.data-table thead th strong,"
+    "html[data-theme=\"light\"] table th strong,html[data-theme=\"light\"] table.data-table thead th strong{color:#0f172a !important;}"
+    "html[data-theme=\"light\"] body,html[data-theme=\"light\"] body.special-report{background:#faf9f6 !important;color:#171716 !important;}"
+    "html[data-theme=\"light\"] main,html[data-theme=\"light\"] article,html[data-theme=\"light\"] section,"
+    "html[data-theme=\"light\"] .card,html[data-theme=\"light\"] .panel,html[data-theme=\"light\"] .box{background:#ffffff !important;color:#171716 !important;border-color:#d6dfd9 !important;}"
+    "html[data-theme=\"light\"] figure,html[data-theme=\"light\"] details,html[data-theme=\"light\"] blockquote,"
+    "html[data-theme=\"light\"] pre,html[data-theme=\"light\"] code{background:#f1f5f9 !important;color:#171716 !important;border-color:#cbd5e1 !important;}"
+    "html[data-theme=\"light\"] h1,html[data-theme=\"light\"] h2,html[data-theme=\"light\"] h3,html[data-theme=\"light\"] h4,"
+    "html[data-theme=\"light\"] strong,html[data-theme=\"light\"] b,html[data-theme=\"light\"] p,html[data-theme=\"light\"] li,"
+    "html[data-theme=\"light\"] td,html[data-theme=\"light\"] dt,html[data-theme=\"light\"] dd{color:#171716 !important;}"
+    "html[data-theme=\"light\"] small,html[data-theme=\"light\"] figcaption,html[data-theme=\"light\"] .refs,"
+    "html[data-theme=\"light\"] .meta,html[data-theme=\"light\"] .date,html[data-theme=\"light\"] footer{color:#334155 !important;}"
+    "html[data-theme=\"light\"] td{background:#ffffff !important;border-color:#cbd5e1 !important;}"
+    "html[data-theme=\"light\"] a,html[data-theme=\"light\"] summary{color:#0f4c81 !important;}"
+    "html[data-theme=\"light\"] .site-header{background:#ffffff !important;border-bottom:1px solid #e2e8f0 !important;}"
+    "html[data-theme=\"light\"] .site-header a.nav-pill,html[data-theme=\"light\"] .site-header .brand-title,"
+    "html[data-theme=\"light\"] .site-header button{color:#0f172a !important;}"
+    "html[data-theme=\"light\"] .site-header .brand-sub{color:#475569 !important;}"
+    "html[data-theme=\"light\"] .site-header .ctrl-btn{background:#f8fafc !important;border-color:#cbd5e1 !important;color:#0f172a !important;}"
+    "html[data-theme=\"light\"] .special-page header{background:#103c41 !important;color:#e4f6f3 !important;}"
+    "html[data-theme=\"light\"] .special-page header h1,html[data-theme=\"light\"] .special-page header dd,"
+    "html[data-theme=\"light\"] .special-page header strong,html[data-theme=\"light\"] .special-page header p{color:#ffffff !important;}"
+    "html[data-theme=\"light\"] .special-page header dt{color:#c1e8e1 !important;}"
+    "html[data-theme=\"light\"] .special-page header a{color:#93c5fd !important;}"
+    "html[data-theme=\"light\"] .cover-banner h1,html[data-theme=\"light\"] .cover-banner .cover-title,"
+    "html[data-theme=\"light\"] .cover-banner strong,html[data-theme=\"light\"] .cover-banner b{color:#ffffff !important;}"
+    "html[data-theme=\"light\"] .cover-banner .cover-meta,html[data-theme=\"light\"] .cover-banner p{color:#e2e8f0 !important;}"
+    "html[data-theme=\"light\"] .cover-banner a{color:#93c5fd !important;}"
+    "html[data-theme=\"light\"] .preview-nav a[aria-current=\"page\"]{background:#173b63 !important;color:#ffffff !important;}"
+    "[data-theme=\"dark\"] body,[data-theme=\"dark\"] body.special-report,[data-theme=\"dark\"] .midday-preview{background:#0f131a !important;color:#e5e7eb !important;}"
+    "[data-theme=\"dark\"] .site-header #theme-toggle,[data-theme=\"dark\"] .site-header #theme-toggle:focus,"
+    "[data-theme=\"dark\"] .site-header #theme-toggle:hover,[data-theme=\"dark\"] .site-header #theme-toggle:active,"
+    "[data-theme=\"dark\"] .site-header #font-dec,[data-theme=\"dark\"] .site-header #font-dec:focus,"
+    "[data-theme=\"dark\"] .site-header #font-dec:hover,[data-theme=\"dark\"] .site-header #font-dec:active,"
+    "[data-theme=\"dark\"] .site-header #font-inc,[data-theme=\"dark\"] .site-header #font-inc:focus,"
+    "[data-theme=\"dark\"] .site-header #font-inc:hover,[data-theme=\"dark\"] .site-header #font-inc:active{color:#f3f4f6 !important;background:#1f2937 !important;border-color:#475569 !important;}"
+    "[data-theme=\"dark\"] .special-page,[data-theme=\"dark\"] main,[data-theme=\"dark\"] article,[data-theme=\"dark\"] section,"
+    "[data-theme=\"dark\"] .card,[data-theme=\"dark\"] .panel,[data-theme=\"dark\"] .box,"
+    "[data-theme=\"dark\"] .preview-heading,[data-theme=\"dark\"] .preview-grid a{background:#151b26 !important;background-color:#151b26 !important;color:#e5e7eb !important;border-color:#2a364a !important;}"
+    "[data-theme=\"dark\"] aside.archive-note,[data-theme=\"dark\"] .archive-note,"
+    "[data-theme=\"dark\"] p.lead,[data-theme=\"dark\"] .lead,"
+    "[data-theme=\"dark\"] figure.archive-chart,[data-theme=\"dark\"] .archive-chart,[data-theme=\"dark\"] figure,"
+    "[data-theme=\"dark\"] p.preview-note,[data-theme=\"dark\"] .preview-note{background:#151b26 !important;background-color:#151b26 !important;border-color:#2a364a !important;color:#e5e7eb !important;}"
+    "[data-theme=\"dark\"] .archive-note nav{background:transparent !important;border:0 !important;}"
+    "[data-theme=\"dark\"] .special-page header,[data-theme=\"dark\"] .special-page dl>div,"
+    "[data-theme=\"dark\"] .special-page details,[data-theme=\"dark\"] .special-page nav{background:#182030 !important;color:#e5e7eb !important;border-color:#2c374c !important;}"
+    "[data-theme=\"dark\"] .preview-nav a{color:#93c5fd !important;}"
+    "[data-theme=\"dark\"] .preview-nav a[aria-current=\"page\"]{background:#1d4ed8 !important;color:#f8fafc !important;}"
+    "[data-theme=\"dark\"] span.brand-title{color:#f3f4f6 !important;}"
+    "[data-theme=\"dark\"] h1,[data-theme=\"dark\"] h2,[data-theme=\"dark\"] h3,[data-theme=\"dark\"] h4,[data-theme=\"dark\"] dd{color:#f3f4f6 !important;}"
+    "[data-theme=\"dark\"] strong,[data-theme=\"dark\"] b,"
+    "[data-theme=\"dark\"] aside.archive-note strong,[data-theme=\"dark\"] p.lead strong,[data-theme=\"dark\"] figure.archive-chart strong,[data-theme=\"dark\"] figure.archive-chart b,[data-theme=\"dark\"] figure strong,[data-theme=\"dark\"] p.preview-note strong{color:#f8fafc !important;}"
+    "[data-theme=\"dark\"] p,[data-theme=\"dark\"] li,[data-theme=\"dark\"] td,[data-theme=\"dark\"] dt{color:#d1d5db;}"
+    "[data-theme=\"dark\"] small,[data-theme=\"dark\"] .refs,[data-theme=\"dark\"] .meta,[data-theme=\"dark\"] .date,[data-theme=\"dark\"] figcaption,[data-theme=\"dark\"] .preview-grid small{color:#cbd5e1 !important;}"
+    "[data-theme=\"dark\"] footer,[data-theme=\"dark\"] footer *{color:#cbd5e1 !important;}"
+    "[data-theme=\"dark\"] footer a{color:#93c5fd !important;}"
+    "[data-theme=\"dark\"] summary{color:#93c5fd !important;}"
+    "[data-theme=\"dark\"] a{color:#7cb2ff;}"
+    "[data-theme=\"dark\"] table{border-color:#2d3748 !important;}"
+    "[data-theme=\"dark\"] th{background:#1e293b !important;color:#f1f5f9 !important;border-color:#334155 !important;}"
+    "[data-theme=\"dark\"] td{background:#131a24 !important;border-color:#273244 !important;}"
+    "[data-theme=\"dark\"] blockquote,[data-theme=\"dark\"] pre,[data-theme=\"dark\"] code{background:#1b2434 !important;color:#e2e8f0 !important;border-color:#2d3b52 !important;}"
+    "@media (max-width:640px){"
+    "html,body{max-width:100vw !important;overflow-x:clip !important;}"
+    "main,article,section,figure,.scroll,.table-wrap,.table{max-width:100% !important;box-sizing:border-box !important;}"
+    "main table{display:block !important;min-width:0 !important;max-width:100% !important;overflow-x:auto !important;-webkit-overflow-scrolling:touch;}"
+    "}"
+    "</style>"
+)
+
+
+def _wrap_research_page_for_site(html_text: str, rel_prefix: str = "../") -> str:
+    """Safely inject unified dark-mode init, minimal site header, and dark fallback CSS into copied _site/research/*.html."""
+    if not html_text or "data-site-profile=" in html_text:
+        return html_text
+    has_theme_js = "gir_theme" in html_text
+    has_header = "site-header" in html_text
+    has_app_css = "assets/app.css" in html_text
+    has_dark_css = "data-research-shell-style=" in html_text
+    if has_theme_js and has_header and has_app_css and has_dark_css:
+        return html_text
+
+    # 1. Unlock legacy generation-2 hardcoded data-theme="light" on <html>
+    out = re.sub(
+        r'(<html\b[^>]*?)\s+data-theme=(?:"light"|\'light\')',
+        r"\1",
+        html_text,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
+    # 2. Inject head assets: viewport, theme-color, favicon, THEME_INIT_SCRIPT, app.css, dark fallback CSS
+    head_injects: list[str] = []
+    if 'name="viewport"' not in out.lower() and "name='viewport'" not in out.lower():
+        head_injects.append('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')
+    if 'name="theme-color"' not in out.lower():
+        head_injects.append('<meta name="theme-color" content="#f6f3ec">')
+    if "favicon.svg" not in out:
+        head_injects.append(f'<link rel="icon" type="image/svg+xml" href="{rel_prefix}assets/favicon.svg">')
+    if not has_theme_js:
+        head_injects.append(THEME_INIT_SCRIPT)
+    if not has_app_css:
+        head_injects.append(f'<link rel="stylesheet" href="{rel_prefix}assets/app.css">')
+    if not has_dark_css:
+        head_injects.append(_RESEARCH_DARK_FALLBACK_CSS)
+    if head_injects:
+        head_block = "\n".join(head_injects) + "\n"
+        if re.search(r"</head>", out, flags=re.IGNORECASE):
+            out = re.sub(r"</head>", lambda _: head_block + "</head>", out, count=1, flags=re.IGNORECASE)
+        elif re.search(r"<main\b", out, flags=re.IGNORECASE):
+            out = re.sub(r"(<main\b)", lambda m: head_block + m.group(1), out, count=1, flags=re.IGNORECASE)
+        else:
+            style_matches = list(re.finditer(r"</style>", out, flags=re.IGNORECASE))
+            if style_matches:
+                pos = style_matches[-1].end()
+                out = out[:pos] + "\n" + head_block + out[pos:]
+            else:
+                out = head_block + out
+
+    # 3. Inject minimal unified top header inside <body> if absent (with fallback for headerless/bodyless legacy HTML)
+    if not has_header:
+        mini_header = (
+            f'\n<header class="site-header no-print">'
+            '<div class="header-inner">'
+            f'<a class="brand-link" href="{rel_prefix}index.html">'
+            '<span class="brand-text"><span class="brand-title">全球投研</span>'
+            '<span class="brand-sub">专项研究</span></span></a>'
+            '<nav class="main-nav" aria-label="专项研究快捷导航">'
+            f'<a class="nav-pill" href="{rel_prefix}index.html">总览</a>'
+            f'<a class="nav-pill" href="{rel_prefix}archive.html#research-archive">研报档案</a>'
+            f'<a class="nav-pill" href="{rel_prefix}scorecard.html">记分卡</a>'
+            "</nav>"
+            '<div class="header-controls">'
+            '<div class="ctrl-seg">'
+            '<button type="button" class="ctrl-btn" id="font-dec" aria-label="缩小字号">A-</button>'
+            '<button type="button" class="ctrl-btn" id="font-inc" aria-label="放大字号">A+</button>'
+            "</div>"
+            '<button type="button" class="ctrl-btn ctrl-theme" id="theme-toggle" aria-label="切换深浅色模式">深浅</button>'
+            "</div></div></header>\n"
+        )
+        if re.search(r"<body\b[^>]*>", out, flags=re.IGNORECASE):
+            out = re.sub(r"(<body\b[^>]*>)", lambda m: m.group(1) + mini_header, out, count=1, flags=re.IGNORECASE)
+        elif re.search(r"</head>", out, flags=re.IGNORECASE):
+            out = re.sub(r"(</head>)", lambda m: m.group(1) + mini_header, out, count=1, flags=re.IGNORECASE)
+        elif re.search(r"<main\b", out, flags=re.IGNORECASE):
+            out = re.sub(r"(<main\b)", lambda m: mini_header + m.group(1), out, count=1, flags=re.IGNORECASE)
+        else:
+            style_matches = list(re.finditer(r"</style>", out, flags=re.IGNORECASE))
+            if style_matches:
+                pos = style_matches[-1].end()
+                out = out[:pos] + mini_header + out[pos:]
+            else:
+                out = mini_header + out
+
+    if "data-research-shell-js=" not in out:
+        mini_js = (
+            '<script data-research-shell-js="1">(function(){try{'
+            "var tb=document.getElementById('theme-toggle');"
+            "if(tb&&!tb.dataset.bound){tb.dataset.bound='1';tb.addEventListener('click',function(){"
+            "var cur=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';"
+            "document.documentElement.setAttribute('data-theme',cur);"
+            "try{localStorage.setItem('gir_theme',cur);}catch(e){}"
+            "var m=document.querySelector('meta[name=\"theme-color\"]');"
+            "if(m){m.setAttribute('content',cur==='dark'?'#0f131a':'#f6f3ec');}"
+            "});}"
+            "function step(d){var cur=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--read-scale'))||1;"
+            "var nxt=Math.max(0.88,Math.min(1.24,Math.round((cur+d)*100)/100));"
+            "document.documentElement.style.setProperty('--read-scale',nxt.toFixed(2));"
+            "try{localStorage.setItem('gir_read_scale',nxt.toFixed(2));}catch(e){}}"
+            "var dec=document.getElementById('font-dec'),inc=document.getElementById('font-inc');"
+            "if(dec&&!dec.dataset.bound){dec.dataset.bound='1';dec.addEventListener('click',function(){step(-0.08);});}"
+            "if(inc&&!inc.dataset.bound){inc.dataset.bound='1';inc.addEventListener('click',function(){step(0.08);});}"
+            "}catch(e){}})();</script>\n"
+        )
+        if re.search(r"</body>", out, flags=re.IGNORECASE):
+            out = re.sub(r"</body>", lambda _: mini_js + "</body>", out, count=1, flags=re.IGNORECASE)
+        else:
+            out += mini_js
+    return out
+
+
+def _inject_stock_screener_links(
+    body_html: str,
+    code_to_key: dict[str, str],
+    base_prefix: str = "../",
+) -> str:
+    """Safely link covered stock codes (CN 6-digit, HK 5-digit / .HK, US 1-5 letter / BRK.B) inside table cells."""
+    if not body_html or not code_to_key:
+        return body_html
+    eff_map: dict[str, str] = {}
+    for raw_c, key in code_to_key.items():
+        c = str(raw_c or "").strip()
+        if not c or not key:
+            continue
+        eff_map[c] = key
+        m_hk = re.fullmatch(r"(\d{5})\.HK", c, flags=re.IGNORECASE)
+        if m_hk and m_hk.group(1) not in eff_map:
+            eff_map[m_hk.group(1)] = key
+
+    cn_hk_codes = sorted(
+        (c for c in eff_map if re.fullmatch(r"\d{6}|\d{5}\.HK|\d{5}", c)),
+        key=len,
+        reverse=True,
+    )
+    us_long_codes = sorted(
+        (c for c in eff_map if re.fullmatch(r"[A-Z]{3,5}|[A-Z]{1,4}\.[A-Z]", c)),
+        key=len,
+        reverse=True,
+    )
+    us_short_codes = sorted(
+        (c for c in eff_map if re.fullmatch(r"[A-Z]{1,2}", c)),
+        key=len,
+        reverse=True,
+    )
+    if not cn_hk_codes and not us_long_codes and not us_short_codes:
+        return body_html
+
+    cn_hk_re = (
+        re.compile(r"(?<![0-9A-Za-z.,，])(" + "|".join(re.escape(c) for c in cn_hk_codes) + r")(?![0-9A-Za-z.%])")
+        if cn_hk_codes
+        else None
+    )
+    us_long_re = (
+        re.compile(r"(?<![A-Za-z0-9_.])(" + "|".join(re.escape(c) for c in us_long_codes) + r")(?![A-Za-z0-9_.])")
+        if us_long_codes
+        else None
+    )
+    us_short_alt = "|".join(re.escape(c) for c in us_short_codes) if us_short_codes else ""
+    us_short_code_re = (
+        re.compile(rf"(<code\b[^>]*>\s*)({us_short_alt})(\s*</code>)", flags=re.IGNORECASE)
+        if us_short_alt
+        else None
+    )
+    us_short_paren_re = (
+        re.compile(rf"([（(]\s*)({us_short_alt})(\s*[）)，,])")
+        if us_short_alt
+        else None
+    )
+    us_short_move_re = (
+        re.compile(rf"^(\s*)({us_short_alt})(?=\s+[+-]\d)")
+        if us_short_alt
+        else None
+    )
+
+    def _mk_link(code: str) -> str:
+        return f'<a href="{base_prefix}screener.html#stock={esc(eff_map[code])}" title="查看 7 维个股深度档案">{code}</a>'
+
+    def _sub_text_segments(html_inner: str, regex: re.Pattern[str]) -> str:
+        parts = re.split(r"(<[^>]+>)", html_inner)
+        replaced = False
+        for idx in range(0, len(parts), 2):
+            if replaced or not parts[idx]:
+                continue
+            new_seg, n = regex.subn(lambda m: _mk_link(m.group(1)), parts[idx], count=1)
+            if n:
+                parts[idx] = new_seg
+                replaced = True
+        return "".join(parts)
+
+    def _repl_td(m: re.Match[str]) -> str:
+        open_tag, inner = m.group(1), m.group(2)
+        if "<a " in inner.lower() or "<a>" in inner.lower() or "<svg" in inner.lower():
+            return m.group(0)
+        new_inner = inner
+        if cn_hk_re is not None:
+            new_inner = _sub_text_segments(new_inner, cn_hk_re)
+        if new_inner == inner and us_long_re is not None:
+            new_inner = _sub_text_segments(new_inner, us_long_re)
+        if new_inner == inner and us_short_code_re is not None:
+            new_inner = us_short_code_re.sub(lambda sm: f"{sm.group(1)}{_mk_link(sm.group(2))}{sm.group(3)}", new_inner, count=1)
+        if new_inner == inner and us_short_paren_re is not None:
+            parts = re.split(r"(<[^>]+>)", new_inner)
+            for idx in range(0, len(parts), 2):
+                if not parts[idx]:
+                    continue
+                seg, n = us_short_paren_re.subn(lambda sm: f"{sm.group(1)}{_mk_link(sm.group(2))}{sm.group(3)}", parts[idx], count=1)
+                if n:
+                    parts[idx] = seg
+                    new_inner = "".join(parts)
+                    break
+        if new_inner == inner and us_short_move_re is not None:
+            parts = re.split(r"(<[^>]+>)", new_inner)
+            if parts and parts[0]:
+                seg, n = us_short_move_re.subn(lambda sm: f"{sm.group(1)}{_mk_link(sm.group(2))}", parts[0], count=1)
+                if n:
+                    parts[0] = seg
+                    new_inner = "".join(parts)
+        return f"{open_tag}{new_inner}</td>"
+
+    return re.sub(r"(<td\b[^>]*>)(.*?)</td>", _repl_td, body_html, flags=re.IGNORECASE | re.DOTALL)
+
 
 def _extract_summary_from_daily(md_text: str, meta: dict | None, is_gold: bool) -> str:
     if is_gold:
@@ -13750,8 +14518,22 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
         ah_benchmarks=ah_benchmarks,
     )
     stock_counts: dict[str, int] = defaultdict(int)
+    stock_anchors: dict[str, tuple[float, float]] = {}
     for st in stocks:
         stock_counts[st["market"]] += 1
+        dkey_s = f"{st['market']}:{st['code']}"
+        a_lo = _safe_float(st.get("anchor_low"))
+        a_hi = _safe_float(st.get("anchor_high"))
+        if a_lo is None and isinstance(st.get("dossier"), dict):
+            va_txt = str(st["dossier"].get("valuation_anchor") or "")
+            if va_txt:
+                a_lo, a_hi, _ = _parse_anchor(va_txt, _safe_float(st.get("price_num")))
+        if a_lo is None:
+            a_lo, a_hi, _ = _parse_anchor(str(st.get("summary") or ""), _safe_float(st.get("price_num")))
+        if a_lo is not None and a_lo > 0:
+            hi_val = a_hi if (a_hi is not None and a_hi >= a_lo) else a_lo
+            stock_anchors[dkey_s] = (a_lo, hi_val)
+            stock_anchors[f"stk_{st['code']}"] = (a_lo, hi_val)
     total_pool = len(stocks)
 
     # The renderer always receives a new output directory.
@@ -13899,8 +14681,26 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
         gold_new_buy_blocked=bool(gold_tier0_locked),
     )
     asset_evidence.company_disclosures(stocks, disclosure_rows, disclosure_window)
+    stock_code_to_key: dict[str, str] = {}
     for stock in stocks:
         code_key = str(stock.get("code") or "").strip().upper()
+        dkey_s = f"{stock['market']}:{stock['code']}"
+        stock_code_to_key[str(stock["code"]).strip()] = dkey_s
+        if code_key:
+            stock_code_to_key[code_key] = dkey_s
+        if dkey_s not in stock_anchors:
+            a_lo = _safe_float(stock.get("anchor_low"))
+            a_hi = _safe_float(stock.get("anchor_high"))
+            if a_lo is None and isinstance(stock.get("dossier"), dict):
+                va_txt = str(stock["dossier"].get("valuation_anchor") or "")
+                if va_txt:
+                    a_lo, a_hi, _ = _parse_anchor(va_txt, _safe_float(stock.get("price_num")))
+            if a_lo is None:
+                a_lo, a_hi, _ = _parse_anchor(str(stock.get("summary") or ""), _safe_float(stock.get("price_num")))
+            if a_lo is not None and a_lo > 0:
+                hi_val = a_hi if (a_hi is not None and a_hi >= a_lo) else a_lo
+                stock_anchors[dkey_s] = (a_lo, hi_val)
+                stock_anchors[f"stk_{stock['code']}"] = (a_lo, hi_val)
         is_gold_exp = bool(
             stock.get("is_gold_exposed")
             or code_key in _GOLD_LOCKED_CODES
@@ -14079,6 +14879,7 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
             body_raw, base_prefix="../", slug_map=slug_map, ctx_market=m_slug
         )
         body_clean = inject_glossary_tips(body_clean)
+        body_clean = _inject_stock_screener_links(body_clean, stock_code_to_key, base_prefix="../")
         if m_slug == "hk-stock":
             trend = edition_observations["moving_averages"]["hsi_200d"]
             hk_basis_link = (
@@ -14247,6 +15048,7 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
             body_raw, base_prefix="../", slug_map=slug_map, ctx_market=item.market
         )
         body_clean = inject_glossary_tips(body_clean)
+        body_clean = _inject_stock_screener_links(body_clean, stock_code_to_key, base_prefix="../")
         # Also sanitize cover_html (strip any residual comments or file:// links)
         cover_clean, _, _ = sanitize_and_extract_toc(
             cover_html, base_prefix="../", slug_map=slug_map, ctx_market=item.market, extract_toc=False
@@ -14449,6 +15251,7 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
         if is_reader
         else '<div class="page-verify-bar no-print"><a class="btn btn-sm" href="non-equity-research.html#intraday">查看非股票标的的报价时间、估值与检验 →</a></div>'
     )
+    kline_events_payload = _build_kline_events_payload(REPO_ROOT, eq_state)
     charts_html = render_page_shell(
         title="全市场交互 K 线与技术指标终端",
         active_nav="charts",
@@ -14465,7 +15268,12 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
         gold_red_light=gold_tier0_locked, gold_policy=gold_policy,
         site_profile=profile,
         content_html=(
-            build_charts_page(gold_snap, eq_state, multi_idx, stocks, etf_data, kline_manifest, realtime_eval=realtime_eval_report)
+            build_charts_page(
+                gold_snap, eq_state, multi_idx, stocks, etf_data, kline_manifest,
+                realtime_eval=realtime_eval_report,
+                stock_anchors=stock_anchors,
+                kline_events=kline_events_payload,
+            )
             + charts_verify_bar
         ),
     )
@@ -14677,14 +15485,17 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
             '<a href="scorecard.html">公开预测记分卡</a>和<a href="channels.html">12 大多元合规渠道</a>',
         )
     asset_evidence.pin_research_links(out_dir)
-    if is_reader and (out_dir / "research").is_dir():
+    if (out_dir / "research").is_dir():
         for res_html_path in sorted((out_dir / "research").glob("*.html")):
             raw_res = res_html_path.read_text(encoding="utf-8")
-            cleaned_res = scrub_reader_legacy_html(
-                _strip_lab_links_for_reader(raw_res, base_prefix="../")
-            )
-            if cleaned_res != raw_res:
-                res_html_path.write_text(cleaned_res, encoding="utf-8")
+            updated_res = raw_res
+            if is_reader:
+                updated_res = scrub_reader_legacy_html(
+                    _strip_lab_links_for_reader(updated_res, base_prefix="../")
+                )
+            updated_res = _wrap_research_page_for_site(updated_res, rel_prefix="../")
+            if updated_res != raw_res:
+                res_html_path.write_text(updated_res, encoding="utf-8")
     archive_html = render_page_shell(
         title="历史研报档案与全景书架",
         active_nav="archive",
@@ -14707,6 +15518,7 @@ def _render_site(out_dir: Path, *, profile: str = PROFILE_READER) -> dict[str, A
             total_pool,
             total_flagship_charts,
             snapshot_callout_html=midday_snapshot_html,
+            research_count=research_count,
         ) + archive_notes,
     )
     (out_dir / "archive.html").write_text(archive_html, encoding="utf-8")

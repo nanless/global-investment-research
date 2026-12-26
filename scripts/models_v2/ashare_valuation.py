@@ -58,7 +58,124 @@ LIVE_DRIFT_SHRINK_5D: float = 0.0
 LIVE_DRIFT_SHRINK_20D: float = 0.35
 LIVE_DRIFT_SHRINK: float = LIVE_DRIFT_SHRINK_20D
 LIVE_VOL_SHRINK: float = 0.60
-MAX_CONE_BARS: int = 260  # O(N^2) runtime guard for walkforward_conformal_risk_cone (fixes M1!)
+MAX_CONE_BARS: int = 1000  # Supports Tier 1 Log-HAR-EWMA + DtACI (N >= 500, O(T p^2) fast path)
+
+
+def splice_long_history_klines(
+    repo: Path,
+    core_klines: dict[str, Any],
+    *,
+    cutoff_iso: str | None = None,
+    max_bars: int = MAX_CONE_BARS,
+) -> dict[str, Any]:
+    """Safely splice older PIT-compliant daily close bars ahead of short `core.json` series.
+
+    Reads repository `equity/state/market_challenger.json` + `market_challenger_inputs/*.json`
+    (if present) strictly read-only, prepending ONLY dates strictly earlier than the first bar
+    in `core.json` AND strictly `<= cutoff_date` (zero look-ahead, never overwrites live OHLC).
+    """
+    if not isinstance(core_klines, dict):
+        return core_klines
+    raw_series = core_klines.get("series")
+    if not isinstance(raw_series, dict) or not raw_series:
+        return core_klines
+
+    mc_path = Path(repo) / "equity/state/market_challenger.json"
+    inputs_dir = Path(repo) / "equity/state/market_challenger_inputs"
+    if not mc_path.is_file() or not inputs_dir.is_dir():
+        return core_klines
+    try:
+        mc_doc = json.loads(mc_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return core_klines
+    input_parts = mc_doc.get("input_parts") if isinstance(mc_doc, dict) else None
+    if not isinstance(input_parts, dict):
+        return core_klines
+
+    cutoff_day: str | None = None
+    if isinstance(cutoff_iso, str) and len(cutoff_iso.strip()) >= 10:
+        cutoff_day = cutoff_iso.strip()[:10]
+    cutoff_year = int(cutoff_day[:4]) if (cutoff_day and cutoff_day[:4].isdigit()) else None
+
+    target_keys = [k for k in raw_series if isinstance(raw_series.get(k), dict)]
+    if not target_keys:
+        return core_klines
+
+    # Check if any core series actually needs deeper history
+    needs_splice = {
+        k for k in target_keys
+        if isinstance((raw_series[k] or {}).get("bars"), list)
+        and 0 < len((raw_series[k] or {}).get("bars")) < max_bars
+    }
+    if not needs_splice:
+        return core_klines
+
+    hist_by_key: dict[str, dict[str, float]] = {k: {} for k in needs_splice}
+    year_keys = sorted(
+        (int(y), str(sha))
+        for y, sha in input_parts.items()
+        if str(y).isdigit() and isinstance(sha, str) and len(sha) == 64
+    )
+    for yr, sha in year_keys:
+        if cutoff_year is not None and yr > cutoff_year:
+            continue
+        shard = inputs_dir / f"{sha}.json"
+        if not shard.is_file():
+            continue
+        try:
+            part = json.loads(shard.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        targets = part.get("targets") if isinstance(part, dict) else None
+        if not isinstance(targets, dict):
+            continue
+        for k in needs_splice:
+            rows = targets.get(k)
+            if not isinstance(rows, list):
+                continue
+            bucket = hist_by_key[k]
+            for row in rows:
+                if not (isinstance(row, list) and len(row) >= 2):
+                    continue
+                d_str = str(row[0])[:10]
+                if len(d_str) != 10 or (cutoff_day is not None and d_str > cutoff_day):
+                    continue
+                try:
+                    c_val = float(row[1])
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(c_val) and c_val > 0.0:
+                    bucket[d_str] = c_val
+
+    new_series: dict[str, Any] = {}
+    any_spliced = False
+    for k, entry in raw_series.items():
+        if k not in needs_splice or not hist_by_key.get(k):
+            new_series[k] = entry
+            continue
+        core_bars = list(entry.get("bars") or [])
+        first_core_day = str(core_bars[0][0])[:10] if core_bars else "9999-12-31"
+        prefix_days = sorted(d for d in hist_by_key[k] if d < first_core_day)
+        if not prefix_days:
+            new_series[k] = entry
+            continue
+        need = max(0, max_bars - len(core_bars))
+        if need <= 0:
+            new_series[k] = entry
+            continue
+        chosen_days = prefix_days[-need:]
+        prefix_bars = [[d, hist_by_key[k][d], hist_by_key[k][d], hist_by_key[k][d], hist_by_key[k][d]] for d in chosen_days]
+        new_series[k] = {
+            **entry,
+            "bars": prefix_bars + core_bars,
+            "spliced_history_prefix_count": len(prefix_bars),
+            "core_first_date": first_core_day,
+        }
+        any_spliced = True
+
+    if not any_spliced:
+        return core_klines
+    return {**core_klines, "series": new_series}
 
 # Shenwan Level-1 sector weights for the 12 A-share indices (each sums to 1.00)
 INDEX_SECTOR_WEIGHTS: dict[str, dict[str, float]] = {
@@ -994,6 +1111,52 @@ def _extract_fallback_from_dossier(
     return None, None, "sector_proxy"
 
 
+def _extract_ashare_fundamental_ratios(
+    dossier: dict[str, Any],
+    assess: dict[str, Any],
+    close_px: float | None,
+    *,
+    corporate_action_pending: bool = False,
+) -> tuple[float | None, float | None, float | None]:
+    """Extract verified `pb`, `roe_pct`, and `dividend_yield_pct` for `evaluate_stock_valuation()`."""
+    pb = _safe_float(assess.get("pb"))
+    roe_pct = _safe_float(assess.get("roe_pct"))
+    dy_pct = _safe_float(assess.get("dividend_yield_pct"))
+
+    fin = str(dossier.get("financials") or "")
+    va = str(dossier.get("valuation_anchor") or "")
+    sf = str(dossier.get("shareholder_flow") or "")
+    moat = str(dossier.get("moat") or "")
+
+    if pb is None:
+        m_pb = re.search(r"(?:市净率|当前\s*PB|当前\s*P/B|\bPB\b)[^\d]{0,8}(\d+(?:\.\d+)?)\s*[x倍]", fin + " " + va)
+        if m_pb:
+            v = _safe_float(m_pb.group(1))
+            if v is not None and 0.1 <= v <= 60.0:
+                pb = round(v, 3)
+
+    if roe_pct is None:
+        m_roe = re.search(
+            r"(?:年化净资产收益率|净资产收益率|加权平均净资产收益率|ROE)[^\d+\-＋－]{0,14}([+\-＋－]?\d+(?:\.\d+)?)%",
+            fin + " " + moat,
+            re.IGNORECASE,
+        )
+        if m_roe:
+            v = _safe_float(m_roe.group(1).replace("＋", "+").replace("－", "-"))
+            if v is not None and -80.0 <= v <= 120.0:
+                roe_pct = round(v, 2)
+
+    if dy_pct is None and not corporate_action_pending and close_px is not None and close_px > 0.0:
+        m_dps = re.search(r"2025\s*财年[^。；\n]{0,20}普通现金分(?:派|红)[^0-9]{0,20}每股\s*(\d+(?:\.\d+)?)\s*(?:人民币|元)", sf)
+        if m_dps:
+            dps = _safe_float(m_dps.group(1))
+            if dps is not None and dps >= 0.0:
+                cand_dy = (dps / close_px) * 100.0
+                if 0.0 <= cand_dy <= 25.0:
+                    dy_pct = round(cand_dy, 3)
+    return pb, roe_pct, dy_pct
+
+
 def _evaluate_76_ashare_stocks(
     causal_state: dict[str, Any],
     stock_challenger: dict[str, Any],
@@ -1003,6 +1166,7 @@ def _evaluate_76_ashare_stocks(
     *,
     legacy_valuation_inputs: bool = False,
     risk_calculator=_safe_walkforward_cone,
+    stock_fundamentals_by_code: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Layer D: Industry-adaptive valuation + disclosure/spillover + live cones for ALL 76 A-share stocks.
 
@@ -1153,6 +1317,16 @@ def _evaluate_76_ashare_stocks(
 
         disc_notes = [str(d.get("label_zh") or "") for d in (stock_direct.get(code) or []) if d.get("label_zh")]
         stock_gold_locked = bool(causal_state.get("gold_locked") and code in ASHARE_GOLD_LOCKED_STOCKS)
+        sf_row = (stock_fundamentals_by_code or {}).get(code) or {}
+        stock_pb, stock_roe_pct, stock_dy_pct = _extract_ashare_fundamental_ratios(
+            dossier, assess, close_px, corporate_action_pending=corporate_action_pending
+        )
+        if stock_pb is None:
+            stock_pb = _safe_float(sf_row.get("pb"))
+        if stock_roe_pct is None:
+            stock_roe_pct = _safe_float(sf_row.get("roe_pct"))
+        if stock_dy_pct is None and not corporate_action_pending:
+            stock_dy_pct = _safe_float(sf_row.get("dividend_yield_pct"))
 
         rows.append(
             {
@@ -1165,6 +1339,9 @@ def _evaluate_76_ashare_stocks(
                 "chg_1d_pct": chg_1d,
                 "val_method_zh": val_method_zh,
                 "stock_pe": stock_pe,
+                "pb": stock_pb,
+                "roe_pct": stock_roe_pct,
+                "dividend_yield_pct": stock_dy_pct,
                 "earnings_yield_pct": round(ey_pct, 2) if ey_pct is not None else None,
                 "valuation_price_day": valuation_day,
                 "valuation_price": valuation_price,
@@ -1198,7 +1375,7 @@ def _evaluate_76_ashare_stocks(
             }
         )
 
-    # Attach unified read-only SSOT paradigm, confidence, and paradigm_maturity (100% replay-safe)
+    # Attach unified read-only SSOT paradigm, confidence, paradigm_maturity, and engine.py guardrails
     cgb10y_ref = _safe_float((causal_state.get("quant_metrics") or {}).get("cgb10y_pct"))
     ssot_recs: dict[str, dict[str, Any]] = {}
     ssot_peers_by_paradigm: dict[str, list[dict[str, Any]]] = {}
@@ -1211,6 +1388,9 @@ def _evaluate_76_ashare_stocks(
             "sector": r["sector_zh"],
             "valuation_paradigm": p_ssot,
             "pe_ttm": r["stock_pe"],
+            "pb": r["pb"],
+            "roe_pct": r["roe_pct"],
+            "dividend_yield_pct": r["dividend_yield_pct"],
             "eps_ttm": -1.0 if r["eps_source"] == "loss_making" else None,
             "pe_basis": r["eps_source"],
         }
@@ -1225,9 +1405,26 @@ def _evaluate_76_ashare_stocks(
             gold_locked=bool(r["gold_locked"]),
             sovereign_10y_pct=cgb10y_ref,
         )
+        gr = vs.get("guardrails") or {}
         r["ssot_paradigm"] = p_ssot
         r["ssot_confidence"] = vs["confidence"]
         r["ssot_paradigm_maturity"] = vs["paradigm_maturity"]
+        r["ssot_valuation_z"] = vs.get("valuation_z")
+        r["ssot_guardrails"] = list(gr.get("triggered") or [])
+        r["cyclical_peak_trap_triggered"] = bool(gr.get("cyclical_peak_trap_triggered"))
+        if gr.get("valuation_z_cap") is not None:
+            r["ssot_valuation_z_cap"] = gr["valuation_z_cap"]
+        if r["cyclical_peak_trap_triggered"]:
+            peak_cap_pct = 5.0
+            if r["base_mispricing_pct"] is not None and r["base_mispricing_pct"] > peak_cap_pct:
+                r["base_mispricing_pct"] = peak_cap_pct
+                r["base_status_zh"] = _mispricing_label(peak_cap_pct)
+                raw_capped = peak_cap_pct + float(r["total_val_adj_pct"])
+                r["adjusted_mispricing_pct"] = round(max(-35.0, min(35.0, raw_capped)), 2)
+                r["adjusted_status_zh"] = _mispricing_label(r["adjusted_mispricing_pct"])
+            peak_note = "触发周期顶高ROE/低PE护栏，封顶静态市盈率低估外推"
+            if peak_note not in r["valuation_caveat_zh"]:
+                r["valuation_caveat_zh"] = f"{r['valuation_caveat_zh']}；{peak_note}" if r["valuation_caveat_zh"] else peak_note
 
     rows.sort(key=lambda r: (r["adjusted_mispricing_pct"] is not None, r["adjusted_mispricing_pct"] or 0.0), reverse=True)
     return rows
@@ -1512,11 +1709,26 @@ def evaluate_ashare_panoramic(
         )
 
     core_klines = quote_input("core_klines", "core.json")
+    core_klines_spliced = splice_long_history_klines(
+        repo,
+        core_klines,
+        cutoff_iso=market_state.get("as_of_cst"),
+        max_bars=MAX_CONE_BARS,
+    )
     etf_on = quote_input("etf_onshore_klines", "etfs_onshore.json")
     etf_cb = quote_input("etf_crossborder_klines", "etfs_crossborder.json")
     stocks_a_kl = quote_input("stocks_a_klines", "stocks_a.json")
     stock_ch = model_input("stock_challenger", "stock_challenger.json")
     deep_dossiers = model_input("deep_dossiers", "deep_dossiers.json")
+    stock_fundamentals_by_code: dict[str, dict[str, Any]] = {}
+    if history is None and (state_dir / "stock_fundamentals.json").is_file():
+        try:
+            sf_doc = json.loads((state_dir / "stock_fundamentals.json").read_text(encoding="utf-8"))
+            for item in sf_doc.get("stocks") or []:
+                if isinstance(item, dict) and item.get("market") == "a-share" and item.get("code"):
+                    stock_fundamentals_by_code[str(item["code"]).strip().upper()] = item
+        except (OSError, ValueError):
+            stock_fundamentals_by_code = {}
     causal_state = build_active_causal_state(
         repo, extra_news=extra_news, as_of_override=as_of_override, historical_inputs=history
     )
@@ -1560,6 +1772,7 @@ def evaluate_ashare_panoramic(
     stocks_eval = _evaluate_76_ashare_stocks(
         causal_state, stock_ch, deep_dossiers, stocks_a_kl, sectors_by_name,
         legacy_valuation_inputs=legacy_valuation, risk_calculator=cash_risk,
+        stock_fundamentals_by_code=stock_fundamentals_by_code,
     )
     index_rebalance = causal_state.get("index_rebalance_review")
     if index_rebalance:
@@ -1623,8 +1836,8 @@ def evaluate_ashare_panoramic(
     for idx_row in indices_eval:
         idx_row.pop("_crowding_shocks", None)
 
-    backtest_5d = run_causal_factor_backtest(core_klines, horizon=5) if include_backtest else None
-    backtest_20d = run_causal_factor_backtest(core_klines, horizon=20) if include_backtest else None
+    backtest_5d = run_causal_factor_backtest(core_klines_spliced, horizon=5) if include_backtest else None
+    backtest_20d = run_causal_factor_backtest(core_klines_spliced, horizon=20) if include_backtest else None
 
     # Evaluate 6-Gate Promotion Gate & 5-Axis Regime summary via shared governance helper
     # with strict replay isolation (`allow_disk_reads=(as_of_override is None)`).
@@ -1638,7 +1851,7 @@ def evaluate_ashare_panoramic(
         repo_root=repo,
         market_state=market_state,
         gold_snapshot=gold_for_axes,
-        core_klines=core_klines,
+        core_klines=core_klines_spliced,
         allow_disk_reads=(as_of_override is None),
     )
 

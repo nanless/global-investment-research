@@ -148,7 +148,12 @@ def render_topbar_html(
         f'<a class="nav-drop-item{_cur(active_nav == "hk-stock" and not is_flagship)}" href="{base_prefix}daily/hk-stock-latest.html"><span class="nav-dot nav-dot-hk-stock" aria-hidden="true"></span>港股日报</a>'
         f'<a class="nav-drop-item{_cur(active_nav == "us-stock" and not is_flagship)}" href="{base_prefix}daily/us-stock-latest.html"><span class="nav-dot nav-dot-us-stock" aria-hidden="true"></span>美股日报</a>'
         '<div class="nav-drop-sep"></div>'
-        f'<a class="nav-drop-item{_cur(active_nav == "archive" or is_flagship)}" href="{base_prefix}archive.html">历史档案与旗舰手册</a>'
+        f'<a class="nav-drop-item{_cur(active_nav == "gold" and is_flagship)}" href="{base_prefix}reports/gold.html">黄金跨世纪主报告</a>'
+        f'<a class="nav-drop-item{_cur(active_nav == "a-share" and is_flagship)}" href="{base_prefix}reports/a-share.html">A股全景手册</a>'
+        f'<a class="nav-drop-item{_cur(active_nav == "hk-stock" and is_flagship)}" href="{base_prefix}reports/hk-stock.html">港股全景手册</a>'
+        f'<a class="nav-drop-item{_cur(active_nav == "us-stock" and is_flagship)}" href="{base_prefix}reports/us-stock.html">美股全景手册</a>'
+        '<div class="nav-drop-sep"></div>'
+        f'<a class="nav-drop-item{_cur(active_nav == "archive")}" href="{base_prefix}archive.html">历史档案与书架</a>'
         f"{lab_nav_items}"
         f'<a class="nav-drop-item{_cur(active_nav == "scorecard")}" href="{base_prefix}scorecard.html">公开预测记分卡</a>'
         "</div></div>"
@@ -166,28 +171,47 @@ def render_topbar_html(
 
     subnav_html = ""
     if active_nav in REPORTS_NAV_GROUP:
-        sub_links = [
-            ("gold", f"{base_prefix}daily/gold-latest.html", "黄金日报"),
-            ("a-share", f"{base_prefix}daily/a-share-latest.html", "A股日报"),
-            ("hk-stock", f"{base_prefix}daily/hk-stock-latest.html", "港股日报"),
-            ("us-stock", f"{base_prefix}daily/us-stock-latest.html", "美股日报"),
-            ("scorecard", f"{base_prefix}scorecard.html", "记分卡"),
-        ]
-        if not is_reader:
-            sub_links.extend([
-                ("equity-research", f"{base_prefix}equity-research.html", "行业与预测"),
-                ("non-equity-research", f"{base_prefix}non-equity-research.html", "非股票资产"),
-                ("equity-accuracy", f"{base_prefix}equity-accuracy.html", "准确度"),
-            ])
-        sub_links.append(("archive", f"{base_prefix}archive.html", "历史档案"))
-        subnav_html = (
-            '<nav class="subnav-bar no-print" aria-label="研报与档案快捷导航"><div class="subnav-inner">'
-            + "".join(
-                f'<a class="subnav-link{_cur((k == active_nav and not is_flagship) or (k == "archive" and is_flagship))}" href="{h}">{l}</a>'
-                for k, h, l in sub_links
+        if is_flagship:
+            flagship_links = [
+                ("gold", f"{base_prefix}reports/gold.html", "黄金主报告"),
+                ("a-share", f"{base_prefix}reports/a-share.html", "A股全景手册"),
+                ("hk-stock", f"{base_prefix}reports/hk-stock.html", "港股全景手册"),
+                ("us-stock", f"{base_prefix}reports/us-stock.html", "美股全景手册"),
+                ("latest-daily", f"{base_prefix}daily/{active_nav}-latest.html", "最新日报"),
+                ("scorecard", f"{base_prefix}scorecard.html", "记分卡"),
+                ("archive", f"{base_prefix}archive.html", "历史档案"),
+            ]
+            subnav_html = (
+                '<nav class="subnav-bar no-print" aria-label="旗舰手册与研报快捷导航"><div class="subnav-inner">'
+                + "".join(
+                    f'<a class="subnav-link{_cur(k == active_nav)}" href="{h}">{l}</a>'
+                    for k, h, l in flagship_links
+                )
+                + "</div></nav>"
             )
-            + "</div></nav>"
-        )
+        else:
+            sub_links = [
+                ("gold", f"{base_prefix}daily/gold-latest.html", "黄金日报"),
+                ("a-share", f"{base_prefix}daily/a-share-latest.html", "A股日报"),
+                ("hk-stock", f"{base_prefix}daily/hk-stock-latest.html", "港股日报"),
+                ("us-stock", f"{base_prefix}daily/us-stock-latest.html", "美股日报"),
+                ("scorecard", f"{base_prefix}scorecard.html", "记分卡"),
+            ]
+            if not is_reader:
+                sub_links.extend([
+                    ("equity-research", f"{base_prefix}equity-research.html", "行业与预测"),
+                    ("non-equity-research", f"{base_prefix}non-equity-research.html", "非股票资产"),
+                    ("equity-accuracy", f"{base_prefix}equity-accuracy.html", "准确度"),
+                ])
+            sub_links.append(("archive", f"{base_prefix}archive.html", "历史档案"))
+            subnav_html = (
+                '<nav class="subnav-bar no-print" aria-label="研报与档案快捷导航"><div class="subnav-inner">'
+                + "".join(
+                    f'<a class="subnav-link{_cur(k == active_nav)}" href="{h}">{l}</a>'
+                    for k, h, l in sub_links
+                )
+                + "</div></nav>"
+            )
     elif active_nav in SCREENERS_NAV_GROUP:
         etf_sub_lbl = f"全球 ETF 雷达 ({etf_count})" if etf_count > 0 else "全球 ETF 雷达"
         pool_sub_lbl = f"核心龙头股池 ({total_pool})" if total_pool > 0 else "核心龙头股池"
@@ -211,14 +235,11 @@ def render_topbar_html(
             "</div></nav>"
         )
 
-    show_font_ctrl = (doc_kind in ("daily", "flagship", "guide", "scorecard")) or (active_nav in ("guide", "scorecard"))
     font_ctrl_html = (
         '<div class="ctrl-seg">'
         '<button type="button" class="ctrl-btn" id="font-dec" title="缩小字号" aria-label="缩小字号">A-</button>'
         '<button type="button" class="ctrl-btn" id="font-inc" title="放大字号" aria-label="放大字号">A+</button>'
         "</div>"
-        if show_font_ctrl
-        else ""
     )
 
     brand_svg = (

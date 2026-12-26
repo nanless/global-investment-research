@@ -17,7 +17,9 @@ def missing_chart_data(title: str) -> str:
     return (
         f'<div class="chart-box"><div class="chart-title">{title}</div>'
         '<svg viewBox="0 0 640 48" role="img" aria-label="本期数据未提供" '
-        'xmlns="http://www.w3.org/2000/svg"><text x="16" y="29" font-size="14" '
+        'xmlns="http://www.w3.org/2000/svg">'
+        '<rect x="0" y="0" width="640" height="48" rx="6" fill="#ffffff"/>'
+        '<text x="16" y="29" font-size="14" '
         'fill="#475569">本期未附可复核数据，已有的观察和日期见正文。</text></svg></div>'
     )
 
@@ -54,11 +56,43 @@ _EMOJI_STRIP_RE = re.compile(
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 _ALLOWED_SVG_ANCHORS = frozenset({"start", "middle", "end"})
 
+# WCAG AA (>=4.5:1 in both light and dark filtered themes) text-only darkening map.
+# Graphic bars/lines/dots retain vivid Okabe-Ito fills; text & white-on-color badges use darkened fills.
+_TEXT_COLOR_DARKEN_MAP: dict[str, str] = {
+    "#009e73": "#007a59",
+    "#d55e00": "#b54900",
+    "#e67e22": "#b45309",
+    "#d97706": "#b45309",
+    "#ea580c": "#c2410c",
+    "#dc2626": "#b91c1c",
+    "#94a3b8": "#475569",
+    "#64748b": "#475569",
+    "#0d9488": "#0f766e",
+    "#0284c7": "#0369a1",
+    "#3b82f6": "#1d4ed8",
+    "#16a34a": "#15803d",
+    "#f59e0b": "#92400e",
+}
+_TINTED_TEXT_COLOR_DARKEN_MAP: dict[str, str] = {
+    **_TEXT_COLOR_DARKEN_MAP,
+    "#009e73": "#00664a",
+    "#d55e00": "#a84300",
+    "#0072b2": "#005a8d",
+    "#0f766e": "#0d5c56",
+}
+
 
 def sanitize_hex_color(val: object, default: str = "#334155") -> str:
     """Validate hex color tokens sourced from JSON before interpolating into SVG attributes."""
     s = str(val).strip() if val is not None else ""
     return s if _HEX_COLOR_RE.fullmatch(s) else default
+
+
+def darken_text_hex(val: object, default: str = "#334155", *, on_tinted: bool = False) -> str:
+    """Darken bright graphic hex tones for SVG text/badge legibility (WCAG AA CR >= 4.5 in light & dark)."""
+    safe = sanitize_hex_color(val, default)
+    table = _TINTED_TEXT_COLOR_DARKEN_MAP if on_tinted else _TEXT_COLOR_DARKEN_MAP
+    return table.get(safe.lower(), safe)
 
 
 def sanitize_svg_anchor(val: object, default: str = "start") -> str:
@@ -304,8 +338,37 @@ def classify_callout(raw_lines: list[str]) -> str:
     return cls
 
 
+_SVG_OPEN_TAG_RE = re.compile(r"<svg\b([^>]*)>", flags=re.DOTALL | re.IGNORECASE)
+_SVG_VIEWBOX_ATTR_RE = re.compile(
+    r'viewBox\s*=\s*["\']\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*["\']',
+    flags=re.IGNORECASE,
+)
+_SVG_HAS_BG_RECT_RE = re.compile(
+    r'^\s*<rect\b[^>]*(?:x\s*=\s*["\']0(?:\.0+)?["\'][^>]*y\s*=\s*["\']0(?:\.0+)?["\']|width\s*=\s*["\']100%["\'])[^>]*fill\s*=',
+    flags=re.DOTALL | re.IGNORECASE,
+)
+
+
+def _ensure_svg_white_bg(chart_html: str) -> str:
+    """Ensure every data <svg> carries a bottom-layer opaque white backdrop rect for dark-theme legibility."""
+    m = _SVG_OPEN_TAG_RE.search(chart_html)
+    if not m:
+        return chart_html
+    attrs = m.group(1)
+    vb_m = _SVG_VIEWBOX_ATTR_RE.search(attrs)
+    if not vb_m:
+        return chart_html
+    after_open = chart_html[m.end() : m.end() + 260]
+    if _SVG_HAS_BG_RECT_RE.search(after_open):
+        return chart_html
+    vx, vy, vw, vh = vb_m.group(1), vb_m.group(2), vb_m.group(3), vb_m.group(4)
+    bg_rect = f'<rect x="{vx}" y="{vy}" width="{vw}" height="{vh}" rx="8" fill="#ffffff"/>'
+    return chart_html[: m.end()] + bg_rect + chart_html[m.end() :]
+
+
 def _wrap_svg_scrollable(chart_html: str) -> str:
     """Wrap raw <svg> inside .svg-scroll for narrow-screen mobile legibility."""
+    chart_html = _ensure_svg_white_bg(chart_html)
     if 'class="svg-scroll"' in chart_html:
         return chart_html
     return re.sub(

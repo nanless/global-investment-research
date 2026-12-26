@@ -764,14 +764,16 @@ def deflated_sharpe_ratio(
     m_trials: int,
     skewness: float = 0.0,
     kurtosis: float = 3.0,
+    rho1_autocorr: float = 0.0,
 ) -> dict[str, Any]:
-    """Bailey & Lopez de Prado (2014) Deflated Sharpe Ratio correcting for selection bias & non-normality.
+    """Bailey & Lopez de Prado (2014) Deflated Sharpe Ratio correcting for selection bias, non-normality & AR(1).
 
     Fails closed (`dsr = 0.0, passes_95 = False`) on non-finite inputs, invalid `m_trials < 1`,
-    insufficient effective observations (`n_eff < 2`), Pearson-impossible moments
-    (`kurtosis < skewness^2 + 1`), or collapsed Mertens variance (`raw_vf <= 0` or
-    `eff_vf < 0.25 * (1 + 0.5 * sr^2)`). When `m_trials > 1` and `sr_trials_variance <= 0.0`,
-    falls back to null sampling variance `1.0 / max(1.0, n_eff - 1.0)` (never `sr0 = 0.0`).
+    insufficient effective observations (`n_eff < 2`), invalid `rho1_autocorr` outside `(-1, 1)`,
+    Pearson-impossible moments (`kurtosis < skewness^2 + 1`), or collapsed Mertens variance
+    (`raw_vf <= 0` or `eff_vf < 0.25 * (1 + 0.5 * sr^2)`). When `m_trials > 1` and
+    `sr_trials_variance <= 0.0`, falls back to null sampling variance `1.0 / max(1.0, n_eff - 1.0)`
+    (never `sr0 = 0.0`). Also computes Bailey & Lopez de Prado Minimum Track Record Length (`min_trl`).
     """
     def _fail(
         status: str,
@@ -791,13 +793,17 @@ def deflated_sharpe_ratio(
             "m_trials": int(m_trials) if (_is_finite_number(m_trials) and int(m_trials) >= 1) else 0,
             "skewness": float(skewness) if _is_finite_number(skewness) else None,
             "kurtosis": float(kurtosis) if _is_finite_number(kurtosis) else None,
+            "rho1_autocorr": float(rho1_autocorr) if _is_finite_number(rho1_autocorr) else None,
+            "ar1_var_mult": None,
+            "min_track_record_length": None,
+            "min_trl": None,
             "passes_95": False,
             "status": status,
         }
 
     if not all(
         _is_finite_number(v)
-        for v in (sr_observed, sr_trials_variance, n_eff, m_trials, skewness, kurtosis)
+        for v in (sr_observed, sr_trials_variance, n_eff, m_trials, skewness, kurtosis, rho1_autocorr)
     ):
         return _fail("invalid_non_finite_input")
 
@@ -811,6 +817,10 @@ def deflated_sharpe_ratio(
     n_eff_f = float(n_eff)
     skew_f = float(skewness)
     kurt_f = float(kurtosis)
+    rho1_f = float(rho1_autocorr)
+
+    if not (-1.0 < rho1_f < 1.0):
+        return _fail("invalid_autocorrelation")
 
     if n_eff_f < 2.0:
         return _fail("insufficient_effective_observations")
@@ -840,9 +850,19 @@ def deflated_sharpe_ratio(
     if kurt_f < pearson_lb - 1e-9 or raw_vf <= 0.0 or eff_vf < 0.25 * gaussian_vf:
         return _fail("invalid_nonnormal_moments", sr0_val=sr0, e_max_z_val=e_max_z)
 
-    sr_se = math.sqrt(eff_vf / dof)
+    # Lo (2002) AR(1) long-run variance scaling (strictly 1.0 when rho1_autocorr == 0.0)
+    ar1_var_mult = (1.0 + rho1_f) / (1.0 - rho1_f)
+    eff_var_scaled = eff_vf * ar1_var_mult
+    sr_se = math.sqrt(eff_var_scaled / dof)
     z_dsr = (sr_f - sr0) / sr_se
     dsr = _STANDARD_NORMAL.cdf(z_dsr)
+
+    z_95 = _STANDARD_NORMAL.inv_cdf(0.95)
+    if sr_f > sr0 + 1e-12:
+        min_trl_val: float | None = round(1.0 + eff_var_scaled * ((z_95 / (sr_f - sr0)) ** 2), 2)
+    else:
+        min_trl_val = None
+
     return {
         "dsr": round(dsr, 6),
         "z_stat": round(z_dsr, 4),
@@ -855,6 +875,10 @@ def deflated_sharpe_ratio(
         "m_trials": m_int,
         "skewness": skew_f,
         "kurtosis": kurt_f,
+        "rho1_autocorr": round(rho1_f, 6),
+        "ar1_var_mult": round(ar1_var_mult, 6),
+        "min_track_record_length": min_trl_val,
+        "min_trl": min_trl_val,
         "passes_95": bool(dsr >= 0.95),
         "status": "ok",
     }
@@ -1067,4 +1091,442 @@ def stationary_block_bootstrap_ci(
         "p_restart": round(p_restart, 6),
         "n_boot": n_boot,
         "seed": int(seed),
+    }
+
+
+def sequential_e_value_compare(
+    loss_model: Sequence[float],
+    loss_bench: Sequence[float],
+    *,
+    horizon: int = 1,
+    alpha: float = 0.05,
+    bet_grid: Sequence[float] = (0.05, 0.15, 0.30, 0.45),
+) -> dict[str, Any]:
+    """Anytime-valid sequential e-process comparing `loss_model` vs `loss_bench` across `h` phases.
+
+    Guards against repeated weekly peeking (optional stopping) via Ville's inequality:
+        P_{H0}(sup_t E_t >= 1 / alpha) <= alpha.
+
+    For overlapping `horizon`-step forecasts, splits the loss improvement series
+    `d_t = loss_bench[t] - loss_model[t]` into `h` strictly non-overlapping phase sub-chains
+    `r = 0..h-1`. Each sub-chain constructs a strictly predictable bounded-betting nonnegative
+    supermartingale mixture over `bet_grid` using causal past-only scale normalization; the
+    combined e-value is the arithmetic average across all `h` phases (valid under arbitrary
+    inter-phase dependence by Vovk & Wang 2021).
+    """
+    n = len(loss_model)
+    if n != len(loss_bench) or n < 2:
+        raise ValueError("loss_model and loss_bench must have equal length >= 2")
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1:
+        raise ValueError("horizon must be an integer >= 1")
+    if not _is_finite_number(alpha) or not (0.0 < float(alpha) < 1.0):
+        raise ValueError("alpha must be finite and in (0, 1)")
+    alpha_f = float(alpha)
+
+    clean_m: list[float] = []
+    clean_b: list[float] = []
+    for m_v, b_v in zip(loss_model, loss_bench):
+        if not (_is_finite_number(m_v) and _is_finite_number(b_v)):
+            raise ValueError("loss_model and loss_bench must contain only finite real numbers")
+        clean_m.append(float(m_v))
+        clean_b.append(float(b_v))
+
+    grid = [float(lam) for lam in bet_grid if _is_finite_number(lam) and 0.0 < float(lam) <= 0.75]
+    if not grid:
+        grid = [0.05, 0.15, 0.30, 0.45]
+
+    # Positive gain_t means model strictly beats benchmark (loss_model < loss_bench).
+    gains = [b - m for m, b in zip(clean_m, clean_b)]
+    h = int(horizon)
+    n_phases = min(h, n)
+    phase_e_values: list[float] = []
+    phase_max_e_values: list[float] = []
+
+    for phase in range(n_phases):
+        sub = gains[phase::h]
+        if len(sub) < 2:
+            phase_e_values.append(1.0)
+            phase_max_e_values.append(1.0)
+            continue
+
+        # Strictly causal predictable scale (RMS of strictly past sub-chain observations)
+        log_wealth = [0.0 for _ in grid]
+        max_phase_e = 1.0
+        sum_sq_past = 0.0
+        for idx, g_val in enumerate(sub):
+            if idx == 0:
+                # Burn-in first step establishes strictly causal scale without peeking.
+                sum_sq_past += g_val * g_val
+                continue
+            scale_past = math.sqrt(sum_sq_past / float(idx))
+            sum_sq_past += g_val * g_val
+            if scale_past <= 1e-12:
+                x_t = 0.0 if abs(g_val) <= 1e-12 else (1.0 if g_val > 0.0 else -1.0)
+            else:
+                x_t = max(-1.0, min(1.0, g_val / (2.5 * scale_past)))
+            for j, lam in enumerate(grid):
+                factor = max(1e-12, 1.0 + lam * x_t)
+                log_wealth[j] = max(-700.0, min(700.0, log_wealth[j] + math.log(factor)))
+            # Mixture e-value at step idx (log-sum-exp for numerical stability)
+            m_log = max(log_wealth)
+            cur_e = math.exp(m_log) * (sum(math.exp(lw - m_log) for lw in log_wealth) / float(len(grid)))
+            if cur_e > max_phase_e:
+                max_phase_e = cur_e
+
+        m_log = max(log_wealth)
+        end_e = math.exp(m_log) * (sum(math.exp(lw - m_log) for lw in log_wealth) / float(len(grid)))
+        phase_e_values.append(end_e)
+        phase_max_e_values.append(max_phase_e)
+
+    e_total = sum(phase_e_values) / float(len(phase_e_values))
+    max_e_total = sum(phase_max_e_values) / float(len(phase_max_e_values))
+    threshold = 1.0 / alpha_f
+    anytime_p = min(1.0, 1.0 / max(1e-12, e_total))
+    mean_loss_diff = sum(m - b for m, b in zip(clean_m, clean_b)) / float(n)
+    return {
+        "n": n,
+        "horizon": h,
+        "n_phases": n_phases,
+        "effective_blocks": round(n / float(h), 4),
+        "alpha": alpha_f,
+        "threshold": round(threshold, 4),
+        "e_value": round(e_total, 6) if e_total < 1e9 else float(e_total),
+        "max_e_value": round(max_e_total, 6) if max_e_total < 1e9 else float(max_e_total),
+        "log_e_value": round(math.log(max(1e-300, e_total)), 6),
+        "anytime_p_value": round(anytime_p, 6),
+        "reject_h0": bool(e_total >= threshold),
+        "mean_loss_diff": round(mean_loss_diff, 6),
+        "model_beats_benchmark": bool(mean_loss_diff < 0.0),
+        "phase_e_values": [round(ev, 4) if ev < 1e9 else float(ev) for ev in phase_e_values],
+        "status": "ok",
+    }
+
+
+def e_bh_fdr(
+    e_values: Sequence[float],
+    *,
+    alpha: float = 0.10,
+) -> dict[str, Any]:
+    """Wang & Ramdas (2022) e-BH procedure controlling FDR <= alpha under ARBITRARY dependence."""
+    if not _is_finite_number(alpha) or not (0.0 < float(alpha) <= 1.0):
+        raise ValueError("FDR level alpha must be finite and in (0, 1]")
+    alpha_f = float(alpha)
+    m = len(e_values)
+    if m == 0:
+        return {
+            "n_tests": 0,
+            "alpha": alpha_f,
+            "n_rejected": 0,
+            "rejected_indices": [],
+            "rejected": [],
+            "adjusted_q_values": [],
+            "threshold_e_value": None,
+            "status": "ok",
+        }
+
+    clean_e: list[float] = []
+    for idx, ev in enumerate(e_values):
+        if not _is_finite_number(ev) or float(ev) < 0.0:
+            raise ValueError(f"e_values[{idx}] must be finite and >= 0, got {ev!r}")
+        clean_e.append(float(ev))
+
+    order = sorted(range(m), key=lambda i: clean_e[i], reverse=True)
+    max_k = 0
+    for k in range(1, m + 1):
+        req = float(m) / (alpha_f * float(k))
+        if clean_e[order[k - 1]] + 1e-15 >= req:
+            max_k = k
+
+    # Monotone adjusted e-BH q-values: q_(k) = min_{j >= k} min(1, m / (j * e_(j)))
+    q_sorted = [1.0] * m
+    running_min = 1.0
+    for rank_desc in range(m, 0, -1):
+        ev = clean_e[order[rank_desc - 1]]
+        raw_q = 1.0 if ev <= 0.0 else min(1.0, float(m) / (float(rank_desc) * ev))
+        running_min = min(running_min, raw_q)
+        q_sorted[rank_desc - 1] = running_min
+
+    rejected = [False] * m
+    adjusted_q = [1.0] * m
+    for pos, orig_idx in enumerate(order):
+        adjusted_q[orig_idx] = round(q_sorted[pos], 10)
+        if pos < max_k:
+            rejected[orig_idx] = True
+
+    thresh_e = round(float(m) / (alpha_f * float(max_k)), 6) if max_k > 0 else round(float(m) / alpha_f, 6)
+    return {
+        "n_tests": m,
+        "alpha": alpha_f,
+        "n_rejected": max_k,
+        "rejected_indices": [i for i, flag in enumerate(rejected) if flag],
+        "rejected": rejected,
+        "adjusted_q_values": adjusted_q,
+        "threshold_e_value": thresh_e,
+        "status": "ok",
+    }
+
+
+def e_backtest_es(
+    returns: Sequence[float],
+    var_forecasts: Sequence[float],
+    es_forecasts: Sequence[float],
+    *,
+    alpha: float = 0.05,
+    reject_alpha: float = 0.05,
+    bet_grid: Sequence[float] = (0.05, 0.15, 0.30, 0.50),
+) -> dict[str, Any]:
+    """Sequential left-tail Expected Shortfall (ES) e-backtest (Wang, Wei & Wang, Management Science 2026).
+
+    Convention:
+      - Standard return convention (default): `returns` are signed returns (losses negative) and
+        `es_forecasts <= var_forecasts <= 0`. Internally converts to nonnegative tail losses
+        `L_t = -r_t`, `v_t = -VaR_t`, `s_t = -ES_t` (so `s_t >= v_t >= 0`).
+      - Also supports explicit loss convention where `es_forecasts >= var_forecasts > 0`
+        (detected automatically when all `es_forecasts > 0` and `es_forecasts >= var_forecasts`).
+
+    Under H0 (`ES_alpha(L_t | F_{t-1}) <= s_t` at `v_t = VaR_alpha`), the step e-variable
+        e_t = (L_t - v_t)_+ / (alpha * max(s_t - v_t, eps))
+    satisfies E[e_t | F_{t-1}] <= 1. Blending across `bet_grid` yields a nonnegative
+    supermartingale `M_t = mean_lam prod_{i<=t} (1 - lam + lam * e_i)` that grows exponentially
+    whenever left-tail ES is systematically underestimated.
+    """
+    n = len(returns)
+    if n == 0 or len(var_forecasts) != n or len(es_forecasts) != n:
+        raise ValueError("returns, var_forecasts, and es_forecasts must be equal non-empty sequences")
+    if not _is_finite_number(alpha) or not (0.0 < float(alpha) < 0.5):
+        raise ValueError("alpha must be finite and in (0, 0.5)")
+    if not _is_finite_number(reject_alpha) or not (0.0 < float(reject_alpha) < 1.0):
+        raise ValueError("reject_alpha must be finite and in (0, 1)")
+    alpha_f = float(alpha)
+    rej_alpha_f = float(reject_alpha)
+
+    rets_f: list[float] = []
+    vars_f: list[float] = []
+    ess_f: list[float] = []
+    for r, v, s in zip(returns, var_forecasts, es_forecasts):
+        if not (_is_finite_number(r) and _is_finite_number(v) and _is_finite_number(s)):
+            raise ValueError("returns, var_forecasts, and es_forecasts must be finite real numbers")
+        rets_f.append(float(r))
+        vars_f.append(float(v))
+        ess_f.append(float(s))
+
+    # Auto-detect positive-loss convention vs signed-return left-tail convention
+    is_loss_convention = all(s > 0.0 and s >= v - 1e-12 for v, s in zip(vars_f, ess_f))
+    if is_loss_convention:
+        losses = rets_f
+        v_loss = vars_f
+        s_loss = ess_f
+    else:
+        losses = [-r for r in rets_f]
+        v_loss = [-v for v in vars_f]
+        s_loss = [-s for s in ess_f]
+
+    grid = [float(lam) for lam in bet_grid if _is_finite_number(lam) and 0.0 < float(lam) <= 0.5]
+    if not grid:
+        grid = [0.05, 0.15, 0.30, 0.50]
+
+    log_wealth = [0.0 for _ in grid]
+    max_e = 1.0
+    step_es: list[float] = []
+    exceed_count = 0
+
+    for l_t, v_t, s_t in zip(losses, v_loss, s_loss):
+        gap = s_t - v_t
+        if gap <= 1e-9:
+            # Degenerate ES == VaR forecast: fail-conservative finite floor so genuine breaches register
+            gap = max(1e-6, 0.10 * abs(v_t) if abs(v_t) > 1e-6 else 1e-4)
+        excess = max(0.0, l_t - v_t)
+        if excess > 0.0:
+            exceed_count += 1
+        e_step = excess / (alpha_f * gap)
+        step_es.append(e_step)
+        for j, lam in enumerate(grid):
+            fac = max(1e-12, (1.0 - lam) + lam * e_step)
+            log_wealth[j] = max(-700.0, min(700.0, log_wealth[j] + math.log(fac)))
+        m_log = max(log_wealth)
+        cur_e = math.exp(m_log) * (sum(math.exp(lw - m_log) for lw in log_wealth) / float(len(grid)))
+        if cur_e > max_e:
+            max_e = cur_e
+
+    m_log = max(log_wealth)
+    final_e = math.exp(m_log) * (sum(math.exp(lw - m_log) for lw in log_wealth) / float(len(grid)))
+    threshold = 1.0 / rej_alpha_f
+    anytime_p = min(1.0, 1.0 / max(1e-12, final_e))
+    return {
+        "n": n,
+        "alpha": alpha_f,
+        "reject_alpha": rej_alpha_f,
+        "threshold": round(threshold, 4),
+        "convention": "positive_loss" if is_loss_convention else "signed_return_left_tail",
+        "e_value": round(final_e, 6) if final_e < 1e9 else float(final_e),
+        "max_e_value": round(max_e, 6) if max_e < 1e9 else float(max_e),
+        "log_e_value": round(math.log(max(1e-300, final_e)), 6),
+        "anytime_p_value": round(anytime_p, 6),
+        "reject_model": bool(final_e >= threshold),
+        "exceedance_count": exceed_count,
+        "exceedance_rate": round(exceed_count / float(n), 6),
+        "mean_step_e": round(sum(step_es) / float(n), 6),
+        "status": "ok",
+    }
+
+
+def hansen_spa_test(
+    benchmark_loss: Sequence[float],
+    model_losses: Sequence[Sequence[float]] | dict[str, Sequence[float]],
+    *,
+    n_boot: int = 1000,
+    expected_block_len: float | None = None,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Hansen (2005) Test for Superior Predictive Ability (SPA) using Stationary Block Bootstrap.
+
+    Tests H0: max_{k=1..M} E[L_{0,t} - L_{k,t}] <= 0 (no model beats the benchmark) using
+    common-index Politis & Romano (1994) stationary block resampling to preserve cross-model
+    contemporaneous correlation and serial dependence.
+
+    Returns lower (`p_value_lower`), consistent (`p_value_consistent`, primary `p_value`),
+    and upper (`p_value_upper`, White Reality Check bound) p-values with
+        p_value_lower <= p_value_consistent <= p_value_upper.
+    """
+    n = len(benchmark_loss)
+    if n < 5:
+        raise ValueError("benchmark_loss must contain at least 5 finite observations")
+    if isinstance(n_boot, bool) or not isinstance(n_boot, int) or n_boot < 1:
+        raise ValueError("n_boot must be an integer >= 1")
+
+    bench: list[float] = []
+    for x in benchmark_loss:
+        if not _is_finite_number(x):
+            raise ValueError("benchmark_loss must contain only finite real numbers")
+        bench.append(float(x))
+
+    model_names: list[str] = []
+    diff_matrix: list[list[float]] = []
+    if isinstance(model_losses, dict):
+        items = list(model_losses.items())
+    else:
+        items = [(f"model_{i}", seq) for i, seq in enumerate(model_losses)]
+
+    if not items:
+        raise ValueError("model_losses must contain at least 1 candidate model")
+
+    for name, seq in items:
+        if len(seq) != n:
+            raise ValueError(f"model {name!r} length {len(seq)} != benchmark length {n}")
+        d_k: list[float] = []
+        for b_v, m_v in zip(bench, seq):
+            if not _is_finite_number(m_v):
+                raise ValueError(f"model {name!r} contains non-finite loss value")
+            d_k.append(b_v - float(m_v))
+        model_names.append(str(name))
+        diff_matrix.append(d_k)
+
+    m_models = len(diff_matrix)
+    means: list[float] = []
+    omegas: list[float] = []
+    t_stats: list[float] = []
+    root_n = math.sqrt(float(n))
+
+    for d_k in diff_matrix:
+        mu_k, se_k, _ = newey_west_se(d_k)
+        omega_k = se_k * root_n
+        means.append(mu_k)
+        omegas.append(omega_k)
+        t_stats.append((root_n * mu_k / omega_k) if omega_k > 1e-12 else 0.0)
+
+    best_idx = max(range(m_models), key=lambda k: t_stats[k])
+    t_spa = max(0.0, t_stats[best_idx])
+
+    if expected_block_len is None:
+        auto_bs = [_auto_stationary_block_len(d_k) for d_k in diff_matrix]
+        b_len = max(1.0, sum(auto_bs) / float(len(auto_bs)))
+        auto_selected = True
+    else:
+        if not _is_finite_number(expected_block_len) or float(expected_block_len) < 1.0:
+            raise ValueError("expected_block_len must be >= 1.0")
+        b_len = min(float(n), float(expected_block_len))
+        auto_selected = False
+
+    p_restart = min(1.0, max(1.0 / float(n), 1.0 / b_len))
+    # Hansen (2005) consistent recentering threshold: -sqrt(2 * log(log(n)))
+    ll_n = math.log(max(math.e, math.log(max(3, n))))
+    c_thresh = -math.sqrt(2.0 * ll_n)
+
+    # Recentering targets g_l, g_c, g_u for each model k
+    g_lower = [max(0.0, means[k]) for k in range(m_models)]
+    g_consistent = [
+        means[k] if (omegas[k] > 1e-12 and (root_n * means[k] / omegas[k]) >= c_thresh) else 0.0
+        for k in range(m_models)
+    ]
+    g_upper = list(means)
+
+    rng = random.Random(int(seed))
+    cnt_l = 0
+    cnt_c = 0
+    cnt_u = 0
+
+    for _ in range(n_boot):
+        # Generate shared stationary block index path across all M models
+        indices: list[int] = [0] * n
+        idx = rng.randrange(n)
+        indices[0] = idx
+        for pos in range(1, n):
+            if rng.random() < p_restart:
+                idx = rng.randrange(n)
+            else:
+                idx += 1
+                if idx >= n:
+                    idx = 0
+            indices[pos] = idx
+
+        max_l = 0.0
+        max_c = 0.0
+        max_u = 0.0
+        for k in range(m_models):
+            om_k = omegas[k]
+            if om_k <= 1e-12:
+                continue
+            dk = diff_matrix[k]
+            b_mean = sum(dk[i] for i in indices) / float(n)
+            zl = root_n * (b_mean - g_lower[k]) / om_k
+            zc = root_n * (b_mean - g_consistent[k]) / om_k
+            zu = root_n * (b_mean - g_upper[k]) / om_k
+            if zl > max_l:
+                max_l = zl
+            if zc > max_c:
+                max_c = zc
+            if zu > max_u:
+                max_u = zu
+
+        if max_l >= t_spa - 1e-12:
+            cnt_l += 1
+        if max_c >= t_spa - 1e-12:
+            cnt_c += 1
+        if max_u >= t_spa - 1e-12:
+            cnt_u += 1
+
+    p_l = (cnt_l + 1.0) / float(n_boot + 1)
+    p_c = (cnt_c + 1.0) / float(n_boot + 1)
+    p_u = (cnt_u + 1.0) / float(n_boot + 1)
+    # Enforce theoretical ordering p_l <= p_c <= p_u against finite-precision boundary ties
+    p_c = max(p_l, min(p_u, p_c))
+
+    return {
+        "n_obs": n,
+        "n_models": m_models,
+        "n_boot": n_boot,
+        "expected_block_len": round(b_len, 4),
+        "auto_block_len": auto_selected,
+        "t_spa": round(t_spa, 4),
+        "best_model_index": best_idx,
+        "best_model_name": model_names[best_idx],
+        "best_model_mean_gain": round(means[best_idx], 6),
+        "p_value": round(p_c, 6),
+        "p_value_lower": round(p_l, 6),
+        "p_value_consistent": round(p_c, 6),
+        "p_value_upper": round(p_u, 6),
+        "significant_at_05": bool(t_spa > 0.0 and p_c < 0.05),
+        "significant_at_01": bool(t_spa > 0.0 and p_c < 0.01),
+        "model_t_stats": {model_names[k]: round(t_stats[k], 4) for k in range(m_models)},
+        "status": "ok",
     }

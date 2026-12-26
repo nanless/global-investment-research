@@ -1,0 +1,357 @@
+# Declarative SSOT Data Contract for Global Investment Research
+# Verified via: python3 -m scripts.gir_core.data_contracts --verify
+
+[meta]
+name = "state_core"
+version = "1.0"
+reference_as_of_file = "market_state"
+reference_as_of_field = "as_of_cst"
+
+# ---------------------------------------------------------------------------
+# 1. Gold SSOT Snapshot (`gold/data_snapshot.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "gold_snapshot"
+path = "gold/data_snapshot.json"
+required_fields = [
+  "edition_id",
+  "as_of_cst",
+  "as_of_short",
+  "daily_alert_level",
+  "tier_code",
+  "new_buy_allowed",
+  "tier1_passed",
+  "tier1_total",
+  "tier1_gates",
+  "gold_dual_track",
+  "index_matrix",
+  "spot_gold_ny_close_usd",
+  "us10y_pct",
+  "vix_close",
+]
+non_empty_fields = [
+  "edition_id",
+  "as_of_cst",
+  "tier_label",
+  "tier1_gates",
+  "gold_dual_track",
+  "index_matrix",
+]
+
+[files.field_types]
+edition_id = "str"
+as_of_cst = "str"
+daily_alert_level = "str"
+tier_code = "str"
+new_buy_allowed = "bool"
+tier1_passed = "int"
+tier1_total = "int"
+tier1_gates = "list"
+gold_dual_track = "dict"
+index_matrix = "list"
+spot_gold_ny_close_usd = "number"
+us10y_pct = "number"
+vix_close = "number"
+
+[files.enums]
+daily_alert_level = ["L0", "L1", "L2", "L3"]
+tier_code = ["Tier 0", "Tier 1", "Tier 2", "Tier 3"]
+
+[files.regex_patterns]
+edition_id = '^\d{4}-\d{2}-\d{2}_(0730|1130|1800)(?:_r([2-9]|[1-9]\d+))?$'
+
+[files.ranges]
+tier1_passed = { min = 0, max = 4 }
+tier1_total = { min = 4, max = 4 }
+spot_gold_ny_close_usd = { min = 500.0, max = 20000.0 }
+us10y_pct = { min = 0.0, max = 20.0 }
+vix_close = { min = 5.0, max = 150.0 }
+
+[files.exact_length]
+tier1_gates = 4
+index_matrix = 6
+
+[files.freshness]
+timestamp_field = "as_of_cst"
+warn_after_hours = 4.0
+error_after_hours = 6.0
+
+# ---------------------------------------------------------------------------
+# 2. Equity Market State (`equity/state/market_state.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "market_state"
+path = "equity/state/market_state.json"
+required_fields = [
+  "schema_version",
+  "edition_id",
+  "as_of_cst",
+  "alert_level",
+  "rsi_enabled",
+  "markets",
+  "cross_market_linkages",
+  "rates_bonds_core",
+  "non_us_global_satellite",
+]
+non_empty_fields = [
+  "edition_id",
+  "as_of_cst",
+  "alert_label",
+  "markets",
+  "rates_bonds_core",
+]
+
+[files.field_types]
+schema_version = "str"
+edition_id = "str"
+as_of_cst = "str"
+alert_level = "str"
+rsi_enabled = "bool"
+markets = "dict"
+cross_market_linkages = "dict"
+rates_bonds_core = "dict"
+non_us_global_satellite = "dict"
+
+[files.enums]
+alert_level = ["L0", "L1", "L2", "L3"]
+
+[files.regex_patterns]
+edition_id = '^\d{4}-\d{2}-\d{2}_(0730|1130|1800)(?:_r([2-9]|[1-9]\d+))?$'
+
+[files.exact_length]
+markets = 4
+
+[files.freshness]
+timestamp_field = "as_of_cst"
+warn_after_hours = 1.0
+error_after_hours = 6.0
+
+# ---------------------------------------------------------------------------
+# 3. 12 Compliant Household Channels (`equity/state/multi_asset_channels.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "multi_asset_channels"
+path = "equity/state/multi_asset_channels.json"
+required_fields = [
+  "schema_version",
+  "edition_id",
+  "as_of_date",
+  "headline",
+  "channels",
+  "red_flags",
+]
+non_empty_fields = ["edition_id", "as_of_date", "headline", "channels"]
+
+[files.field_types]
+edition_id = "str"
+as_of_date = "str"
+headline = "str"
+channels = "list"
+red_flags = "list"
+
+[files.regex_patterns]
+edition_id = '^\d{4}-\d{2}-\d{2}_(0730|1130|1800)(?:_r([2-9]|[1-9]\d+))?$'
+as_of_date = '^\d{4}-\d{2}-\d{2}$'
+
+[files.exact_length]
+channels = 12
+
+[files.freshness]
+timestamp_field = "as_of_date"
+warn_after_hours = 24.0
+error_after_hours = 36.0
+
+# ---------------------------------------------------------------------------
+# 4. Orthogonal ETF Universe (`equity/state/etf_universe.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "etf_universe"
+path = "equity/state/etf_universe.json"
+required_fields = [
+  "schema_version",
+  "edition_id",
+  "as_of_date",
+  "total_etfs",
+  "gold_tier0_locked",
+  "etfs",
+]
+non_empty_fields = ["edition_id", "as_of_date", "etfs"]
+
+[files.field_types]
+edition_id = "str"
+as_of_date = "str"
+total_etfs = "int"
+gold_tier0_locked = "bool"
+etfs = "list"
+
+[files.ranges]
+total_etfs = { min = 181, max = 2000 }
+
+[files.min_length]
+etfs = 181
+
+[files.freshness]
+timestamp_field = "as_of_date"
+warn_after_hours = 24.0
+error_after_hours = 36.0
+
+# ---------------------------------------------------------------------------
+# 5. Stock Deep Dossiers (`equity/state/deep_dossiers.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "deep_dossiers"
+path = "equity/state/deep_dossiers.json"
+required_fields = [
+  "schema_version",
+  "edition_id",
+  "as_of_date",
+  "total_stocks",
+  "dimension_labels",
+  "dossiers",
+]
+non_empty_fields = ["edition_id", "as_of_date", "dimension_labels", "dossiers"]
+
+[files.field_types]
+edition_id = "str"
+as_of_date = "str"
+total_stocks = "int"
+dimension_labels = "list"
+dossiers = "dict"
+
+[files.ranges]
+total_stocks = { min = 231, max = 2000 }
+
+[files.exact_length]
+dimension_labels = 7
+
+[files.min_length]
+dossiers = 231
+
+[files.freshness]
+timestamp_field = "as_of_date"
+warn_after_hours = 24.0
+error_after_hours = 36.0
+
+# ---------------------------------------------------------------------------
+# 6. Policy Calendar (`equity/state/policy_calendar.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "policy_calendar"
+path = "equity/state/policy_calendar.json"
+required_fields = [
+  "schema_version",
+  "edition_id",
+  "as_of_cst",
+  "policy_briefs",
+  "events",
+]
+non_empty_fields = ["edition_id", "as_of_cst", "policy_briefs", "events"]
+
+[files.field_types]
+edition_id = "str"
+as_of_cst = "str"
+policy_briefs = "list"
+events = "list"
+
+[files.freshness]
+timestamp_field = "as_of_cst"
+warn_after_hours = 4.0
+error_after_hours = 6.0
+
+# ---------------------------------------------------------------------------
+# 7. Sector Drivers V2 (`equity/state/sector_drivers_v2.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "sector_drivers_v2"
+path = "equity/state/sector_drivers_v2.json"
+required_fields = [
+  "schema_version",
+  "cutover_edition",
+  "total_sectors",
+  "industries",
+  "csi_industries",
+]
+non_empty_fields = ["cutover_edition", "industries", "csi_industries"]
+
+[files.field_types]
+schema_version = "int"
+cutover_edition = "str"
+total_sectors = "int"
+industries = "list"
+csi_industries = "list"
+
+[files.ranges]
+schema_version = { min = 2, max = 2 }
+total_sectors = { min = 65, max = 200 }
+
+[files.exact_length]
+industries = 54
+csi_industries = 11
+
+# ---------------------------------------------------------------------------
+# 8. RSI Telemetry (`equity/state/rsi_metrics.json`)
+# ---------------------------------------------------------------------------
+[[files]]
+id = "rsi_metrics"
+path = "equity/state/rsi_metrics.json"
+required_fields = [
+  "schema_version",
+  "meta_review_interval_runs",
+  "playbook_max_lines",
+  "score_dimensions",
+  "runs",
+]
+non_empty_fields = ["score_dimensions", "runs"]
+
+[files.field_types]
+schema_version = "str"
+meta_review_interval_runs = "int"
+playbook_max_lines = "int"
+score_dimensions = "list"
+runs = "list"
+
+[files.exact_length]
+score_dimensions = 6
+
+[files.min_length]
+runs = 1
+
+# ---------------------------------------------------------------------------
+# Cross-File Invariants
+# ---------------------------------------------------------------------------
+[[cross_file_rules]]
+name = "core_edition_id_alignment"
+kind = "equal_field"
+field = "edition_id"
+files = [
+  "gold_snapshot",
+  "market_state",
+  "multi_asset_channels",
+  "etf_universe",
+  "deep_dossiers",
+  "policy_calendar",
+]
+
+[[cross_file_rules]]
+name = "equity_minus_gold_cutoff_0_to_6h"
+kind = "time_delta_hours"
+later_file = "market_state"
+later_field = "as_of_cst"
+earlier_file = "gold_snapshot"
+earlier_field = "as_of_cst"
+min_hours = 0.0
+max_hours = 6.0
+
+[[cross_file_rules]]
+name = "etf_universe_count_match"
+kind = "count_match"
+file = "etf_universe"
+count_field = "total_etfs"
+collection_field = "etfs"
+
+[[cross_file_rules]]
+name = "deep_dossiers_count_match"
+kind = "count_match"
+file = "deep_dossiers"
+count_field = "total_stocks"
+collection_field = "dossiers"

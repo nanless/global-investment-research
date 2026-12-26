@@ -91,14 +91,13 @@ PHASES["close"] = ("stock-study", "market-challenger", "stock-challenger", "chal
 LABELS.update({key: label for key, (_, label) in CHALLENGER_COMMANDS.items()})
 
 # Dependency-respecting parallel execution waves within each phase.
-# Every step in a wave reads/writes disjoint state targets and serializes receipt installs via state_write_lock.
+# Heavy network steps are split into balanced waves so no single wave contends on the same state folder
+# or exhausts the batch time budget concurrently.
 PHASE_DAG_WAVES: dict[str, tuple[tuple[str, ...], ...]] = {
     "collect": (
         ("preopen-challengers",),
-        (
-            "markets", "industries", "companies", "us-annual", "cn-annual", "hk-annual",
-            "commodities", "rates", "credit", "benchmarks", "products", "reconcile-public",
-        ),
+        ("markets", "industries", "companies", "cn-annual", "rates", "credit", "benchmarks", "products", "reconcile-public"),
+        ("us-annual", "hk-annual", "commodities"),
         ("valuations", "retail-gold", "institutional-gold", "funds", "filings"),
         ("preopen-register", "inventory"),
         ("capture-inputs",),
@@ -111,20 +110,43 @@ PHASE_DAG_WAVES: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "close": (
         ("stock-study", "market-challenger", "check-assets", "check-public", "seal-public"),
-        ("stock-challenger",),
-        ("challenger-trials", "equity-register", "equity-settle"),
+        ("stock-challenger", "equity-register"),
+        ("challenger-trials", "equity-settle"),
     ),
 }
 
+HEAVY_NETWORK_STEPS: frozenset[str] = frozenset({
+    "markets",
+    "us-annual",
+    "hk-annual",
+    "valuations",
+    "commodities",
+    "funds",
+    "filings",
+    "inventory",
+})
+DEFAULT_STEP_TIMEOUT_S: float = 240.0
+HEAVY_STEP_TIMEOUT_S: float = 360.0
+DEFAULT_BATCH_BUDGET_S: float = 300.0
+GRACEFUL_SHUTDOWN_SEC: float = 5.0
+
 # Explicit hard upstream dependencies within each phase.
-# If any active upstream dependency failed (or was blocked), downstream steps are skipped
-# and marked [BLOCKED] rather than consuming stale prior-edition data.
+# If any active upstream dependency (direct or transitive) failed (or was blocked), downstream steps
+# are skipped and marked [BLOCKED] rather than consuming stale prior-edition data or colliding on writes.
 STEP_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "valuations": ("markets", "companies"),
     "preopen-register": ("valuations",),
+    "retail-gold": ("commodities",),
+    "institutional-gold": ("commodities",),
+    "funds": ("commodities",),
+    "filings": ("companies",),
+    "inventory": ("markets", "funds"),
+    "capture-inputs": ("markets", "industries", "companies", "valuations", "preopen-register", "inventory"),
     "cross-market": ("edition-markets", "events"),
     "market-study": ("edition-markets",),
+    "funding-challenger": ("edition-markets",),
     "forecast-study": ("edition-markets", "cross-market"),
+    "market-quotes": ("edition-markets", "market-study"),
     "sector-challenger": ("edition-markets", "market-study"),
     "freeze": (
         "edition-markets",
@@ -139,8 +161,25 @@ STEP_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "stock-challenger": ("stock-study",),
     "challenger-trials": ("stock-study", "market-challenger", "stock-challenger"),
     "equity-register": ("stock-study",),
-    "equity-settle": ("stock-study",),
+    "equity-settle": ("stock-study", "equity-register"),
 }
+
+
+def effective_step_dependencies(step: str) -> tuple[str, ...]:
+    """Return full transitive upstream dependency closure for `step` (e.g. `markets -> valuations -> preopen-register`)."""
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    def _visit(node: str) -> None:
+        for dep in STEP_DEPENDENCIES.get(node, ()):
+            if dep in seen:
+                continue
+            seen.add(dep)
+            _visit(dep)
+            ordered.append(dep)
+
+    _visit(step)
+    return tuple(ordered)
 
 
 def _blocked_dependencies(
@@ -151,7 +190,7 @@ def _blocked_dependencies(
     failed_steps: set[str],
 ) -> list[str]:
     blocked_by: list[str] = []
-    for dep in STEP_DEPENDENCIES.get(step, ()):
+    for dep in effective_step_dependencies(step):
         if dep not in allowed_steps:
             continue
         if dep in failed_steps:
@@ -964,7 +1003,28 @@ def needs_resume(record):
     return not record or record["attempts"][-1].get("interrupted_by_budget") is True
 
 
-def execute(root, edition, step, *, retry=False, deadline=None):
+def _step_timeout_cap(step: str) -> float:
+    return HEAVY_STEP_TIMEOUT_S if step in HEAVY_NETWORK_STEPS else DEFAULT_STEP_TIMEOUT_S
+
+
+def _terminate_process_group_gracefully(process: subprocess.Popen, *, grace_sec: float = GRACEFUL_SHUTDOWN_SEC) -> bool:
+    """Send SIGTERM first so in-flight state transactions can flush cleanly; escalate to SIGKILL only if hung.
+
+    Returns True if the process exited cleanly within `grace_sec` after SIGTERM, False if SIGKILL was required.
+    """
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGTERM)
+    try:
+        process.wait(timeout=max(0.05, float(grace_sec)))
+        return True
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        return False
+
+
+def execute(root, edition, step, *, retry=False, deadline=None, grace_sec=GRACEFUL_SHUTDOWN_SEC):
     if deadline is not None and time.monotonic() >= deadline:
         return RESUMABLE
     with edition_work_lock(root, edition) as edition_fd, step_lock(root, step) as lock_fd:
@@ -986,8 +1046,9 @@ def execute(root, edition, step, *, retry=False, deadline=None):
                 cmd.append("--retry-missing")
             else:
                 cmd[1] = "check"
+        step_cap = _step_timeout_cap(step)
         with tempfile.TemporaryFile() as log:
-            remaining = 240.0 if deadline is None else min(240.0, deadline - time.monotonic())
+            remaining = step_cap if deadline is None else min(step_cap, deadline - time.monotonic())
             if remaining <= 0:
                 return RESUMABLE
             interrupted = False
@@ -997,12 +1058,14 @@ def execute(root, edition, step, *, retry=False, deadline=None):
                 try:
                     returncode = process.wait(timeout=remaining)
                 except subprocess.TimeoutExpired:
-                    with contextlib.suppress(ProcessLookupError):
-                        os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
-                    interrupted = remaining < 240
+                    exited_gracefully = _terminate_process_group_gracefully(process, grace_sec=grace_sec)
+                    interrupted = remaining < step_cap
                     returncode = 124
-                    log.write(("本批时间用尽，下批续跑。" if interrupted else "单项采集超过 240 秒。").encode())
+                    if interrupted:
+                        note = "本批时间用尽（SIGTERM 优雅收尾），下批续跑。" if exited_gracefully else "本批时间用尽（SIGTERM 超时后强停），下批续跑。"
+                    else:
+                        note = f"单项采集超过 {int(step_cap)} 秒。"
+                    log.write(note.encode())
             log.seek(0)
             payload = log.read()
         lines = [s for s in payload.decode(errors="replace").replace(str(root), ".").splitlines() if s.strip()]
@@ -1052,7 +1115,7 @@ def _check_prior_phases_before_close(root, edition):
         raise ValueError("封存前必须先完成前置研究凭证或公开缺数说明：" + ", ".join(pending))
 
 
-def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, time_budget_s=180.0,
+def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, time_budget_s=DEFAULT_BATCH_BUDGET_S,
         include_news_candidates=True):
     window(edition)
     if retry and action not in LABELS:

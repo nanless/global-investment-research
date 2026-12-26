@@ -251,6 +251,11 @@ L1_OFFICIAL_SOURCES: dict[str, dict[str, Any]] = {
         "pit_release_clock": "Wednesday 10:30 ET WPSR / Thursday 10:30 ET Natural Gas Storage",
         "parser_module": "scripts.providers.eia_fallback",
         "parser_fn": "fetch_eia_v2_series",
+        "degradation_strategy": (
+            "EIA WPSR static download CSVs intermittently return HTTP 403 under CDN WAF; "
+            "automatically degrade to EIA v2 JSON (with EIA_API_KEY) -> FRED zero-key CSV "
+            "(DCOILWTICO/DCOILBRENTEU/DHHNGSP) -> stale cached receipt."
+        ),
         "notes": "Uses EIA_API_KEY env var (strictly redacted) with clean FRED CSV & WPSR table4.csv fallback; OLE2/BIFF8 .xls parser retired.",
     },
 }
@@ -313,6 +318,10 @@ L1_EXTENDED_OFFICIAL_SOURCES: dict[str, dict[str, Any]] = {
         "pit_release_clock": "Monthly/Daily CET (Europe/Zurich) official BIS statistical publication",
         "parser_module": "scripts.providers.l1_official_pack",
         "parser_fn": "parse_bis_sdmx_v2_series",
+        "degradation_strategy": (
+            "BIS SDMX v2 occasionally returns transient HTTP 503 during statistical maintenance; "
+            "route live pulls via fetch_bis_sdmx_v2_resilient() with cached_fallback preservation."
+        ),
         "notes": "Zero-key SDMX v2 sovereign/central-bank cross-country policy rate, credit-to-GDP gap, and effective exchange rate series.",
     },
     "boj_stat_api": {
@@ -341,7 +350,8 @@ L1_EXTENDED_OFFICIAL_SOURCES: dict[str, dict[str, Any]] = {
         "tier": L1_OFFICIAL_TIER,
         "auth": "none",
         "urls": (
-            "https://www.safe.gov.cn/safe/2020/1204/17772.html",
+            "https://www.safe.gov.cn/safe/whcb/index.html",
+            "https://www.safe.gov.cn/safe/yhjsh/index.html",
             "https://www.pbc.gov.cn/diaochatongjisi/116219/116319/index.html",
         ),
         "latency_tag": "T+7_monthly",
@@ -349,7 +359,11 @@ L1_EXTENDED_OFFICIAL_SOURCES: dict[str, dict[str, Any]] = {
         "pit_release_clock": "7th of each month 16:00 CST (Asia/Shanghai) official SAFE/PBOC disclosure",
         "parser_module": "scripts.providers.l1_official_pack",
         "parser_fn": "parse_safe_gold_reserves",
-        "notes": "Official sovereign PBOC gold reserve tonnage & MoM tonne delta disclosure supporting gold institutional track.",
+        "notes": (
+            "Official sovereign PBOC gold reserve tonnage & MoM tonne delta disclosure supporting gold "
+            "institutional track (migrated off legacy 404 2020/1204/17772.html to verified HTTP-200 "
+            "safe/whcb/index.html with safe/yhjsh/index.html FX settlement backup)."
+        ),
     },
     "imf_datamapper": {
         "id": "imf_datamapper",
@@ -415,12 +429,79 @@ L2_REFERENCE_SOURCES: dict[str, dict[str, Any]] = {
         "tier": L2_PROBABILITY_TIER,
         "is_l1_official": False,
         "urls": (
-            "https://gamma-api.polymarket.com/markets",
-            "https://api.elections.kalshi.com/trade-api/v2/markets",
+            "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=economy&order=volume24hr&ascending=false&limit=15",
+            "https://gamma-api.polymarket.com/events?active=true&closed=false&tag_slug=geopolitics&order=volume24hr&ascending=false&limit=15",
+            "https://data-api.polymarket.com/v2/prices-history?tokenId={TOKEN_ID}",
+            "https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker={SERIES_TICKER}&status=open",
         ),
+        "kalshi_macro_series_tickers": ("KXFEDDECISION", "KXCPI", "KXGDP", "KXRECSSNBER"),
+        "polymarket_liquidity_gate": {
+            "min_vol24h_usd": 25_000.0,
+            "min_liquidity_usd": 50_000.0,
+            "max_spread": 0.04,
+            "min_prob": 0.03,
+            "max_prob": 0.97,
+            "min_hours_to_end": 24.0,
+        },
         "parser_module": "scripts.providers.l1_official_pack",
         "parser_fn": "parse_prediction_market_odds",
-        "notes": "Strictly L2 crowd probability reference only; never overrides L1 official central bank/rate evidence.",
+        "notes": "Strictly L2 crowd probability reference only; applies 4-stage Polymarket liquidity gate and Kalshi v2 *_fp macro series filtering; never overrides L1 official central bank/rate evidence.",
+    },
+}
+
+# ---------------------------------------------------------------------------
+# Wave 3 Verified L1 Expansion Catalog (Supplemental; preserves Top-12 + 8=20
+# cardinality invariants on `L1_OFFICIAL_SOURCES` & `L1_EXTENDED_OFFICIAL_SOURCES`)
+# ---------------------------------------------------------------------------
+
+L1_WAVE3_EXPANSION_SOURCES: dict[str, dict[str, Any]] = {
+    "damodaran_valuation_priors": {
+        "id": "damodaran_valuation_priors",
+        "name": "NYU Stern Damodaran Country ERP/CRP & 97-Industry Valuation Benchmarks",
+        "region": "GLOBAL",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctrypremJuly26.xlsx",
+            "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html",
+            "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/margin.html",
+        ),
+        "parser_module": "scripts.providers.damodaran_benchmarks",
+        "parser_fn": "fetch_damodaran_priors_live",
+        "pit_lag_days": 0,
+    },
+    "cn_hk_l1_official_suite": {
+        "id": "cn_hk_l1_official_suite",
+        "name": "CN/HK Verified HTTP-200 Official Pack (ChinaBond 9-Curve, HKEX IV%, CFETS, SHFE/SGE, SSE PCR, HKMA/C&SD)",
+        "region": "CN_HK",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://yield.chinabond.com.cn/cbweb-mn/yc/searchYc",
+            "https://www.chinamoney.com.cn/ags/ms/cm-u-bk-currency/FrrHis",
+            "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_ZQPZ_YSP_QQ_SJTJ_MRTJ_CX",
+            "https://www.censtatd.gov.hk/api/get.php",
+        ),
+        "parser_module": "scripts.providers.cn_hk_l1_pack",
+        "parser_fn": "parse_chinabond_yield_curves",
+        "pit_lag_days": 0,
+    },
+    "global_l1_official_suite": {
+        "id": "global_l1_official_suite",
+        "name": "Global Verified HTTP-200 Official Pack (OFR FSI/STFM, NYFed SOFR p99-p50, MoF JGB/JPX, TWSE, NSDL, LBMA, TIC, PortWatch, GDELT)",
+        "region": "GLOBAL",
+        "tier": L1_OFFICIAL_TIER,
+        "auth": "none",
+        "urls": (
+            "https://www.financialresearch.gov/financial-stress-index/data/fsi.csv",
+            "https://markets.newyorkfed.org/api/rates/all/latest.json",
+            "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv",
+            "https://www.lbma.org.uk/downloads/vault-data/lbma-vault-holdings.xlsx",
+            "https://ticdata.treasury.gov/resource-center/data-chart-center/tic/Documents/slt_table5.txt",
+        ),
+        "parser_module": "scripts.providers.global_l1_pack",
+        "parser_fn": "parse_ofr_fsi_csv",
+        "pit_lag_days": 1,
     },
 }
 
@@ -624,6 +705,7 @@ __all__ = [
     "L1_EXTENDED_OFFICIAL_SOURCES",
     "L1_OFFICIAL_SOURCES",
     "L1_OFFICIAL_TIER",
+    "L1_WAVE3_EXPANSION_SOURCES",
     "L2_PROBABILITY_TIER",
     "L2_REFERENCE_SOURCES",
     "L4_SUNSET_REGISTRY",

@@ -59,7 +59,6 @@ else:
     from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from source_links import is_https_source
 
-FEEDS = {item[0]: item for item in FEED_SOURCES + RESEARCH_FEED_SOURCES}
 TOPIC_LIMITS = {
     "a_share": "沪深北各上市证券完整公告及停复牌仍需逐只核对",
     "hk_stock": "披露易全部公司和港股基金文件仍需逐只核对",
@@ -157,9 +156,21 @@ PUBLIC_SEARCHES = {
     "czce_notices": SearchSource("notice_index", "https://www.czce.com.cn/cn/gyjys/jysdt/ggytz/webinfo/index.htm", ("commodities", "sectors"), r"/cn/gyjys/jysdt/ggytz/webinfo/\d{4}/\d{2}/\d+\.htm"),
     "ine_notices": SearchSource("notice_index", "https://www.ine.cn/news/notice/", ("commodities", "gold", "sectors"), r"/news/notice/\d{6}/t\d+_\d+\.html"),
     "gfex_notices": SearchSource("notice_index", "https://www.gfex.com.cn/gfex/tzgg/yw_list.shtml", ("commodities", "sectors"), r"(?i)/gfex/tzgg/\d{6}/[a-z0-9_]+\.shtml"),
+    # China MOFCOM & State Taxation Administration direct notice indices
+    "mofcom_notices": SearchSource("notice_index", "https://www.mofcom.gov.cn/zwgk/zcfb/index.html", ("a_share", "politics", "macro", "sectors", "commodities"), r"/(?:zwgk|article)/[a-z0-9_/]+/\d{6}/[a-z0-9_]+\.html"),
+    "chinatax_notices": SearchSource("notice_index", "https://www.chinatax.gov.cn/chinatax/n810341/n810755/index.html", ("a_share", "macro", "channels", "politics"), r"/chinatax/n\d+/n\d+/c\d+/content\.html"),
+    # EU PressCorner JSON API & US Congress Presented-to-President RSS
+    "eu_presscorner": SearchSource("eu_presscorner", "https://ec.europa.eu/commission/presscorner/api/documents?language=en&pagesize=20&pagenumber=1", ("global_satellite", "macro", "politics", "rates", "fx")),
+    "us_congress_presented_rss": SearchSource("feed", "https://www.congress.gov/rss/presented-to-president.xml", ("politics", "us_stock", "macro", "rates")),
+    # Federal Register targeted queries: legacy ITA/SEC + 4 core policy queries (PRESDOCU / BIS / OFAC / USTR)
     "us_trade_register": SearchSource("date_query", REGISTER, ("politics", "macro", "sectors", "commodities"), "international-trade-administration", False),
     "us_financial_register": SearchSource("date_query", REGISTER, ("us_stock", "rates", "funds", "channels"), "securities-and-exchange-commission", False),
+    "us_presdocu_register": SearchSource("date_query", REGISTER, ("politics", "macro", "sectors", "commodities"), "type:PRESDOCU", True),
+    "us_bis_register": SearchSource("date_query", REGISTER, ("politics", "us_stock", "a_share", "sectors"), "industry-and-security-bureau", True),
+    "us_ofac_register": SearchSource("date_query", REGISTER, ("politics", "fx", "rates", "commodities"), "foreign-assets-control-office", True),
+    "us_ustr_register": SearchSource("date_query", REGISTER, ("politics", "macro", "sectors", "a_share"), "trade-representative-office-of-united-states", True),
 }
+FEEDS = {item[0]: item for item in FEED_SOURCES + RESEARCH_FEED_SOURCES}
 _OFFICIAL_SOURCE_HOST_ALLOWLIST = {
     "hkex_rss": ("hkex.com.hk", "hkexnews.hk"),
     "nyfed_markets_rss": ("newyorkfed.org",),
@@ -170,7 +181,7 @@ _OFFICIAL_SOURCE_HOST_ALLOWLIST = {
     "tsm_ir_rss": ("pr.tsmc.com", "investor.tsmc.com", "tsmc.com"),
     "lly_ir_rss": ("investor.lilly.com", "lilly.com"),
 }
-SOURCE_NAMES = tuple(FEEDS) + tuple(PUBLIC_SEARCHES)
+SOURCE_NAMES = tuple(dict.fromkeys((*FEEDS, *PUBLIC_SEARCHES)))
 BATCH_SOURCE = "edition_filings_batch"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _ANCHOR = re.compile(r'<a\b[^>]*\shref=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.I | re.S)
@@ -487,13 +498,18 @@ def _openai_security_news(raw):
 
 
 def _register_query(spec, start, end):
-    return spec.url + "?" + urlencode({
-        "per_page": 50, "order": "newest",
+    params = {
+        "per_page": 50,
+        "order": "newest",
         "conditions[publication_date][gte]": start.isoformat(),
         "conditions[publication_date][lte]": end.isoformat(),
-        "conditions[agencies][]": spec.document_path,
-        "fields[]": ("title", "document_number", "publication_date", "html_url", "agencies"),
-    }, doseq=True)
+        "fields[]": ("title", "document_number", "publication_date", "html_url", "agencies", "type"),
+    }
+    if spec.document_path.startswith("type:"):
+        params["conditions[type][]"] = spec.document_path.split(":", 1)[1]
+    else:
+        params["conditions[agencies][]"] = spec.document_path
+    return spec.url + "?" + urlencode(params, doseq=True)
 
 
 def _read_register(raw, name, spec, start, end):
@@ -504,8 +520,14 @@ def _read_register(raw, name, spec, start, end):
         raise ValueError("登记册返回未识别的首屏/计数")
     items = []
     seen = set()
+    is_type_query = spec.document_path.startswith("type:")
+    expected_type = spec.document_path.split(":", 1)[1] if is_type_query else None
     for row in rows:
-        if not any(agency.get("slug") == spec.document_path for agency in row["agencies"]):
+        if is_type_query:
+            row_type = str(row.get("type") or "").strip().upper()
+            if row_type and row_type != expected_type and row_type != "PRESIDENTIAL DOCUMENT":
+                raise ValueError("登记册返回其他类型的文件")
+        elif not any(agency.get("slug") == spec.document_path for agency in row.get("agencies") or ()):
             raise ValueError("登记册返回其他机构的文件")
         day = date.fromisoformat(row["publication_date"])
         number = row["document_number"]
@@ -517,7 +539,7 @@ def _read_register(raw, name, spec, start, end):
             raise ValueError("登记册原文、文号或日期与请求不符")
         seen.add(number)
         items.append(NewsItem(name, row["title"], "", datetime.combine(day, time.min, _NEW_YORK).timestamp(),
-                              row["html_url"], date_only=True, entry_id=number))
+                              row["html_url"], is_official=spec.official, date_only=True, entry_id=number))
     return items, count > len(rows)
 
 
@@ -568,6 +590,9 @@ def _public_bytes(url, *, timeout, max_bytes):
     return raw
 
 
+_DEFAULT_PUBLIC_BYTES = _public_bytes
+
+
 def _search_public(name, since, started, timeout):
     spec = PUBLIC_SEARCHES[name]
     start = (since or started - timedelta(days=2)).astimezone(_NEW_YORK).date()
@@ -605,6 +630,9 @@ def _search_public(name, since, started, timeout):
         elif name == "hkexnews_headline_feed":
             items = _hkexnews_headline_feed(raw)
             details["query_fields"] = {"scope": "hkexnews_all_sehk_headlines_page_1"}
+        elif spec.method == "eu_presscorner":
+            items = realtime_monitor.parse_eu_presscorner_json(raw, name, started.timestamp())
+            details["query_fields"] = {"scope": "eu_presscorner_en_latest_20"}
         elif spec.method == "notice_index":
             items = _read_notices(raw, name, spec)
         else:
@@ -977,13 +1005,18 @@ def _feed_result(name, started, timeout):
 
 
 def _run_searches(selected, focus, since, started, timeout, wall_time, poll, search_public, search_focus, batch_job):
-    feeds = selected.intersection(FEEDS)
+    public_selected = (
+        selected.intersection(PUBLIC_SEARCHES)
+        if (search_public is not _search_public or _public_bytes is not _DEFAULT_PUBLIC_BYTES)
+        else selected.intersection(PUBLIC_SEARCHES).difference(FEEDS)
+    )
+    feeds = selected.intersection(FEEDS).difference(public_selected)
     tasks = {
         name: partial(search_focus, name, since, started) for name in sorted(selected.intersection(focus))
     }
     if batch_job is not None and BATCH_SOURCE in selected:
         tasks[BATCH_SOURCE] = batch_job
-    tasks.update({name: partial(search_public, name, since, started) for name in sorted(selected.intersection(PUBLIC_SEARCHES))})
+    tasks.update({name: partial(search_public, name, since, started) for name in sorted(public_selected)})
     if poll is poll_all_feeds:
         for name in (key for key in FEEDS if key in feeds):
             tasks[name] = partial(_feed_result, name, started)

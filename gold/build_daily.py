@@ -31,11 +31,31 @@ from markdown_links import replace_inline_links
 
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 _VALID_SVG_ANCHORS = frozenset({"start", "middle", "end"})
+_GOLD_TEXT_DARKEN_MAP: dict[str, str] = {
+    "#009e73": "#007a59",
+    "#d55e00": "#b54900",
+    "#e67e22": "#b45309",
+    "#d97706": "#b45309",
+    "#ea580c": "#c2410c",
+    "#dc2626": "#b91c1c",
+    "#94a3b8": "#475569",
+    "#64748b": "#475569",
+    "#0d9488": "#0f766e",
+    "#0284c7": "#0369a1",
+    "#3b82f6": "#1d4ed8",
+    "#16a34a": "#15803d",
+}
 
 
 def sanitize_hex_color(val: object, default: str = "#b45309") -> str:
     s = str(val or "").strip()
     return s if _HEX_COLOR_RE.match(s) else default
+
+
+def darken_text_hex(val: object, default: str = "#334155") -> str:
+    """Darken bright graphic hex tones for WCAG AA text legibility (CR >= 4.5 in light & dark)."""
+    safe = sanitize_hex_color(val, default)
+    return _GOLD_TEXT_DARKEN_MAP.get(safe.lower(), safe)
 
 
 def _sanitize_svg_anchor(val: object, default: str = "middle") -> str:
@@ -697,7 +717,7 @@ def render_chart_timeline(cfg: dict) -> str:
         y = y_w(tv)
         grid_svg += f'<line x1="56" y1="{y}" x2="626" y2="{y}" stroke="#e2e8f0" stroke-width="0.9"/>'
         tick_str = _fmt_axis_val(tv, span, unit_prefix, unit_suffix)
-        grid_svg += f'<text x="50" y="{y+4}" text-anchor="end" font-size="10.6" fill="#64748b">{svg_esc(tick_str)}</text>'
+        grid_svg += f'<text x="50" y="{y+4}" text-anchor="end" font-size="10.6" fill="#475569">{svg_esc(tick_str)}</text>'
 
     ref_coords: list[tuple[float, float]] = []
     ref_lines_svg = ""
@@ -746,7 +766,7 @@ def render_chart_timeline(cfg: dict) -> str:
             ref_labels_svg += best_pill
             ref_labels_svg += (
                 f'<text x="{rx}" y="{best_ry}" text-anchor="{anchor}" '
-                f'font-size="10.6" fill="{col}" font-weight="700">{svg_esc(raw_ref_lbl)}</text>'
+                f'font-size="10.6" fill="{darken_text_hex(col)}" font-weight="700">{svg_esc(raw_ref_lbl)}</text>'
             )
 
     poly = " ".join(f"{xs[i]},{y_w(val)}" for i, val in enumerate(vals))
@@ -843,7 +863,7 @@ def render_chart_timeline(cfg: dict) -> str:
                 f'stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2"/>'
             )
         point_labels_svg += best_pill
-        point_labels_svg += f'<text x="{best_x}" y="{best_y}" text-anchor="{best_anc}" font-size="11" fill="{col}" font-weight="800">{svg_esc(val_txt)}</text>'
+        point_labels_svg += f'<text x="{best_x}" y="{best_y}" text-anchor="{best_anc}" font-size="11" fill="{darken_text_hex(col)}" font-weight="800">{svg_esc(val_txt)}</text>'
         axis_labels_svg += f'<text x="{x}" y="234" text-anchor="middle" font-size="10.5" fill="#0f172a" font-weight="700">{svg_esc(p.get("time", ""))}</text>'
         for li, dl in enumerate(str(p.get("desc", "")).split("\n")[:2]):
             axis_labels_svg += f'<text x="{x}" y="{250 + li*14}" text-anchor="middle" font-size="10.4" fill="#475569">{svg_esc(dl)}</text>'
@@ -898,7 +918,7 @@ def render_chart_switch(cfg: dict) -> str:
     cards_y0 = sep_y + 36
     n_rows = max((len(checks) + 1) // 2, 1)
     vb_w = 640
-    vb_h = cards_y0 + n_rows * 64 + 8
+    vb_h = cards_y0 + n_rows * 66 + 8
 
     gauge_svg = ""
     for gi, g in enumerate(gauges):
@@ -909,12 +929,13 @@ def render_chart_switch(cfg: dict) -> str:
         lbl = svg_esc(raw_lbl)
         val_txt = svg_esc(raw_val_txt)
         bar_col = sanitize_hex_color(g.get("color"), "#b45309")
+        val_col = darken_text_hex(bar_col)
         bx = 16
         bw = 608
         fill_w = round(bw * pct / 100.0, 1)
         gauge_svg += (
             f'<text x="{bx}" y="{y}" font-size="11.2" fill="#0f172a" font-weight="700">{lbl}</text>'
-            f'<text x="{bx+bw}" y="{y}" text-anchor="end" font-size="11.0" fill="{bar_col}" font-weight="700">{val_txt}</text>'
+            f'<text x="{bx+bw}" y="{y}" text-anchor="end" font-size="11.0" fill="{val_col}" font-weight="700">{val_txt}</text>'
             f'<rect x="{bx}" y="{y+7}" width="{bw}" height="12" fill="#e2e8f0" rx="6"/>'
             f'<rect x="{bx}" y="{y+7}" width="{fill_w}" height="12" fill="{bar_col}" rx="6"/>'
         )
@@ -931,10 +952,10 @@ def render_chart_switch(cfg: dict) -> str:
             x_30 = tx if (tx is not None and abs(tp - (30.0 / 45.5 * 100.0)) <= 6.0) else round(bx + bw * (30.0 / 45.5), 1)
             gauge_svg += (
                 f'<line x1="{x_20}" y1="{y+7}" x2="{x_20}" y2="{y+19}" stroke="#94a3b8" stroke-width="1.0" stroke-dasharray="2,2"/>'
-                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="9.5" fill="#64748b">0%</text>'
-                f'<text x="{x_20}" y="{y_micro}" text-anchor="middle" font-size="9.5" fill="#64748b">-20%</text>'
+                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="9.5" fill="#475569">0%</text>'
+                f'<text x="{x_20}" y="{y_micro}" text-anchor="middle" font-size="9.5" fill="#475569">-20%</text>'
                 f'<text x="{x_30}" y="{y_micro}" text-anchor="middle" font-size="9.5" fill="#0f172a" font-weight="700">-30%</text>'
-                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="9.5" fill="#64748b">-45.5%</text>'
+                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="9.5" fill="#475569">-45.5%</text>'
             )
         else:
             combined_g = raw_lbl + raw_val_txt
@@ -942,8 +963,8 @@ def render_chart_switch(cfg: dict) -> str:
             left_lbl = "0% 起点" if is_drop_gauge else "低压 0%"
             right_lbl = "100% 满格" if is_drop_gauge else "高压 100%"
             gauge_svg += (
-                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="9.5" fill="#64748b">{svg_esc(left_lbl)}</text>'
-                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="9.5" fill="#64748b">{svg_esc(right_lbl)}</text>'
+                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="9.5" fill="#475569">{svg_esc(left_lbl)}</text>'
+                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="9.5" fill="#475569">{svg_esc(right_lbl)}</text>'
             )
             if tx is not None:
                 default_th = (
@@ -970,23 +991,23 @@ def render_chart_switch(cfg: dict) -> str:
         ci = idx % 2
         ri = idx // 2
         x = 16 + ci * 310
-        y = cards_y0 + ri * 64
+        y = cards_y0 + ri * 66
         passed = bool(ch.get("passed", False))
         bg = "#f0fdf4" if passed else "#fef2f2"
-        brd = "#16a34a" if passed else "#dc2626"
+        brd = "#15803d" if passed else "#dc2626"
         tcol = "#166534" if passed else "#991b1b"
-        pill_bg = "#16a34a" if passed else "#dc2626"
+        pill_bg = "#15803d" if passed else "#b91c1c"
         badge = "✓ 已过关" if passed else "✕ 未过关"
         nm = svg_esc(ch.get("name", f"第 {idx+1} 关"))
         d1 = svg_esc(ch.get("line1", ""))
         d2 = svg_esc(ch.get("line2", ""))
         card_svg += (
-            f'<rect x="{x}" y="{y}" width="298" height="56" fill="{bg}" stroke="{brd}" stroke-width="1.3" rx="6"/>'
+            f'<rect x="{x}" y="{y}" width="298" height="58" fill="{bg}" stroke="{brd}" stroke-width="1.3" rx="6"/>'
             f'<text x="{x+10}" y="{y+18}" font-size="11.2" fill="{tcol}" font-weight="800">{nm}</text>'
             f'<rect x="{x+232}" y="{y+6}" width="58" height="16" fill="{pill_bg}" rx="8"/>'
             f'<text x="{x+261}" y="{y+17.5}" text-anchor="middle" font-size="10.0" fill="#ffffff" font-weight="700">{badge}</text>'
-            f'<text x="{x+10}" y="{y+35}" font-size="10.6" fill="#1f2937">{d1}</text>'
-            f'<text x="{x+10}" y="{y+49}" font-size="10.4" fill="#475569">{d2}</text>'
+            f'<text x="{x+10}" y="{y+34}" font-size="10.6" fill="#1f2937">{d1}</text>'
+            f'<text x="{x+10}" y="{y+51}" font-size="10.4" fill="#475569">{d2}</text>'
         )
 
     sub_html = f'<div class="chart-sub">{sub}</div>' if sub else ""
@@ -1077,7 +1098,7 @@ def render_chart_cross(cfg: dict) -> str:
         tx = round(x_zero + tv * px_per_pct, 1)
         if x_label + 14 < tx < 425 and abs(tx - x_zero) >= 22.0:
             ticks_svg += f'<line x1="{tx}" y1="{top_pad-3}" x2="{tx}" y2="{main_h}" stroke="#e2e8f0" stroke-width="0.8" stroke-dasharray="2,3"/>'
-            ticks_svg += f'<text x="{tx}" y="18" text-anchor="middle" font-size="9.8" fill="#94a3b8">{tv:+d}%</text>'
+            ticks_svg += f'<text x="{tx}" y="18" text-anchor="middle" font-size="9.8" fill="#475569">{tv:+d}%</text>'
 
     stripes_svg = ""
     rows_svg = ""
@@ -1122,7 +1143,7 @@ def render_chart_cross(cfg: dict) -> str:
         avail_right_px = max(24.0, (vb_w - 6.0) - tx)
         raw_full = f"{raw_val_str} {raw_tag}".strip()
         label_full = svg_esc(_clip_svg_text_px(raw_full, avail_right_px, 10.5, bold=True))
-        rows_svg += f'<text x="{tx}" y="{round(y+13.2,1)}" text-anchor="start" font-size="10.5" fill="{col}" font-weight="700">{label_full}</text>'
+        rows_svg += f'<text x="{tx}" y="{round(y+13.2,1)}" text-anchor="start" font-size="10.5" fill="{darken_text_hex(col)}" font-weight="700">{label_full}</text>'
 
     rev_svg = ""
     if rev_layouts:
@@ -1153,9 +1174,9 @@ def render_chart_cross(cfg: dict) -> str:
       {sub_html}
       <svg viewBox="0 0 {vb_w} {vb_h}" width="100%" role="img" aria-label="{title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="{vb_w}" height="{vb_h}" fill="#ffffff" rx="6"/>
-        <text x="{x_label}" y="18" text-anchor="end" font-size="10.6" fill="#64748b" font-weight="700">核心资产</text>
+        <text x="{x_label}" y="18" text-anchor="end" font-size="10.6" fill="#475569" font-weight="700">核心资产</text>
         <text x="{x_zero}" y="18" text-anchor="middle" font-size="10.6" fill="#334155" font-weight="700">0%</text>
-        <text x="626" y="18" text-anchor="end" font-size="10.2" fill="#64748b">{legend_txt}</text>
+        <text x="626" y="18" text-anchor="end" font-size="10.2" fill="#475569">{legend_txt}</text>
         {stripes_svg}
         {ticks_svg}
         {rows_svg}

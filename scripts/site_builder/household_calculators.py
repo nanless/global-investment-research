@@ -19,18 +19,81 @@ else:
     from models_v2 import non_equity_v2
 
 _PENSION_BRACKETS: tuple[int, ...] = (0, 3, 10, 20, 25, 30, 35, 45)
+_EXTENDED_CSRC_2026_CAPS: dict[str, dict[str, float | None]] = {
+    **non_equity_v2.CSRC_2026_SALES_FEE_CAPS,
+    "mmf": {
+        "a_front_cap_pct": 0.00,
+        "c_service_cap_pa_pct": 0.15,
+        "c_fee_exempt_after_days": None,
+    },
+    "money_market": {
+        "a_front_cap_pct": 0.00,
+        "c_service_cap_pa_pct": 0.15,
+        "c_fee_exempt_after_days": None,
+    },
+}
 _FUND_TYPE_LABELS = (
-    ("equity", "主动偏股型"), ("mixed", "其他混合型"), ("bond", "债券型"),
-    ("index", "指数型"), ("index_bond", "指数债基"),
+    ("equity", "主动偏股"),
+    ("mixed", "混合型"),
+    ("bond", "普通债基"),
+    ("index", "宽基指数"),
+    ("index_bond", "指数债基"),
+    ("money_market", "货币基金"),
 )
 
 
-def _field(prefix, key, label, default="", *, minimum=0, maximum=1000000000, step="any"):
+def _is_finite_number(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
+def _render_compare_bars(rows: Sequence[tuple[str, float | None, str, str]]) -> str:
+    """Render lightweight pure-CSS horizontal comparison bars using declared classes only."""
+    valid = [abs(float(v)) for _, v, _, _ in rows if _is_finite_number(v)]
+    max_v = max(valid) if valid else 0.0
+    if max_v <= 0.0:
+        return ""
+    bars: list[str] = []
+    for label, val, disp, color in rows:
+        pct = min(100.0, max(3.0, abs(float(val)) / max_v * 100.0)) if (_is_finite_number(val) and float(val) != 0.0) else 0.0
+        bars.append(
+            '<div style="display:grid;grid-template-columns:minmax(96px,136px) 1fr auto;align-items:center;gap:8px;margin:4px 0;">'
+            f'<span class="sec-sub" style="margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{escape(label)}</span>'
+            '<div style="height:8px;border-radius:999px;background:var(--surface-subtle,#e5e7eb);overflow:hidden;" aria-hidden="true">'
+            f'<div style="width:{pct:.1f}%;height:100%;border-radius:999px;background:{color};"></div>'
+            "</div>"
+            f'<strong style="font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;">{escape(disp)}</strong>'
+            "</div>"
+        )
+    return (
+        '<div class="calc-note" data-calc-bars="1" style="margin-top:8px;">'
+        '<div class="sec-sub" style="margin:0 0 4px;font-weight:650;">直观横向对比</div>'
+        f'{"".join(bars)}</div>'
+    )
+
+
+def _field(
+    prefix,
+    key,
+    label,
+    default="",
+    *,
+    minimum=0,
+    maximum=1000000000,
+    step="any",
+    placeholder="",
+    title="",
+    input_style="",
+):
     ident = f"{prefix}-{key}"
     attr = f"{prefix.split('-')[-1]}-{key}"
-    return (f'<div class="calc-field"><label for="{ident}">{escape(label)}</label>'
-            f'<input id="{ident}" type="number" class="wcalc-input" data-{attr}="1" '
-            f'min="{minimum}" max="{maximum}" step="{step}" value="{default}"></div>')
+    title_attr = f' title="{escape(title, quote=True)}"' if title else ""
+    ph_attr = f' placeholder="{escape(placeholder, quote=True)}"' if placeholder else ""
+    style_attr = f' style="{escape(input_style, quote=True)}"' if input_style else ""
+    return (
+        f'<div class="calc-field"><label for="{ident}"{title_attr}>{escape(label)}</label>'
+        f'<input id="{ident}" type="number" class="wcalc-input" data-{attr}="1" '
+        f'min="{minimum}" max="{maximum}" step="{step}" value="{default}"{ph_attr}{style_attr}></div>'
+    )
 
 
 def _fmt_rmb(val: float | None) -> str:
@@ -83,6 +146,33 @@ def compute_pension_eet(
     y_share_fee_saving_pct: float = 0.0,
 ) -> dict[str, Any]:
     """Compute personal pension EET vs taxable account metrics using `non_equity_v2.pension_eet_benefit`."""
+    if (
+        not _is_finite_number(marginal_tax_pct)
+        or not 0.0 <= float(marginal_tax_pct) <= 45.0
+        or (annual_taxable_income_rmb is not None and (not _is_finite_number(annual_taxable_income_rmb) or float(annual_taxable_income_rmb) < 0.0))
+        or not _is_finite_number(annual_contrib_rmb)
+        or float(annual_contrib_rmb) < 0.0
+        or not _is_finite_number(years_to_retire)
+        or int(years_to_retire) < 0
+        or not _is_finite_number(gross_return_pct)
+        or float(gross_return_pct) <= -100.0
+        or not _is_finite_number(y_share_fee_saving_pct)
+        or float(y_share_fee_saving_pct) < 0.0
+    ):
+        return {
+            "status": "invalid_input",
+            "error_zh": "请填写合法的非负年缴费额、距退休年数与收益率（综合所得应纳税所得额单位为元）。",
+            "annual_contrib_rmb": None,
+            "years_to_retire": None,
+            "gross_return_pct": None,
+            "annual_tax_saved_rmb": None,
+            "net_annual_outlay_rmb": None,
+            "pension_fv_pure_tax_rmb": None,
+            "taxable_fv_rmb": None,
+            "pure_tax_arbitrage_advantage_pct": None,
+            "effective_after_tax_cagr_pct": None,
+            "recommended": False,
+        }
     res = non_equity_v2.pension_eet_benefit(
         marginal_tax_pct=marginal_tax_pct,
         years_to_retire=years_to_retire,
@@ -93,6 +183,7 @@ def compute_pension_eet(
     )
     return {
         **res,
+        "status": "ok",
         "annual_contrib_rmb": round(annual_contrib_rmb, 2),
         "years_to_retire": years_to_retire,
         "gross_return_pct": round(gross_return_pct, 3),
@@ -113,12 +204,87 @@ def compute_fund_ac(
     direct: bool = False,
 ) -> dict[str, Any]:
     """Static principal, common redemption base. Contract fees override ordinary minima upwards."""
+    if not _is_finite_number(amount_rmb) or float(amount_rmb) <= 0.0:
+        return {
+            "status": "invalid_input",
+            "error_zh": "投入金额须大于 0 元（请填写正数金额后再比较 A/C 份额费用）。",
+            "requested_fund_type": fund_type,
+            "hold_days": hold_days if isinstance(hold_days, int) and not isinstance(hold_days, bool) else None,
+            "amount_rmb": None,
+            "a_fee_pct": None,
+            "c_fee_pct": None,
+            "a_fee_rmb": None,
+            "c_fee_rmb": None,
+            "cheaper_share": None,
+            "saving_rmb": None,
+            "redemption_pending": False,
+        }
+    if type(hold_days) is not int or hold_days <= 0:
+        return {
+            "status": "invalid_input",
+            "error_zh": "预计持有天数须为大于 0 的整数天。",
+            "requested_fund_type": fund_type,
+            "hold_days": None,
+            "amount_rmb": non_equity_v2._round_half_up(float(amount_rmb), 2),
+            "a_fee_pct": None,
+            "c_fee_pct": None,
+            "a_fee_rmb": None,
+            "c_fee_rmb": None,
+            "cheaper_share": None,
+            "saving_rmb": None,
+            "redemption_pending": False,
+        }
     redemption = amount_rmb if redemption_rmb is None else redemption_rmb
-    if (not math.isfinite(amount_rmb) or amount_rmb <= 0 or not math.isfinite(redemption) or redemption < 0
-            or type(hold_days) is not int
-            or any(v is not None and not 0 <= v <= 100 for v in
-                   (a_redemp_fee_pct, c_redemp_fee_pct, a_front_fee_pct, c_service_fee_pa_pct))):
+    if (
+        not _is_finite_number(redemption)
+        or float(redemption) < 0.0
+        or any(
+            v is not None and (not _is_finite_number(v) or not 0.0 <= float(v) <= 100.0)
+            for v in (a_redemp_fee_pct, c_redemp_fee_pct, a_front_fee_pct, c_service_fee_pa_pct)
+        )
+    ):
         raise ValueError("Invalid amount or holding period")
+
+    norm_type = str(fund_type or "equity").strip().lower()
+    if norm_type in ("money_market", "mmf"):
+        caps = _EXTENDED_CSRC_2026_CAPS[norm_type]
+        a_front = 0.0 if direct else float(caps["a_front_cap_pct"] if a_front_fee_pct is None else a_front_fee_pct)
+        c_serv = 0.0 if direct else float(caps["c_service_cap_pa_pct"] if c_service_fee_pa_pct is None else c_service_fee_pa_pct)
+        a_exit = float(a_redemp_fee_pct or 0.0) * float(redemption) / float(amount_rmb)
+        c_exit = float(c_redemp_fee_pct or 0.0) * float(redemption) / float(amount_rmb)
+        a_pct = a_front + a_exit
+        c_pct = c_serv * (hold_days / 365.0) + c_exit
+        a_rmb, c_rmb = (non_equity_v2._round_half_up(float(amount_rmb) * pct / 100.0, 2) for pct in (a_pct, c_pct))
+        be_days = 0.0 if a_front == 0.0 and c_serv > 0.0 else (
+            non_equity_v2._round_half_up((a_front / c_serv) * 365.0, 1) if c_serv > 0.0 else None
+        )
+        return {
+            "status": "ok",
+            "fund_type": norm_type,
+            "requested_fund_type": fund_type,
+            "a_front_fee_pct": non_equity_v2._round_half_up(a_front, 4),
+            "c_service_fee_pa_pct": non_equity_v2._round_half_up(c_serv, 4),
+            "cap_c_service_at_1yr": False,
+            "exceeds_2026_csrc_cap": bool(a_front > 0.0 + 1e-9 or c_serv > 0.15 + 1e-9),
+            "csrc_2026_caps": dict(caps),
+            "c_max_cumulative_fee_pct": None,
+            "breakeven_days": be_days,
+            "breakeven_years": non_equity_v2._round_half_up(be_days / 365.0, 2) if be_days is not None else None,
+            "linear_uncapped_breakeven_days": be_days,
+            "a_never_breaks_even_under_1yr_cap": False,
+            "hold_days": hold_days,
+            "amount_rmb": non_equity_v2._round_half_up(float(amount_rmb), 2),
+            "a_fee_pct": non_equity_v2._round_half_up(a_pct, 4),
+            "c_fee_pct": non_equity_v2._round_half_up(c_pct, 4),
+            "a_fee_rmb": a_rmb,
+            "c_fee_rmb": c_rmb,
+            "redemption_floor_pct": 0.0,
+            "redemption_pending": False,
+            "redemption_rmb": redemption,
+            "cheaper_share": "tie" if a_rmb == c_rmb else ("A" if a_rmb < c_rmb else "C"),
+            "saving_rmb": non_equity_v2._round_half_up(abs(a_rmb - c_rmb), 2),
+        }
+
     minimum = non_equity_v2.redemption_floor_pct(fund_type, hold_days)
     unresolved = minimum is None and (a_redemp_fee_pct is None or c_redemp_fee_pct is None)
     a_exit = max(minimum or 0, a_redemp_fee_pct or 0) * redemption / amount_rmb
@@ -135,6 +301,7 @@ def compute_fund_ac(
     a_rmb, c_rmb = (non_equity_v2._round_half_up(amount_rmb * pct / 100, 2) for pct in (a_pct, c_pct))
     return {
         **res,
+        "status": "ok",
         "requested_fund_type": fund_type,
         "hold_days": hold_days,
         "amount_rmb": non_equity_v2._round_half_up(amount_rmb, 2),
@@ -160,6 +327,25 @@ def compute_mortgage_tail(
     **scenario: Any,
 ) -> dict[str, Any]:
     """Compute mortgage prepayment hurdle & keep-small-tail threshold via `non_equity_v2.mortgage_prepay_hurdle`."""
+    if (
+        not _is_finite_number(mortgage_rate_pct)
+        or float(mortgage_rate_pct) < 0.0
+        or not _is_finite_number(remaining_principal_rmb)
+        or float(remaining_principal_rmb) < 0.0
+        or not _is_finite_number(marginal_tax_pct)
+        or not 0.0 <= float(marginal_tax_pct) <= 45.0
+        or not _is_finite_number(candidate_after_tax_yield_pct)
+        or float(candidate_after_tax_yield_pct) <= -100.0
+    ):
+        return {
+            "status": "invalid_input",
+            "error_zh": "请填写合法的非负房贷利率、剩余本金与税后参照收益率。",
+            "remaining_principal_rmb": None,
+            "marginal_tax_pct": None,
+            "partial_saving_pv_rmb": None,
+            "full_saving_pv_rmb": None,
+            "effective_mortgage_hurdle_pct": None,
+        }
     res = non_equity_v2.mortgage_prepay_hurdle(
         mortgage_rate_pct=mortgage_rate_pct,
         candidate_after_tax_yield_pct=candidate_after_tax_yield_pct,
@@ -170,6 +356,7 @@ def compute_mortgage_tail(
     )
     return {
         **res,
+        "status": "ok",
         "remaining_principal_rmb": round(remaining_principal_rmb, 2),
         "marginal_tax_pct": marginal_tax_pct,
     }
@@ -184,41 +371,95 @@ def compute_insurance_irr(
     realize_pct: float = 100.0,
     guaranteed_surrender_rmb: float | None = None,
 ) -> dict[str, Any]:
-    """Compute true compound IRR for savings insurance using `non_equity_v2.solve_irr`."""
-    actual_pay = min(max(1, int(pay_years)), max(1, int(hold_years)))
-    hold_n = max(1, int(hold_years))
-    total_paid = float(annual_premium_rmb) * actual_pay
-    surr = max(0.0, float(surrender_value_rmb))
-    real = max(0.0, min(200.0, float(realize_pct)))
+    """Compute true compound IRR for savings insurance using `non_equity_v2.solve_irr`.
+
+    Explicitly rejects `annual_premium_rmb <= 0`, `pay_years <= 0`, `hold_years <= 0`,
+    negative surrender values, or out-of-range realization rates instead of silently
+    clamping to ¥100 or 1 year. Supports early surrender during the payment period
+    (`pay_years > hold_years`) by capping paid installments at `min(pay_years, hold_years)`.
+    """
+    def _invalid_result(msg: str) -> dict[str, Any]:
+        return {
+            "annual_premium_rmb": None,
+            "pay_years": None,
+            "hold_years": None,
+            "total_paid_rmb": None,
+            "guaranteed_floor_rmb": None,
+            "illustrated_surrender_rmb": None,
+            "effective_surrender_rmb": None,
+            "net_profit_rmb": None,
+            "true_irr_pct": None,
+            "guaranteed_irr_pct": None,
+            "illustrated_irr_pct": None,
+            "simple_yield_illusion_pct": None,
+            "principal_loss": None,
+            "status": "invalid_input",
+            "error_zh": msg,
+            "error": msg,
+        }
+
+    if not _is_finite_number(annual_premium_rmb) or float(annual_premium_rmb) <= 0.0:
+        return _invalid_result("年交保费须大于 0 元（请填写合同实际正数保费，避免零值或负值产生失真 IRR）。")
+    if not _is_finite_number(pay_years) or float(pay_years) <= 0.0 or int(pay_years) != float(pay_years):
+        return _invalid_result("缴费年期须为大于 0 的整数年。")
+    if not _is_finite_number(hold_years) or float(hold_years) <= 0.0 or int(hold_years) != float(hold_years):
+        return _invalid_result("持有至退保年数须为大于 0 的整数年。")
+    pay_n = int(pay_years)
+    hold_n = int(hold_years)
+    early_surrender_during_pay = pay_n > hold_n
+    actual_pay_n = min(pay_n, hold_n)
+    if not _is_finite_number(surrender_value_rmb) or float(surrender_value_rmb) < 0.0:
+        return _invalid_result("演示退保现金价值须为非负数（元）。")
+    if not _is_finite_number(realize_pct) or not 0.0 <= float(realize_pct) <= 200.0:
+        return _invalid_result("分红实现率须在 0% 至 200% 之间。")
+
+    prem = float(annual_premium_rmb)
+    total_paid = prem * actual_pay_n
+    surr = float(surrender_value_rmb)
+    real = float(realize_pct)
+
     def annualized(value):
         if value is None:
             return None
-        cfs = [-float(annual_premium_rmb)] * actual_pay + [0.0] * (hold_n - actual_pay) + [value]
+        cfs = [-prem] * actual_pay_n + [0.0] * (hold_n - actual_pay_n) + [value]
         result = non_equity_v2.solve_irr(cfs)
         return non_equity_v2._round_half_up(result * 100, 3) if result is not None else None
 
     guaranteed_floor = guaranteed_surrender_rmb
-    if guaranteed_floor is not None and not 0 <= guaranteed_floor <= surr:
+    if guaranteed_floor is not None and (not _is_finite_number(guaranteed_floor) or not 0 <= float(guaranteed_floor) <= surr):
         raise ValueError("Guarantee must lie between zero and the illustration")
     if guaranteed_floor is None and real != 100:
-        return {"guaranteed_floor_rmb": None, "effective_surrender_rmb": None, "true_irr_pct": None,
-                "guaranteed_irr_pct": None, "illustrated_irr_pct": annualized(surr),
-                "principal_loss": None, "total_paid_rmb": total_paid, "status": "missing_guarantee"}
-    eff_surrender = surr if guaranteed_floor is None else guaranteed_floor + (surr - guaranteed_floor) * real / 100
+        return {
+            "guaranteed_floor_rmb": None,
+            "effective_surrender_rmb": None,
+            "true_irr_pct": None,
+            "guaranteed_irr_pct": None,
+            "illustrated_irr_pct": annualized(surr),
+            "principal_loss": None,
+            "total_paid_rmb": total_paid,
+            "status": "missing_guarantee",
+        }
+    eff_surrender = surr if guaranteed_floor is None else float(guaranteed_floor) + (surr - float(guaranteed_floor)) * real / 100
 
     irr_pct = annualized(eff_surrender)
     simple_illusion = (
         non_equity_v2._round_half_up(((eff_surrender / total_paid - 1.0) / hold_n) * 100.0, 3)
         if total_paid > 0 else None
     )
+    early_note = (
+        f"提示：第 {hold_n} 年处于 {pay_n} 年缴费期内提前退保，按实际已缴 {actual_pay_n} 期测算。"
+        if early_surrender_during_pay else ""
+    )
     return {
-        "annual_premium_rmb": non_equity_v2._round_half_up(annual_premium_rmb, 2),
-        "pay_years": actual_pay,
+        "annual_premium_rmb": non_equity_v2._round_half_up(prem, 2),
+        "pay_years": actual_pay_n,
         "hold_years": hold_n,
+        "early_surrender_during_payment_period": early_surrender_during_pay,
+        "early_surrender_note_zh": early_note,
         "total_paid_rmb": non_equity_v2._round_half_up(total_paid, 2),
-        "guaranteed_floor_rmb": non_equity_v2._round_half_up(guaranteed_floor, 2) if guaranteed_floor is not None else None,
+        "guaranteed_floor_rmb": non_equity_v2._round_half_up(float(guaranteed_floor), 2) if guaranteed_floor is not None else None,
         "status": "ok" if irr_pct is not None else "irr_unavailable",
-        "guaranteed_irr_pct": annualized(guaranteed_floor),
+        "guaranteed_irr_pct": annualized(float(guaranteed_floor)) if guaranteed_floor is not None else None,
         "illustrated_irr_pct": annualized(surr),
         "illustrated_surrender_rmb": non_equity_v2._round_half_up(surr, 2),
         "realize_pct": non_equity_v2._round_half_up(real, 1),
@@ -239,6 +480,27 @@ def compute_fx_deposit(
     compound: bool = True,
 ) -> dict[str, Any]:
     """Compute foreign currency deposit vs RMB deposit breakeven FX depreciation threshold."""
+    if (
+        not _is_finite_number(fx_rate_pct)
+        or float(fx_rate_pct) < 0.0
+        or not _is_finite_number(rmb_rate_pct)
+        or float(rmb_rate_pct) < 0.0
+        or not _is_finite_number(spread_pct)
+        or not 0.0 <= float(spread_pct) <= 100.0
+        or not _is_finite_number(years)
+        or float(years) <= 0.0
+    ):
+        return {
+            "status": "invalid_input",
+            "error_zh": "请填写合法的非负利率、0%–100% 购结汇点差与大于 0 的持有期限（年）。",
+            "breakeven_cum_depreciation_pct": None,
+            "breakeven_ann_depreciation_pct": None,
+            "flat_fx_net_cagr_pct": None,
+            "flat_fx_spread_vs_rmb_pct": None,
+            "fx_terminal_per_10k_rmb": None,
+            "rmb_terminal_per_10k_rmb": None,
+            "fx_beats_rmb_at_flat": None,
+        }
     yrs = max(0.25, float(years))
     r_fx = float(fx_rate_pct) / 100.0
     r_rmb = float(rmb_rate_pct) / 100.0
@@ -250,6 +512,7 @@ def compute_fx_deposit(
     be_ann = (1.0 - (ratio ** (1.0 / yrs))) * 100.0 if math.isfinite(ratio) and ratio > 0 else -100.0
     flat_cagr = ((fx_flat_factor ** (1.0 / yrs)) - 1.0) * 100.0 if fx_flat_factor > 0 else -100.0
     return {
+        "status": "ok",
         "fx_rate_pct": non_equity_v2._round_half_up(fx_rate_pct, 3),
         "rmb_rate_pct": non_equity_v2._round_half_up(rmb_rate_pct, 3),
         "spread_pct": non_equity_v2._round_half_up(spread_pct, 3),
@@ -343,31 +606,34 @@ def compute_wallet_five_bucket(
       - Uses deterministic largest-remainder rounding so `sum(all buckets) == total` to the single yuan.
     """
     cfg = dict(w_cfg or {})
+    eff_expired = bool(expired or cfg.get("expired") is True or cfg.get("gold_expired") is True)
     if (
-        not math.isfinite(total_wan)
-        or total_wan < 0.1
-        or total_wan > 10000.0
-        or round(total_wan * 10000.0) / 10000.0 != total_wan
+        not _is_finite_number(total_wan)
+        or float(total_wan) < 0.1
+        or float(total_wan) > 10000.0
+        or round(float(total_wan) * 10000.0) / 10000.0 != float(total_wan)
     ):
-        return {"error": "可投资总额须在 0.1 至 10000 万元之间，最小单位为 1 元。"}
+        return {
+            "error": "可投资总额单位为「万元」（1 万元 = 10,000 元），须在 0.1 至 10000 万元之间，最小单位为 1 元。"
+        }
 
-    total = int(round(total_wan * 10000.0))
-    if not math.isfinite(held_gold_rmb) or held_gold_rmb < 0.0 or held_gold_rmb > total:
-        return {"error": f"请填写已有黄金市值（0 至 ¥{total:,}）。金额待核，黄金新增为 0 元。"}
+    total = int(round(float(total_wan) * 10000.0))
+    if not _is_finite_number(held_gold_rmb) or float(held_gold_rmb) < 0.0 or float(held_gold_rmb) > total:
+        return {"error": f"请填写已有黄金市值（单位：元，范围 0 至 ¥{total:,}；注意总额按万元、持仓按元填写）。金额待核，黄金新增为 0 元。"}
     if (
-        not math.isfinite(existing_risk_rmb)
-        or existing_risk_rmb < 0.0
-        or not math.isfinite(pending_risk_rmb)
-        or pending_risk_rmb < 0.0
+        not _is_finite_number(existing_risk_rmb)
+        or float(existing_risk_rmb) < 0.0
+        or not _is_finite_number(pending_risk_rmb)
+        or float(pending_risk_rmb) < 0.0
     ):
-        return {"error": "请核实股票、转债和挂单金额。所有已有持仓向上取整后不能超过总资产。"}
+        return {"error": "请核实股票、转债和挂单金额（单位：元）。所有已有持仓向上取整后不能超过总资产。"}
     if (
-        not math.isfinite(emergency_months)
-        or emergency_months < 0
-        or not math.isfinite(monthly_expense_rmb)
-        or monthly_expense_rmb < 0.0
+        not _is_finite_number(emergency_months)
+        or float(emergency_months) < 0.0
+        or not _is_finite_number(monthly_expense_rmb)
+        or float(monthly_expense_rmb) < 0.0
     ):
-        return {"error": "请填写有效的应急储备月数与月刚性支出金额。"}
+        return {"error": "请填写有效的应急储备月数与月刚性支出金额（单位：元）。"}
 
     held_gold_amt = int(math.ceil(held_gold_rmb))
     # Combine existing risk holdings + pending risk orders ONCE (zero double-deduction!)
@@ -407,8 +673,8 @@ def compute_wallet_five_bucket(
         and 0.0 < left_raw <= 7.0
         else 0.0
     )
-    gold_allowed = (not expired) and (right > 0.0)
-    gold_left_ok = (not expired) and (not gold_allowed) and (left_cap > 0.0)
+    gold_allowed = (not eff_expired) and (right > 0.0)
+    gold_left_ok = (not eff_expired) and (not gold_allowed) and (left_cap > 0.0)
     raw_eq_cap = cfg.get("eq_cap_pct")
     eq_cap = (
         max(0.0, min(100.0, float(raw_eq_cap)))
@@ -434,7 +700,7 @@ def compute_wallet_five_bucket(
     edition_bp = min(prof["goldSlot"] * 100, _to_basis_points(left_cap) + _to_basis_points(right))
     edition_gold_limit = (total * edition_bp) // 10000
     edition_gold_new = max(0, min(edition_gold_limit, total - risk_held_amt) - held_gold_amt)
-    gold_bp = 0 if expired else edition_bp
+    gold_bp = 0 if eff_expired else edition_bp
     gold_limit = (total * gold_bp) // 10000
     joint_cap = (total * _to_basis_points(eq_cap)) // 10000
 
@@ -479,7 +745,17 @@ def compute_wallet_five_bucket(
         "emergencyShortfallAmt": emergency_shortfall,
         "goldAllowed": gold_allowed,
         "goldLeftOk": gold_left_ok,
-        "expired": expired,
+        "expired": eff_expired,
+        "goldStatusZh": (
+            "快照已过期 · 黄金新增统一锁 0 元"
+            if eff_expired
+            else (
+                "黄金右侧开放"
+                if gold_allowed
+                else (f"黄金左侧 Track A 单轨（≤{left_cap:.2f}%）" if gold_left_ok else "黄金红灯全锁 · 新增 0 元")
+            )
+        ),
+        "unitNoticeZh": "单位提示：可投资总额按「万元」填写（1 万元 = 10,000 元），持仓与支出按「元」填写，防差 10,000 倍。",
         "editionGoldNew": edition_gold_new,
         "goldCapPct": gold_bp / 100.0,
         "goldLimit": gold_limit,
@@ -1033,7 +1309,7 @@ def csrc_2026_share_class_compare(
 ) -> dict[str, Any]:
     """CSRC 2026 tiered redemption fee + T-share (direct/advisory zero-sales-fee) vs A/C share comparison."""
     ftype = str(fund_type or "equity").strip().lower()
-    if ftype not in non_equity_v2.CSRC_2026_SALES_FEE_CAPS:
+    if ftype not in _EXTENDED_CSRC_2026_CAPS:
         raise ValueError(f"Unsupported fund_type {fund_type!r}")
     days = int(hold_days)
     amt = float(amount_rmb)
@@ -1042,10 +1318,10 @@ def csrc_2026_share_class_compare(
     if not math.isfinite(t_advisory_fee_pa_pct) or t_advisory_fee_pa_pct < 0.0:
         raise ValueError("t_advisory_fee_pa_pct must be non-negative finite")
 
-    caps = non_equity_v2.CSRC_2026_SALES_FEE_CAPS[ftype]
-    a_front = caps["a_front_cap_pct"] if a_front_fee_pct is None else float(a_front_fee_pct)
-    c_serv = caps["c_service_cap_pa_pct"] if c_service_fee_pa_pct is None else float(c_service_fee_pa_pct)
-    statutory_floor = non_equity_v2.redemption_floor_pct(ftype, days)
+    caps = _EXTENDED_CSRC_2026_CAPS[ftype]
+    a_front = float(caps["a_front_cap_pct"]) if a_front_fee_pct is None else float(a_front_fee_pct)
+    c_serv = float(caps["c_service_cap_pa_pct"]) if c_service_fee_pa_pct is None else float(c_service_fee_pa_pct)
+    statutory_floor = 0.0 if ftype in ("money_market", "mmf") else non_equity_v2.redemption_floor_pct(ftype, days)
     if statutory_floor is None and redemp_fee_override_pct is None:
         eff_redemp = 0.0
         redemp_pending = True
@@ -1053,7 +1329,9 @@ def csrc_2026_share_class_compare(
         eff_redemp = max(statutory_floor or 0.0, float(redemp_fee_override_pct or 0.0))
         redemp_pending = False
 
-    if days < 7:
+    if ftype in ("money_market", "mmf"):
+        tier_label = "货币基金（通常免赎回费，销售服务费法定上限 0.15%/年）"
+    elif days < 7:
         tier_label = "<7天（法定惩罚性赎回费下限 1.50%，全额计入基金财产）"
     elif days < 30:
         tier_label = "7–29天（普通权益/混合赎回费下限 1.00%，指数/债基另核合同）"
@@ -1062,7 +1340,7 @@ def csrc_2026_share_class_compare(
     else:
         tier_label = "≥180天（法定普通份额下限 0.00%）"
 
-    c_days = min(days, 365) if cap_c_service_at_1yr else days
+    c_days = days if ftype in ("money_market", "mmf") else (min(days, 365) if cap_c_service_at_1yr else days)
     a_total_pct = a_front + eff_redemp
     c_total_pct = c_serv * (c_days / 365.0) + eff_redemp
     t_total_pct = float(t_advisory_fee_pa_pct) * (days / 365.0) + eff_redemp
@@ -1192,8 +1470,14 @@ def insurance_dividend_stress_4scenarios(
     guaranteed_surrender_rmb: float = 280000.0,
 ) -> dict[str, Any]:
     """NFRA-374 4-scenario savings insurance dividend realization stress test (0% / 50% / 70% / 100%)."""
-    actual_pay = min(max(1, int(pay_years)), max(1, int(hold_years)))
-    hold_n = max(1, int(hold_years))
+    if (
+        not _is_finite_number(pay_years) or int(pay_years) <= 0
+        or not _is_finite_number(hold_years) or int(hold_years) <= 0
+        or int(pay_years) > int(hold_years)
+    ):
+        raise ValueError("pay_years and hold_years must be positive and pay_years <= hold_years")
+    actual_pay = int(pay_years)
+    hold_n = int(hold_years)
     prem = float(annual_premium_rmb)
     surr = float(surrender_value_rmb)
     guar = float(guaranteed_surrender_rmb)
@@ -1331,23 +1615,29 @@ PERSONAL_PENSION_EARLY_TRIGGERS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "major_medical_expense",
-        "title_zh": "大病/大额自付医药费（人社部发〔2024〕87号新增）",
+        "title_zh": "大病/大额自付医药费（人社部发〔2025〕39号新增，2025-09-01 施行）",
         "statutory_condition_zh": "申请之日前 12 个月内，本人（或配偶、未成年子女）医保目录范围内自付医药费累计超过本省上一年度居民人均可支配收入。",
         "is_early_before_retirement": True,
+        "policy_doc": "人社部发〔2025〕39号",
+        "effective_date": "2025-09-01",
         "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
     },
     {
         "id": "long_term_unemployment",
-        "title_zh": "长期失业领取失业金满 12 个月（人社部发〔2024〕87号新增）",
+        "title_zh": "长期失业领取失业金满 12 个月（人社部发〔2025〕39号新增，2025-09-01 施行）",
         "statutory_condition_zh": "申请之日前 2 年内领取失业保险金累计达到 12 个月，可申请提前领取。",
         "is_early_before_retirement": True,
+        "policy_doc": "人社部发〔2025〕39号",
+        "effective_date": "2025-09-01",
         "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
     },
     {
         "id": "minimum_living_allowance",
-        "title_zh": "正在领取城乡最低生活保障金（人社部发〔2024〕87号新增）",
+        "title_zh": "正在领取城乡最低生活保障金（人社部发〔2025〕39号新增，2025-09-01 施行）",
         "statutory_condition_zh": "参加人正在领取城乡最低生活保障金，经核验可申请提前领取。",
         "is_early_before_retirement": True,
+        "policy_doc": "人社部发〔2025〕39号",
+        "effective_date": "2025-09-01",
         "tax_rule_zh": "领取时单独按 3% 计征个人所得税，不并入综合所得。",
     },
 )
@@ -1441,25 +1731,47 @@ def render_pension_eet_calculator(*, id_prefix: str = "") -> str:
         if res["recommended"]
         else '<span class="status-chip chip-warn">不建议为节税锁仓</span>'
     )
+    peet_bars = _render_compare_bars([
+        ("个人养老金税后", res["pension_fv_pure_tax_rmb"], _fmt_rmb(res["pension_fv_pure_tax_rmb"]), "var(--st-green,#15803d)"),
+        ("普通账户等净投入", res["taxable_fv_rmb"], _fmt_rmb(res["taxable_fv_rmb"]), "var(--ink-3,#64748b)"),
+    ])
     return (
-        '<section class="calc-card" id="calc-pension-eet" data-calc="pension-eet" aria-label="个人养老金 EET 抵税精算器">'
+        '<section class="calc-card" id="calc-pension-eet" data-calc="pension-eet" data-calc-strict-validation="1" aria-label="个人养老金 EET 抵税精算器">'
         '<div class="wcalc-head">'
         '<div><div class="wcalc-title">🧓 个人养老金与普通账户的税后终值比较</div>'
-        '<div class="sec-sub">填入已扣除其他项目、尚未扣减本笔缴费的全年应纳税所得额，可跨档核算。留空假设整笔同档。只在本机计算。</div></div>'
+        '<div class="sec-sub">填入已扣除其他项目、尚未扣减本笔缴费的全年应纳税所得额（单位：元，1 万元 = 10,000 元），可跨档核算；留空假设整笔同档。大病/失业/低保 3 项新增提前领取情形按人社部发〔2025〕39号（2025-09-01 施行）执行。</div></div>'
         f"{verdict_badge}"
         "</div>"
         '<div class="calc-grid">'
         f'<div class="calc-field"><label for="{p}-bracket">个税边际税档（综合所得）</label>'
         f'<select id="{p}-bracket" class="wcalc-input" data-peet-bracket="1">{_bracket_options_html(20)}</select></div>'
-        + _field(p, "income", "缴费扣除前年应纳税所得额（元，选填）") +
+        + _field(
+            p,
+            "income",
+            "扣前应纳税所得额（元，选填）",
+            placeholder="单位：元，如 180000",
+            title="缴费扣除前年应纳税所得额（单位：元，1 万元 = 10,000 元，选填）",
+            input_style="min-width:210px;",
+        ) +
         f'<div class="calc-field"><label for="{p}-contrib">年缴费额（元，上限 12,000）</label>'
         f'<input id="{p}-contrib" type="number" class="wcalc-input" data-peet-contrib="1" min="0" max="12000" step="1000" value="12000"></div>'
         f'<div class="calc-field"><label for="{p}-years">距退休锁定期（年）</label>'
         f'<input id="{p}-years" type="number" class="wcalc-input" data-peet-years="1" min="1" max="50" step="1" value="20"></div>'
         f'<div class="calc-field"><label for="{p}-ret">假设年化毛收益（%）</label>'
         f'<input id="{p}-ret" type="number" class="wcalc-input" data-peet-ret="1" min="0" max="15" step="0.5" value="4.0"></div>'
-        f'<div class="calc-field"><label for="{p}-ysave">可选 Y 份额年费差（%，默认 0 不虚增）</label>'
+        f'<div class="calc-field"><label for="{p}-ysave">可选 Y 份额年费差（%，默认 0）</label>'
         f'<input id="{p}-ysave" type="number" class="wcalc-input" data-peet-ysave="1" min="0" max="1.0" step="0.05" value="0.0"></div>'
+        "</div>"
+        '<div class="wcalc-extra-row">'
+        f'<label class="wcalc-check" for="{p}-treasury">'
+        f'<input id="{p}-treasury" type="checkbox" data-peet-treasury="1"> '
+        '<strong>叠加对比：电子储蓄国债入池（领取 3% 税）vs 场外直买（0% 免税）</strong></label>'
+        "</div>"
+        '<div class="calc-note" data-peet-treasury-note="1">'
+        '<strong>电子储蓄国债入池 vs 场外直买对比提示：</strong>储蓄国债（电子式）在普通银行渠道场外直买利息免征个人所得税（0% 税）；'
+        '纳入个人养老金资金账户购买后，领取时本金与利息一并按 3% 单独计税。0% / 3% 低税档人群切勿在个人养老金账户内购买储蓄国债；'
+        '10% 及以上高税档人群仅在首年抵税收益高于 3% 领取税与资金锁定期成本时才具净优势。'
+        '提前领取按人社部发〔2025〕39号（2025-09-01 施行）支持法定退休、完全丧失劳动能力、出国（境）定居及大病自付/长期失业/低保 6 类情形。'
         "</div>"
         '<div class="calc-out" data-peet-out="1">'
         '<div class="table-wrap"><table class="data-table">'
@@ -1470,6 +1782,7 @@ def render_pension_eet_calculator(*, id_prefix: str = "") -> str:
         f'<tr><td>税后演示年化复利 IRR</td><td class="num-cell"><strong>{escape(cagr_txt)}</strong></td><td>领取时对本金与收益统一计提 3% 个税后的真实复利</td></tr>'
         f'<tr><td>低税档对照（3% 税档）</td><td class="num-cell">{_fmt_signed_pct(low_ref["pure_tax_arbitrage_advantage_pct"], 2)}</td><td>0%/3% 税档不建议为节税锁仓（退出 3% 抵消首年抵税且丧失流动性）</td></tr>'
         "</tbody></table></div>"
+        f"{peet_bars}"
         "</div>"
         "</section>"
     )
@@ -1494,27 +1807,35 @@ def render_fund_ac_calculator(*, id_prefix: str = "") -> str:
         cap_c_service_at_1yr=True,
     )
     p = f"{id_prefix}fac"
-    caps = non_equity_v2.CSRC_2026_SALES_FEE_CAPS
-    type_opts = "".join(
-        f'<option value="{escape(k)}"{" selected" if k == "equity" else ""}>'
-        f'{escape(lbl)}（A ≤ {caps[k]["a_front_cap_pct"]:.2f}% / C ≤ {caps[k]["c_service_cap_pa_pct"]:.2f}%每年）</option>'
-        for k, lbl in _FUND_TYPE_LABELS
-    )
+    caps = _EXTENDED_CSRC_2026_CAPS
+    type_opt_parts: list[str] = []
+    for k, lbl in _FUND_TYPE_LABELS:
+        sel = " selected" if k == "equity" else ""
+        if k == "money_market":
+            opt_txt = f"{lbl} ≤0.15%"
+        else:
+            opt_txt = f'{lbl} {caps[k]["a_front_cap_pct"]:.1f}/{caps[k]["c_service_cap_pa_pct"]:.1f}%'
+        type_opt_parts.append(f'<option value="{escape(k)}"{sel}>{escape(opt_txt)}</option>')
+    type_opts = "".join(type_opt_parts)
     be_txt = (
         "永不反超（C 类满 1 年免后续服务费）"
         if res["a_never_breaks_even_under_1yr_cap"]
         else f'{res["breakeven_days"]:.1f} 天'
     )
     winner_txt = "选 C 类更省" if res["cheaper_share"] == "C" else ("选 A 类更省" if res["cheaper_share"] == "A" else "两类打平")
+    fac_bars = _render_compare_bars([
+        ("A 类预计总费用", res["a_fee_rmb"], _fmt_rmb_2(res["a_fee_rmb"]), "var(--st-amber,#d97706)"),
+        ("C 类预计总费用", res["c_fee_rmb"], _fmt_rmb_2(res["c_fee_rmb"]), "var(--st-green,#15803d)"),
+    ])
     return (
-        '<section class="calc-card" id="calc-fund-ac" data-calc="fund-ac" aria-label="2026 费改公募基金 A/C 类份额对比计算器">'
+        '<section class="calc-card" id="calc-fund-ac" data-calc="fund-ac" data-calc-strict-validation="1" aria-label="2026 费改公募基金 A/C 类份额对比计算器">'
         '<div class="wcalc-head">'
         '<div><div class="wcalc-title">📐 2026 证监会费改 · 公募基金 A/C 类份额打平天数计算器</div>'
-        '<div class="sec-sub">按已完成费改的普通场外个人份额举例。申购费按投入金额近似，服务费按净值不变估算。存量调整看公告，ETF、货币及同业存单基金等特殊份额另核合同。</div></div>'
+        '<div class="sec-sub">按已完成费改的普通场外个人份额举例（含货币基金销售服务费上限 0.15%/年）。申购费按投入金额近似，服务费按净值不变估算；投入金额须大于 0 元。</div></div>'
         f'<span class="status-chip chip-ok">{escape(winner_txt)}（省 {_fmt_rmb(res["saving_rmb"])}）</span>'
         "</div>"
         '<div class="calc-grid">'
-        f'<div class="calc-field"><label for="{p}-type">基金大类（2026 费改上限）</label>'
+        f'<div class="calc-field"><label for="{p}-type">基金大类（A/C 费改上限）</label>'
         f'<select id="{p}-type" class="wcalc-input" data-fac-type="1">{type_opts}</select></div>'
         f'<div class="calc-field"><label for="{p}-afront">A 类实际申购费（%）</label>'
         f'<input id="{p}-afront" type="number" class="wcalc-input" data-fac-afront="1" min="0" max="3.0" step="0.05" value="0.80"></div>'
@@ -1523,10 +1844,10 @@ def render_fund_ac_calculator(*, id_prefix: str = "") -> str:
         f'<div class="calc-field"><label for="{p}-days">预计持有天数（天）</label>'
         f'<input id="{p}-days" type="number" class="wcalc-input" data-fac-days="1" min="1" max="3650" step="1" value="365"></div>'
         f'<div class="calc-field"><label for="{p}-amount">投入金额（元）</label>'
-        f'<input id="{p}-amount" type="number" class="wcalc-input" data-fac-amount="1" min="100" max="10000000" step="10000" value="100000"></div>'
-        + _field(p, "redemption", "两类假设赎回金额（元，留空同投入）")
-        + _field(p, "aexit", "该持有期 A 类合同赎回费率（%）", maximum=100)
-        + _field(p, "cexit", "该持有期 C 类合同赎回费率（%）", maximum=100) +
+        f'<input id="{p}-amount" type="number" class="wcalc-input" data-fac-amount="1" min="1" max="10000000" step="10000" value="100000"></div>'
+        + _field(p, "redemption", "假设赎回金额（元，留空同投入）")
+        + _field(p, "aexit", "A 类合同赎回费率（%）", maximum=100)
+        + _field(p, "cexit", "C 类合同赎回费率（%）", maximum=100) +
         "</div>"
         '<div class="wcalc-extra-row">'
         '<label class="wcalc-check"><input type="checkbox" data-fac-direct="1">管理人自销（免申购及销售服务费）</label>'
@@ -1534,7 +1855,7 @@ def render_fund_ac_calculator(*, id_prefix: str = "") -> str:
         f'<input id="{p}-cap1y" type="checkbox" data-fac-cap1y="1" checked> '
         '<strong>按持续持有超过一年停止收取服务费估算（按365天简化）</strong></label>'
         "</div>"
-        '<div class="calc-note">普通份额不满7天、7至29天、30至179天赎回费下限分别为1.5%、1%、0.5%。个人持有指数或债券基金满7天可另约，须填合同费率。'
+        '<div class="calc-note">普通份额不满7天、7至29天、30至179天赎回费下限分别为1.5%、1%、0.5%；货币基金销售服务费上限 0.15%/年。个人持有指数或债券基金满7天可另约，须填合同费率。'
         '<a href="https://www.csrc.gov.cn/csrc/c101954/c7606091/content.shtml">证监会销售费用规定</a></div>'
         '<div class="calc-out" data-fac-out="1">'
         '<div class="table-wrap"><table class="data-table">'
@@ -1544,6 +1865,7 @@ def render_fund_ac_calculator(*, id_prefix: str = "") -> str:
         f'<tr><td>C 类预计销售服务费</td><td class="num-cell val-pos"><strong>{_fmt_rmb_2(res["c_fee_rmb"])}</strong>（{res["c_fee_pct"]:.2f}%）</td><td>启用满 1 年封顶后累计最高 {res["c_max_cumulative_fee_pct"]:.2f}%</td></tr>'
         f'<tr><td>A/C 盈亏平衡天数</td><td class="num-cell"><strong>{escape(be_txt)}</strong></td><td>未封顶线性打平 {res["linear_uncapped_breakeven_days"]:.1f} 天；若 A 类费率为 0.15%，打平约 {disc_ref["breakeven_days"]:.1f} 天</td></tr>'
         "</tbody></table></div>"
+        f"{fac_bars}"
         "</div>"
         "</section>"
     )
@@ -1559,29 +1881,58 @@ def render_mortgage_tail_calculator(*, id_prefix: str = "", default_yield_pct: f
         candidate_after_tax_yield_pct=default_yield_pct,
     )
     p = f"{id_prefix}mt"
+    mt_bars = _render_compare_bars([
+        (
+            "部分偿还现值差",
+            res["partial_saving_pv_rmb"],
+            _fmt_rmb(res["partial_saving_pv_rmb"]),
+            "var(--st-green,#15803d)" if (res["partial_saving_pv_rmb"] or 0) >= 0 else "var(--st-red,#b91c1c)",
+        ),
+        (
+            "全部结清现值差",
+            res["full_saving_pv_rmb"],
+            _fmt_rmb(res["full_saving_pv_rmb"]),
+            "var(--st-green,#15803d)" if (res["full_saving_pv_rmb"] or 0) >= 0 else "var(--st-red,#b91c1c)",
+        ),
+    ])
     return (
-        f'<section class="calc-card" id="calc-mortgage-tail" data-calc="mortgage-tail" data-default-yield="{default_yield_pct:.2f}" aria-label="房贷部分偿还与结清比较">'
+        f'<section class="calc-card" id="calc-mortgage-tail" data-calc="mortgage-tail" data-calc-strict-validation="1" data-default-yield="{default_yield_pct:.2f}" aria-label="房贷部分偿还与结清比较">'
         '<div class="wcalc-head">'
         '<div><div class="wcalc-title">🏠 维持月供、部分提前还贷与全部结清</div>'
-        '<div class="sec-sub">按等额本息、固定利率、剩余期数不变举例。按参照收益折现月供，逐年估算节税，比较与原计划的现值差。提前还款条件请查银行合同。</div></div>'
+        '<div class="sec-sub">按等额本息、固定利率、剩余期数不变举例（本金与所得额单位均为「元」，1 万元 = 10,000 元）。按参照收益折现月供，逐年估算节税，比较与原计划的现值差。</div></div>'
         f'<span class="status-chip chip-neutral">与维持原计划比较</span>'
         "</div>"
         '<div class="calc-grid">'
-        f'<div class="calc-field"><label for="{p}-rate">当前房贷年利率（%）</label>'
+        f'<div class="calc-field"><label for="{p}-rate">房贷年利率（%）</label>'
         f'<input id="{p}-rate" type="number" class="wcalc-input" data-mt-rate="1" min="0.5" max="10.0" step="0.05" value="3.05"></div>'
         f'<div class="calc-field"><label for="{p}-principal">剩余房贷本金（元）</label>'
         f'<input id="{p}-principal" type="number" class="wcalc-input" data-mt-principal="1" min="10000" max="20000000" step="10000" value="800000"></div>'
-        f'<div class="calc-field"><label for="{p}-bracket">个税边际税档（综合所得）</label>'
+        f'<div class="calc-field"><label for="{p}-bracket">个税边际税档</label>'
         f'<select id="{p}-bracket" class="wcalc-input" data-mt-bracket="1">{_bracket_options_html(20)}</select></div>'
-        f'<div class="calc-field"><label for="{p}-yield">参照收益（%，税后）</label>'
+        f'<div class="calc-field"><label for="{p}-yield">税后参照收益（%）</label>'
         f'<input id="{p}-yield" type="number" class="wcalc-input" data-mt-yield="1" min="0" max="15.0" step="0.05" value="{default_yield_pct:.2f}"></div>'
-        + _field(p, "term", "剩余还款月数", 240, minimum=1, maximum=600, step=1)
-        + _field(p, "months", "下月起剩余可扣月数（不含结清当月）", 12, maximum=240, step=1)
-        + _field(p, "income", "扣本笔房贷前年应纳税所得额（元，选填）")
-        + _field(p, "partial", "部分提前偿还本金（元）", 100000)
-        + _field(p, "penalty", "按提前还款金额计违约金（%）", 0, maximum=100) +
-        f'<div class="calc-field"><label for="{p}-share">本人适用扣除份额</label>'
-        f'<select id="{p}-share" data-mt-share="1"><option value="100">100%</option><option value="50">50%（符合夫妻分别扣除条件）</option></select></div>'
+        + _field(p, "term", "剩余还款月数（月）", 240, minimum=1, maximum=600, step=1)
+        + _field(
+            p,
+            "months",
+            "剩余可扣月数（月）",
+            12,
+            maximum=240,
+            step=1,
+            title="下月起剩余可申报首套房贷扣除月数（不含结清当月，最长 240 个月）",
+        )
+        + _field(
+            p,
+            "income",
+            "扣前所得额（元，选填）",
+            placeholder="单位：元，如 180000",
+            title="扣本笔房贷前年应纳税所得额（单位：元，1 万元 = 10,000 元，选填）",
+            input_style="min-width:210px;",
+        )
+        + _field(p, "partial", "部分提前还本（元）", 100000)
+        + _field(p, "penalty", "提前还贷违约金（%）", 0, maximum=100) +
+        f'<div class="calc-field"><label for="{p}-share">本人扣除份额</label>'
+        f'<select id="{p}-share" class="wcalc-input" data-mt-share="1"><option value="100">100%</option><option value="50">50%（夫妻分别扣除）</option></select></div>'
         "</div>"
         '<div class="wcalc-extra-row">'
         f'<label class="wcalc-check" for="{p}-firsthome">'
@@ -1596,6 +1947,7 @@ def render_mortgage_tail_calculator(*, id_prefix: str = "", default_yield_pct: f
         f'<tr><td>全部结清相对原计划的现值差</td><td>{_fmt_rmb(res["full_saving_pv_rmb"])}</td><td>已减去后续节税现值和违约金，正数表示节省。</td></tr>'
         f'<tr><td>首年静态参考</td><td>{res["effective_mortgage_hurdle_pct"]:.2f}%</td><td>按余额不变计算，首年节税可抵消 {_fmt_rmb(res["keep_small_tail_zero_cost_principal_rmb"])} 本金的一年利息，不能据此确定尾款。</td></tr>'
         "</tbody></table></div>"
+        f"{mt_bars}"
         "</div>"
         "</section>"
     )
@@ -1613,26 +1965,30 @@ def render_insurance_irr_calculator(*, id_prefix: str = "") -> str:
     p = f"{id_prefix}ins"
     irr_txt = f'{res["true_irr_pct"]:.2f}%' if res["true_irr_pct"] is not None else "—"
     simple_txt = f'{res["simple_yield_illusion_pct"]:.2f}%' if res["simple_yield_illusion_pct"] is not None else "—"
+    ins_bars = _render_compare_bars([
+        ("真实复利 IRR", res["true_irr_pct"], irr_txt, "var(--st-green,#15803d)"),
+        ("销售单利折算", res["simple_yield_illusion_pct"], simple_txt, "var(--st-amber,#d97706)"),
+    ])
     return (
-        '<section class="calc-card" id="calc-insurance-irr" data-calc="insurance-irr" aria-label="储蓄型商业保险演示复利 IRR 计算器">'
+        '<section class="calc-card" id="calc-insurance-irr" data-calc="insurance-irr" data-calc-strict-validation="1" aria-label="储蓄型商业保险演示复利 IRR 计算器">'
         '<div class="wcalc-head">'
         '<div><div class="wcalc-title">🛡️ 储蓄型商业保险演示复利 IRR 与分红实现率拆解器</div>'
-        '<div class="sec-sub">按年初缴费和年末一次退保计算内部收益率（IRR）。不适用于中途领取年金或其他给付的合同。分红不保证，压力测试须填保证现价。</div></div>'
+        '<div class="sec-sub">按年初缴费和年末一次退保计算内部收益率（IRR）。保费与年期须为正数，支持试算缴费期内提前退保（按实际已缴期数扣算，通常会呈现显著负 IRR 提示退保本金损失）；不适用于中途领取年金合同，分红压测须填保证现价。</div></div>'
         f'<span class="status-chip chip-neutral">演示复利 IRR {escape(irr_txt)}</span>'
         "</div>"
         '<div class="calc-grid">'
         f'<div class="calc-field"><label for="{p}-annual">年交保费（元）</label>'
-        f'<input id="{p}-annual" type="number" class="wcalc-input" data-ins-annual="1" min="1000" max="5000000" step="5000" value="50000"></div>'
+        f'<input id="{p}-annual" type="number" class="wcalc-input" data-ins-annual="1" min="1" max="5000000" step="5000" value="50000"></div>'
         f'<div class="calc-field"><label for="{p}-payyears">缴费年期（年）</label>'
         f'<input id="{p}-payyears" type="number" class="wcalc-input" data-ins-payyears="1" min="1" max="30" step="1" value="5"></div>'
-        f'<div class="calc-field"><label for="{p}-holdyears">持有至第几年退保（年）</label>'
+        f'<div class="calc-field"><label for="{p}-holdyears">持有至退保年数（年）</label>'
         f'<input id="{p}-holdyears" type="number" class="wcalc-input" data-ins-holdyears="1" min="1" max="60" step="1" value="20"></div>'
         f'<div class="calc-field"><label for="{p}-surrender">演示退保现金价值（元）</label>'
         f'<input id="{p}-surrender" type="number" class="wcalc-input" data-ins-surrender="1" min="0" max="50000000" step="10000" value="360000"></div>'
-        f'<div class="calc-field"><label for="{p}-realize">分红实现率压测（%，保证产品填 100）</label>'
+        f'<div class="calc-field"><label for="{p}-realize">分红实现率压测（%）</label>'
         f'<input id="{p}-realize" type="number" class="wcalc-input" data-ins-realize="1" min="0" max="150" step="5" value="100"></div>'
-        f'<div class="calc-field"><label for="{p}-guaranteed">合同保证退保底线（元，选填）</label>'
-        f'<input id="{p}-guaranteed" type="number" class="wcalc-input" data-ins-guaranteed="1" min="0" max="50000000" step="10000" value="" placeholder="查合同同年度现金价值表"></div>'
+        f'<div class="calc-field"><label for="{p}-guaranteed">合同保证底线（元，选填）</label>'
+        f'<input id="{p}-guaranteed" type="number" class="wcalc-input" data-ins-guaranteed="1" min="0" max="50000000" step="10000" value="" placeholder="查合同同年度现价表"></div>'
         "</div>"
         '<div class="calc-out" data-ins-out="1">'
         '<div class="table-wrap"><table class="data-table">'
@@ -1643,6 +1999,7 @@ def render_insurance_irr_calculator(*, id_prefix: str = "") -> str:
         f'<tr><td>常见销售单利折算（对比参照）</td><td class="num-cell">{escape(simple_txt)}</td><td>单利未反映分年缴费时点。请核查保证利益、保障责任与退保条件。</td></tr>'
         '<tr><td>保证现价与压力情景</td><td>待核</td><td>请按合同填写同年度保证现价。</td></tr>'
         "</tbody></table></div>"
+        f"{ins_bars}"
         "</div>"
         "</section>"
     )
@@ -1659,8 +2016,12 @@ def render_fx_deposit_calculator(*, id_prefix: str = "") -> str:
     )
     p = f"{id_prefix}fxd"
     diff_10k = res["fx_terminal_per_10k_rmb"] - res["rmb_terminal_per_10k_rmb"]
+    fxd_bars = _render_compare_bars([
+        ("外币定存（汇率走平）", res["fx_terminal_per_10k_rmb"], _fmt_rmb_2(res["fx_terminal_per_10k_rmb"]), "var(--st-green,#15803d)"),
+        ("人民币定存终值", res["rmb_terminal_per_10k_rmb"], _fmt_rmb_2(res["rmb_terminal_per_10k_rmb"]), "var(--ink-3,#64748b)"),
+    ])
     return (
-        '<section class="calc-card" id="calc-fx-deposit" data-calc="fx-deposit" aria-label="外币定存利差与购结汇点差打平计算器">'
+        '<section class="calc-card" id="calc-fx-deposit" data-calc="fx-deposit" data-calc-strict-validation="1" aria-label="外币定存利差与购结汇点差打平计算器">'
         '<div class="wcalc-head">'
         '<div><div class="wcalc-title">💱 外币定存利差 vs 购结汇点差「赚息亏汇」盈亏平衡计算器</div>'
         '<div class="sec-sub">利率与点差为假设，按同期限合同填写。计算扣除往返点差后，与人民币定存打平的汇率变化。</div></div>'
@@ -1685,6 +2046,7 @@ def render_fx_deposit_calculator(*, id_prefix: str = "") -> str:
         f'<tr><td>年均贬值容忍阈值</td><td class="num-cell"><strong>{res["breakeven_ann_depreciation_pct"]:.2f}%/年</strong></td><td>示例利率仅供试算，请按同期限合同填写</td></tr>'
         f'<tr><td>汇率走平扣点差后年化</td><td class="num-cell"><strong>{res["flat_fx_net_cagr_pct"]:.2f}%</strong></td><td>较人民币定存净胜 {_fmt_signed_pct(res["flat_fx_spread_vs_rmb_pct"], 2)}；每 ¥1 万多赚 {_fmt_rmb_2(diff_10k)}</td></tr>'
         "</tbody></table></div>"
+        f"{fxd_bars}"
         "</div>"
         "</section>"
     )
@@ -1711,7 +2073,7 @@ def render_guide_calculators_hub() -> str:
     directory_cards = (
         '<a class="guide-tool-card" href="index.html#sec-four-buckets">'
         '<div class="guide-tool-title">① 💼 我的钱包 5 桶一键试算器</div>'
-        '<p class="guide-tool-desc">直连当日红绿灯与 50 万存保/6 万美元美股遗产税阈值，按四笔钱实时拆算金额（亦见上方本页试算）。</p>'
+        '<p class="guide-tool-desc">直连当日红绿灯与 50 万存保/6 万美元美股遗产税阈值（注意：总额单位「万元」，已有持仓与支出单位「元」，防差 10,000 倍）。</p>'
         "</a>"
         '<a class="guide-tool-card" href="channels/qdii_mrf.html#sec-three-route-calc">'
         '<div class="guide-tool-title">② 🌍 全球跨境三路线税费对比器</div>'

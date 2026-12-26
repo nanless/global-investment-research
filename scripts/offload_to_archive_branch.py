@@ -73,9 +73,18 @@ HISTORICAL_CAPTURE_GLOBS: tuple[str, ...] = (
     "equity/state/edition_research/*/*",
     "equity/state/edition_inventory/*/*",
     "equity/state/edition_disclosures/*/*",
+    "equity/state/editorial_forecasts/*/*",
+    "equity/state/non_equity_commodities/*.json",
+    "equity/state/non_equity_funds/*.json",
+    "equity/state/non_equity_products/observations-*.json",
+    "equity/state/non_equity_rates/captures/*.json",
+    "equity/state/valuation_checks/*.json",
+    "equity/state/hk_annual_evidence/*.json",
+    "equity/state/annual_valuation_evidence/*.json",
     "research/market-source-audits/*",
     "research/release-witnesses/*",
     "research/market-observations/*",
+    "research/current-analysis/*",
 )
 
 
@@ -146,9 +155,14 @@ def _has_symlink_prefix(repo: Path, rel_path: Path) -> bool:
     """Return True if any path prefix from `repo` down to `repo / rel_path` is a symlink."""
     cur = repo
     for part in rel_path.parts:
+        if len(part.encode("utf-8", errors="ignore")) > 250:
+            return False
         cur = cur / part
-        if cur.is_symlink():
-            return True
+        try:
+            if cur.is_symlink():
+                return True
+        except OSError:
+            return False
     return False
 
 
@@ -383,8 +397,12 @@ def _collect_json_strings(obj: Any, out: list[str]) -> None:
 def _record_ref_path(repo: Path, anchor_dir: Path, raw_ref: str, protected_paths: set[str]) -> None:
     if not raw_ref or "\0" in raw_ref or "://" in raw_ref or "\n" in raw_ref or len(raw_ref) > 512:
         return
+    if any(ch in raw_ref for ch in ("。", "；", "，", "：")):
+        return
     ref = Path(raw_ref)
     if ref.is_absolute() or ".." in ref.parts or not ref.parts:
+        return
+    if any(len(part.encode("utf-8", errors="ignore")) > 250 for part in ref.parts):
         return
     for base in (anchor_dir, repo, repo / "equity/state"):
         candidate = base / ref
@@ -460,6 +478,16 @@ def _collect_active_protections(
         return doc if isinstance(doc, dict) else None
 
     market_state_doc = _scan_pointer_file(repo / "equity/state/market_state.json")
+    for live_state_name in (
+        "market_challenger.json",
+        "stock_challenger.json",
+        "sector_challenger.json",
+        "stock_accuracy.json",
+        "market_accuracy_audit.json",
+        "forecast_research.json",
+        "equity_funding_study.json",
+    ):
+        _scan_pointer_file(repo / "equity/state" / live_state_name)
     if isinstance(market_state_doc, dict):
         ed = market_state_doc.get("edition_id")
         if isinstance(ed, str) and ed.strip():
@@ -553,8 +581,18 @@ def _collect_active_protections(
 
     # Regression tests and historical replays read observation files by both
     # filename and chronological listing. Keep the series intact.
-    for parent in ("equity/state/market_observations_history", "equity/state/frozen_research/editions"):
-        protected_rel_paths.update(p.relative_to(repo).as_posix() for p in (repo / parent).glob("*.json"))
+    for parent in (
+        "equity/state/market_observations_history",
+        "equity/state/frozen_research/editions",
+        *gc.FULL_HISTORY_STORES,
+    ):
+        parent_dir = repo / parent
+        if parent_dir.is_dir() and not parent_dir.is_symlink() and not _has_symlink_prefix(repo, Path(parent)):
+            protected_rel_paths.update(
+                p.relative_to(repo).as_posix()
+                for p in parent_dir.rglob("*")
+                if p.is_file() and not p.is_symlink() and not _has_symlink_prefix(repo, p.relative_to(repo))
+            )
     for capture in (repo / "equity/state/frozen_research/captures").glob("*.json"):
         if capture.is_symlink() or _has_symlink_prefix(repo, capture.relative_to(repo)):
             continue

@@ -177,6 +177,7 @@ def render_service_worker_js(
         "const CACHE_NAME = CACHE_VERSION;\n"
         'const STATIC_CACHE = CACHE_NAME + "-static";\n'
         'const PAGE_CACHE = CACHE_NAME + "-pages";\n'
+        'const KLINE_CACHE = CACHE_NAME + "-klines";\n'
         f"const PRECACHE_STATIC = {json.dumps(['./' + name for name in PWA_HASHED_ASSETS])};\n"
         "const PRECACHE_PAGES = [\n"
         '  "./",\n'
@@ -204,7 +205,7 @@ def render_service_worker_js(
         "    caches.keys().then(function (keys) {\n"
         "      return Promise.allSettled(\n"
         "        keys.map(function (key) {\n"
-        '          if (key.indexOf("gir-pwa-") === 0 && key !== STATIC_CACHE && key !== PAGE_CACHE) {\n'
+        '          if (key.indexOf("gir-pwa-") === 0 && key !== STATIC_CACHE && key !== PAGE_CACHE && key !== KLINE_CACHE) {\n'
         "            return caches.delete(key).then(function (deleted) {\n"
         "              if (deleted) replacedPrior = true;\n"
         "            });\n"
@@ -234,6 +235,9 @@ def render_service_worker_js(
         '  if (pathname.indexOf("/assets/") === -1) return false;\n'
         '  if (/\\.json$/i.test(pathname)) return false;\n'
         '  return /\\.(?:css|js|svg|png|ico|woff2?)$/i.test(pathname);\n'
+        "}\n\n"
+        "function isKlineJsonPath(pathname) {\n"
+        '  return pathname.indexOf("/assets/klines/") !== -1 && /\\.json$/i.test(pathname);\n'
         "}\n\n"
         "function isHtmlOrJsonRequest(request, pathname) {\n"
         '  if (request.mode === "navigate") return true;\n'
@@ -266,6 +270,28 @@ def render_service_worker_js(
         "  if (isStaticAssetPath(url.pathname)) {\n"
         "    event.respondWith(\n"
         "      caches.open(STATIC_CACHE).then(function (cache) {\n"
+        "        return cache.match(req).then(function (cached) {\n"
+        "          const networkPromise = fetch(req).then(function (resp) {\n"
+        "            if (resp && resp.ok) {\n"
+        "              cache.put(req, resp.clone()).catch(function () {});\n"
+        "            }\n"
+        "            return resp;\n"
+        "          }).catch(function () {\n"
+        "            return cached || offlineStatusResponse();\n"
+        "          });\n"
+        "          if (cached) {\n"
+        "            event.waitUntil(networkPromise);\n"
+        "            return cached;\n"
+        "          }\n"
+        "          return networkPromise;\n"
+        "        });\n"
+        "      })\n"
+        "    );\n"
+        "    return;\n"
+        "  }\n\n"
+        "  if (isKlineJsonPath(url.pathname)) {\n"
+        "    event.respondWith(\n"
+        "      caches.open(KLINE_CACHE).then(function (cache) {\n"
         "        return cache.match(req).then(function (cached) {\n"
         "          const networkPromise = fetch(req).then(function (resp) {\n"
         "            if (resp && resp.ok) {\n"

@@ -1963,9 +1963,13 @@ def reit_franchise_irr(
 
 # 证监会公告〔2025〕22号第7–11、29条。以下为完成调整后的普通场外代销上限。
 CSRC_2026_SALES_FEE_CAPS = {
-    key: {"a_front_cap_pct": front, "c_service_cap_pa_pct": service, "c_fee_exempt_after_days": 365.0}
-    for key, front, service in (("equity", .80, .40), ("mixed", .50, .40),
-                                ("index", .30, .20), ("bond", .30, .20), ("index_bond", .30, .20))
+    **{
+        key: {"a_front_cap_pct": front, "c_service_cap_pa_pct": service, "c_fee_exempt_after_days": 365.0}
+        for key, front, service in (("equity", .80, .40), ("mixed", .50, .40),
+                                    ("index", .30, .20), ("bond", .30, .20), ("index_bond", .30, .20))
+    },
+    "mmf": {"a_front_cap_pct": 0.0, "c_service_cap_pa_pct": 0.15, "c_fee_exempt_after_days": None},
+    "money_market": {"a_front_cap_pct": 0.0, "c_service_cap_pa_pct": 0.15, "c_fee_exempt_after_days": None},
 }
 
 
@@ -1973,6 +1977,8 @@ def redemption_floor_pct(fund_type: str, days: int) -> float | None:
     """Personal, ordinary off-exchange units. None means obtain contractual rates."""
     if days < 1 or fund_type not in CSRC_2026_SALES_FEE_CAPS:
         raise ValueError("Invalid redemption scenario")
+    if fund_type in {"mmf", "money_market"}:
+        return 0.0
     if days < 7:
         return 1.5
     if fund_type in {"index", "index_bond", "bond"}:

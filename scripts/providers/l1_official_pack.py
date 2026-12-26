@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from calendar import monthcalendar
 import csv
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html import unescape
 from html.parser import HTMLParser
 from io import StringIO
@@ -70,7 +70,8 @@ BOJ_STAT_URLS: dict[str, str] = {
     "monetary_base": "https://www.boj.or.jp/en/statistics/boj/other/mb/index.htm",
 }
 IMF_DATAMAPPER_URL_TEMPLATE = "https://www.imf.org/external/datamapper/api/v1/{indicator}/{iso3}"
-SAFE_GOLD_RESERVES_URL = "https://www.safe.gov.cn/safe/2020/1204/17772.html"
+SAFE_GOLD_RESERVES_URL = "https://www.safe.gov.cn/safe/whcb/index.html"
+SAFE_FX_SETTLEMENT_URL = "https://www.safe.gov.cn/safe/yhjsh/index.html"
 PBOC_TSF_M2_URL = "https://www.pbc.gov.cn/diaochatongjisi/116219/116319/index.html"
 AMFI_INDIA_NAV_URL = "https://www.amfiindia.com/spages/NAVAll.txt"
 JAPAN_MOF_WEEKLY_URL = (
@@ -78,6 +79,43 @@ JAPAN_MOF_WEEKLY_URL = (
     "itn_transactions_in_securities/week.csv"
 )
 TWSE_MONTHLY_REVENUE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"
+
+# Verified Polymarket & Kalshi L2 Macro Endpoints & Liquidity Gate Defaults
+POLYMARKET_ECONOMY_EVENTS_URL = (
+    "https://gamma-api.polymarket.com/events"
+    "?active=true&closed=false&tag_slug=economy&order=volume24hr&ascending=false&limit=15"
+)
+POLYMARKET_GEOPOLITICS_EVENTS_URL = (
+    "https://gamma-api.polymarket.com/events"
+    "?active=true&closed=false&tag_slug=geopolitics&order=volume24hr&ascending=false&limit=15"
+)
+POLYMARKET_PRICES_HISTORY_V2_URL = "https://data-api.polymarket.com/v2/prices-history"
+POLYMARKET_LIQUIDITY_GATE_DEFAULTS: dict[str, float] = {
+    "min_vol24h": 25_000.0,
+    "min_liquidity": 50_000.0,
+    "max_spread": 0.04,
+    "min_prob": 0.03,
+    "max_prob": 0.97,
+    "min_hours_to_end": 24.0,
+}
+
+KALSHI_V2_MARKETS_URL = "https://api.elections.kalshi.com/trade-api/v2/markets"
+KALSHI_MACRO_SERIES_TICKERS: tuple[str, ...] = (
+    "KXFEDDECISION",
+    "KXCPI",
+    "KXGDP",
+    "KXRECSSNBER",
+)
+
+# Graceful degradation policy notes for intermittently unstable external L1 hosts
+BIS_SDMX_DEGRADATION_NOTE = (
+    "BIS SDMX v2 (stats.bis.org) occasionally returns HTTP 503 during statistical maintenance; "
+    "use fetch_bis_sdmx_v2_resilient(..., cached_fallback=...) for non-blocking stale preservation."
+)
+EIA_WPSR_DEGRADATION_NOTE = (
+    "EIA WPSR weekly static CSVs (eia.gov/petroleum/supply/weekly/archive/...) can return HTTP 403 "
+    "under edge WAF; degrade cleanly to EIA v2 JSON -> FRED CSV (DCOILWTICO/DCOILBRENTEU) -> cached snapshot."
+)
 
 TROY_OZ_PER_METRIC_TONNE = 32150.746568628
 TEN_K_TROY_OZ_TO_TONNES = 10_000.0 / TROY_OZ_PER_METRIC_TONNE
@@ -1581,6 +1619,25 @@ def fetch_treasury_dts_tga(
 # 9. Prediction Market Odds Parser (Polymarket + Kalshi — Strictly L2 Reference)
 # ---------------------------------------------------------------------------
 
+def _parse_iso_datetime_utc(raw: Any) -> datetime | None:
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        iso_d = _parse_iso_date(s)
+        if iso_d:
+            d = date.fromisoformat(iso_d)
+            return datetime(d.year, d.month, d.day, 23, 59, 59, tzinfo=timezone.utc)
+    return None
+
+
 def _parse_polymarket_list(payload: Any) -> list[dict[str, Any]]:
     if payload is None:
         return []
@@ -1592,7 +1649,19 @@ def _parse_polymarket_list(payload: Any) -> list[dict[str, Any]]:
         for item in payload:
             if isinstance(item, dict):
                 if isinstance(item.get("markets"), list):
-                    raw_markets.extend(m for m in item["markets"] if isinstance(m, dict))
+                    ev_vol24 = item.get("volume24hr")
+                    ev_liq = item.get("liquidity")
+                    ev_end = item.get("endDate")
+                    for m in item["markets"]:
+                        if isinstance(m, dict):
+                            merged = dict(m)
+                            if merged.get("volume24hr") is None and ev_vol24 is not None:
+                                merged["volume24hr"] = ev_vol24
+                            if merged.get("liquidityNum") is None and merged.get("liquidity") is None and ev_liq is not None:
+                                merged["liquidity"] = ev_liq
+                            if not merged.get("endDate") and ev_end:
+                                merged["endDate"] = ev_end
+                            raw_markets.append(merged)
                 else:
                     raw_markets.append(item)
     elif isinstance(payload, dict):
@@ -1608,6 +1677,7 @@ def _parse_polymarket_list(payload: Any) -> list[dict[str, Any]]:
         question = str(m.get("question") or m.get("title") or "").strip()
         outcomes = m.get("outcomes")
         prices = m.get("outcomePrices")
+        clob_ids = m.get("clobTokenIds")
         if isinstance(outcomes, str):
             try:
                 outcomes = json.loads(outcomes)
@@ -1618,6 +1688,11 @@ def _parse_polymarket_list(payload: Any) -> list[dict[str, Any]]:
                 prices = json.loads(prices)
             except ValueError:
                 prices = []
+        if isinstance(clob_ids, str):
+            try:
+                clob_ids = json.loads(clob_ids)
+            except ValueError:
+                clob_ids = []
         yes_prob: float | None = None
         if isinstance(outcomes, list) and isinstance(prices, list) and len(outcomes) == len(prices):
             for label, px in zip(outcomes, prices):
@@ -1634,6 +1709,20 @@ def _parse_polymarket_list(payload: Any) -> list[dict[str, Any]]:
         if yes_prob > 1.0 and yes_prob <= 100.0:
             yes_prob /= 100.0
         yes_prob = max(0.0, min(1.0, yes_prob))
+
+        best_bid = _to_float(m.get("bestBid"))
+        best_ask = _to_float(m.get("bestAsk"))
+        spread = _to_float(m.get("spread"))
+        if spread is None and best_bid is not None and best_ask is not None and best_ask >= best_bid:
+            spread = round(best_ask - best_bid, 4)
+
+        vol_24h = _to_float(
+            m.get("volume24hr")
+            if m.get("volume24hr") is not None
+            else m.get("volume_24h")
+        )
+        liq_usd = _to_float(m.get("liquidityNum") if m.get("liquidityNum") is not None else m.get("liquidity"))
+        end_raw = m.get("endDate") or m.get("end_date")
         out.append({
             "venue": "polymarket",
             "id": str(m.get("slug") or m.get("id") or ""),
@@ -1641,10 +1730,200 @@ def _parse_polymarket_list(payload: Any) -> list[dict[str, Any]]:
             "yes_prob": round(yes_prob, 4),
             "no_prob": round(1.0 - yes_prob, 4),
             "volume_usd": _to_float(m.get("volumeNum") if m.get("volumeNum") is not None else m.get("volume")),
-            "liquidity_usd": _to_float(m.get("liquidityNum") if m.get("liquidityNum") is not None else m.get("liquidity")),
-            "end_date": _parse_iso_date(m.get("endDate") or m.get("end_date")),
+            "volume_24h_usd": vol_24h,
+            "liquidity_usd": liq_usd,
+            "spread": round(spread, 4) if spread is not None else None,
+            "best_bid": best_bid,
+            "best_ask": best_ask,
+            "clob_token_ids": list(clob_ids) if isinstance(clob_ids, list) else [],
+            "end_date": _parse_iso_date(end_raw),
+            "end_timestamp_raw": str(end_raw) if end_raw else None,
+            "active": m.get("active", True),
+            "closed": bool(m.get("closed", False)),
         })
     return out
+
+
+def filter_polymarket_liquidity_gate(
+    markets: Sequence[dict[str, Any]],
+    *,
+    min_vol24h: float = 25_000.0,
+    min_liquidity: float = 50_000.0,
+    max_spread: float = 0.04,
+    min_prob: float = 0.03,
+    max_prob: float = 0.97,
+    min_hours_to_end: float = 24.0,
+    now_utc: datetime | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Apply Polymarket 4-stage institutional liquidity gate.
+
+    Stages:
+      1. `volume_24h_usd >= min_vol24h` (default `$25,000`)
+      2. `liquidity_usd >= min_liquidity` (default `$50,000`)
+      3. `spread <= max_spread` (default `0.04`)
+      4. Exclude expiring tail contracts (`hours_to_end < min_hours_to_end` or `closed=True`)
+         and extreme settled/near-certain probabilities (`<= min_prob` or `>= max_prob`).
+    """
+    ref_now = now_utc.astimezone(timezone.utc) if (now_utc and now_utc.tzinfo) else (
+        now_utc.replace(tzinfo=timezone.utc) if now_utc else datetime.now(timezone.utc)
+    )
+    passed: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+
+    for m in markets:
+        reasons: list[str] = []
+        vol24 = _to_float(m.get("volume_24h_usd"))
+        liq = _to_float(m.get("liquidity_usd"))
+        sp = _to_float(m.get("spread"))
+        prob = _to_float(m.get("yes_prob"))
+
+        if vol24 is None or vol24 < min_vol24h:
+            reasons.append(f"vol24h_below_{int(min_vol24h)}")
+        if liq is None or liq < min_liquidity:
+            reasons.append(f"liquidity_below_{int(min_liquidity)}")
+        if sp is None or sp > max_spread:
+            reasons.append(f"spread_above_{max_spread:g}")
+        if prob is None or prob <= min_prob or prob >= max_prob:
+            reasons.append("extreme_probability")
+        if bool(m.get("closed")):
+            reasons.append("market_closed")
+        end_dt = _parse_iso_datetime_utc(m.get("end_timestamp_raw") or m.get("end_date"))
+        if end_dt is not None:
+            hours_left = (end_dt - ref_now).total_seconds() / 3600.0
+            if hours_left < min_hours_to_end:
+                reasons.append("near_expiry_tail")
+
+        enriched = {
+            **m,
+            "passes_liquidity_gate": len(reasons) == 0,
+            "gate_rejection_reasons": reasons,
+        }
+        if not reasons:
+            passed.append(enriched)
+        else:
+            rejected.append(enriched)
+    return passed, rejected
+
+
+def parse_polymarket_prices_history_v2(
+    payload: dict[str, Any] | bytes | str,
+    *,
+    token_id: str | None = None,
+) -> dict[str, Any]:
+    """Parse Polymarket `data-api.polymarket.com/v2/prices-history` JSON response."""
+    if isinstance(payload, (bytes, bytearray, str)):
+        data = json.loads(_decode_text(payload))
+    else:
+        data = payload
+    if not isinstance(data, dict):
+        raise ValueError("Polymarket prices-history v2 payload must be a JSON object")
+    raw_pts = data.get("history") or data.get("data") or []
+    if not isinstance(raw_pts, list):
+        raise ValueError("Polymarket prices-history v2 payload missing history list")
+
+    points: list[dict[str, Any]] = []
+    for item in raw_pts:
+        if not isinstance(item, dict):
+            continue
+        ts = _to_int(item.get("t") if item.get("t") is not None else item.get("timestamp"))
+        px = _to_float(item.get("p") if item.get("p") is not None else item.get("price"))
+        if ts is None or px is None:
+            continue
+        if px > 1.0 and px <= 100.0:
+            px /= 100.0
+        points.append({
+            "timestamp": ts,
+            "iso_utc": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(),
+            "prob": round(max(0.0, min(1.0, px)), 4),
+        })
+    points.sort(key=lambda x: x["timestamp"])
+    return {
+        "source": "polymarket_prices_history_v2",
+        "data_tier": L2_PROBABILITY_TIER,
+        "is_l1_official": False,
+        "token_id": token_id,
+        "observations": len(points),
+        "latest": points[-1] if points else None,
+        "history": points,
+    }
+
+
+def fetch_polymarket_macro_events(
+    *,
+    tag_slugs: Sequence[str] = ("economy", "geopolitics"),
+    limit: int = 15,
+    apply_liquidity_gate: bool = True,
+    timeout: int = 15,
+) -> dict[str, Any]:
+    """Fetch active Polymarket macro events (`economy`/`geopolitics`) with 4-stage liquidity gate."""
+    all_raw: list[dict[str, Any]] = []
+    receipts: dict[str, dict[str, Any]] = {}
+    errors: dict[str, str] = {}
+    for slug in tag_slugs:
+        slug_clean = str(slug or "").strip().lower()
+        if not re.fullmatch(r"[a-z0-9_-]{2,40}", slug_clean):
+            raise ValueError(f"Invalid Polymarket tag_slug: {slug!r}")
+        qs = urlencode({
+            "active": "true",
+            "closed": "false",
+            "tag_slug": slug_clean,
+            "order": "volume24hr",
+            "ascending": "false",
+            "limit": str(limit),
+        })
+        url = _validate_official_https_url(
+            f"https://gamma-api.polymarket.com/events?{qs}",
+            ("gamma-api.polymarket.com",),
+        )
+        try:
+            body, rec = http_transport.fetch_json(url, timeout=timeout, pin_public_ip=True)
+            receipts[slug_clean] = rec.as_dict()
+            all_raw.extend(_parse_polymarket_list(body))
+        except Exception as exc:  # noqa: BLE001
+            errors[slug_clean] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    # Deduplicate by market id
+    dedup = {m["id"]: m for m in all_raw if m.get("id")}
+    markets = list(dedup.values())
+    if apply_liquidity_gate:
+        passed, rejected = filter_polymarket_liquidity_gate(markets)
+    else:
+        passed, rejected = markets, []
+
+    return {
+        "source": "polymarket_macro_events",
+        "data_tier": L2_PROBABILITY_TIER,
+        "is_l1_official": False,
+        "advisory_only": True,
+        "ok": bool(receipts) and not errors,
+        "total_fetched": len(markets),
+        "passed_count": len(passed),
+        "rejected_count": len(rejected),
+        "markets": passed,
+        "rejected": rejected,
+        "receipts": receipts,
+        "errors": errors,
+    }
+
+
+def fetch_polymarket_prices_history_v2(
+    token_id: str,
+    *,
+    interval: str = "1w",
+    fidelity: int = 60,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch Polymarket v2 prices-history series via `data-api.polymarket.com/v2/prices-history`."""
+    tid = str(token_id or "").strip()
+    if not tid or not re.fullmatch(r"[A-Za-z0-9_-]{4,128}", tid):
+        raise ValueError(f"Invalid Polymarket tokenId: {token_id!r}")
+    qs = urlencode({"tokenId": tid, "interval": interval, "fidelity": str(fidelity)})
+    url = _validate_official_https_url(
+        f"{POLYMARKET_PRICES_HISTORY_V2_URL}?{qs}",
+        ("data-api.polymarket.com",),
+    )
+    raw, rec = http_transport.fetch_with_receipt(url, timeout=timeout, pin_public_ip=True)
+    return parse_polymarket_prices_history_v2(raw, token_id=tid), rec
 
 
 def _parse_kalshi_list(payload: Any) -> list[dict[str, Any]]:
@@ -1686,26 +1965,88 @@ def _parse_kalshi_list(payload: Any) -> list[dict[str, Any]]:
         else:
             continue
 
+        # Support Kalshi v2 fixed-point string/float fields (`volume_fp`, `volume_24h_fp`,
+        # `open_interest_fp`) with clean fallback to legacy integer fields (`volume`, `open_interest`).
+        vol_fp = _to_float(m.get("volume_fp") if m.get("volume_fp") is not None else m.get("volume"))
+        vol_24h_fp = _to_float(m.get("volume_24h_fp") if m.get("volume_24h_fp") is not None else m.get("volume_24h"))
+        oi_fp = _to_float(m.get("open_interest_fp") if m.get("open_interest_fp") is not None else m.get("open_interest"))
+
         out.append({
             "venue": "kalshi",
             "id": ticker,
+            "series_ticker": str(m.get("series_ticker") or (ticker.split("-", 1)[0] if "-" in ticker else "")),
             "question": title,
             "yes_prob": round(yes_prob, 4),
             "no_prob": round(1.0 - yes_prob, 4),
             "bid_prob": round(bid, 4) if bid is not None else None,
             "ask_prob": round(ask, 4) if ask is not None else None,
-            "volume_contracts": _to_int(m.get("volume")),
-            "open_interest": _to_int(m.get("open_interest")),
+            "volume_contracts": _to_int(vol_fp),
+            "open_interest": _to_int(oi_fp),
+            "volume_fp": round(vol_fp, 4) if vol_fp is not None else None,
+            "volume_24h_fp": round(vol_24h_fp, 4) if vol_24h_fp is not None else None,
+            "open_interest_fp": round(oi_fp, 4) if oi_fp is not None else None,
         })
     return out
+
+
+def fetch_kalshi_macro_series(
+    *,
+    series_tickers: Sequence[str] = KALSHI_MACRO_SERIES_TICKERS,
+    status: str = "open",
+    limit: int = 50,
+    timeout: int = 15,
+) -> dict[str, Any]:
+    """Fetch Kalshi v2 markets targeted strictly by macro `series_ticker` (Fed/CPI/GDP/Recession)."""
+    markets: list[dict[str, Any]] = []
+    receipts: dict[str, dict[str, Any]] = {}
+    errors: dict[str, str] = {}
+    for st in series_tickers:
+        st_clean = str(st or "").strip().upper()
+        if not re.fullmatch(r"[A-Z0-9_-]{3,40}", st_clean):
+            raise ValueError(f"Invalid Kalshi series_ticker: {st!r}")
+        qs = urlencode({"series_ticker": st_clean, "status": status, "limit": str(limit)})
+        url = _validate_official_https_url(
+            f"{KALSHI_V2_MARKETS_URL}?{qs}",
+            ("api.elections.kalshi.com",),
+        )
+        try:
+            body, rec = http_transport.fetch_json(url, timeout=timeout, pin_public_ip=True)
+            receipts[st_clean] = rec.as_dict()
+            markets.extend(_parse_kalshi_list(body))
+        except Exception as exc:  # noqa: BLE001
+            errors[st_clean] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    return {
+        "source": "kalshi_macro_series_v2",
+        "data_tier": L2_PROBABILITY_TIER,
+        "is_l1_official": False,
+        "advisory_only": True,
+        "ok": bool(receipts) and not errors,
+        "series_tickers": list(series_tickers),
+        "market_count": len(markets),
+        "markets": markets,
+        "receipts": receipts,
+        "errors": errors,
+    }
 
 
 def parse_prediction_market_odds(
     polymarket_json: Any = None,
     kalshi_json: Any = None,
+    *,
+    apply_liquidity_gate: bool = False,
+    now_utc: datetime | None = None,
 ) -> dict[str, Any]:
-    """Parse free no-key Polymarket & Kalshi odds, strictly tagged as L2 probability reference."""
-    poly = _parse_polymarket_list(polymarket_json)
+    """Parse free no-key Polymarket & Kalshi odds, strictly tagged as L2 probability reference.
+
+    Set `apply_liquidity_gate=True` to enforce Polymarket's 4-stage institutional liquidity gate
+    (`vol24h>=25000`, `liq>=50000`, `spread<=0.04`, excluding near-expiry & extreme probabilities).
+    """
+    poly_raw = _parse_polymarket_list(polymarket_json)
+    if apply_liquidity_gate:
+        poly, poly_rejected = filter_polymarket_liquidity_gate(poly_raw, now_utc=now_utc)
+    else:
+        poly, poly_rejected = poly_raw, []
     kalshi = _parse_kalshi_list(kalshi_json)
     return {
         "source": "prediction_market_odds",
@@ -1713,7 +2054,9 @@ def parse_prediction_market_odds(
         "tier": L2_PROBABILITY_TIER,
         "is_l1_official": False,
         "advisory_only": True,
+        "liquidity_gate_applied": apply_liquidity_gate,
         "polymarket_count": len(poly),
+        "polymarket_rejected_count": len(poly_rejected),
         "kalshi_count": len(kalshi),
         "total_markets": len(poly) + len(kalshi),
         "polymarket": poly,
@@ -2020,6 +2363,60 @@ def fetch_bis_sdmx_v2(
     parsed["dataflow"] = df_clean
     parsed["key"] = key_clean
     return parsed, receipt
+
+
+def fetch_bis_sdmx_v2_resilient(
+    dataflow: str = "WS_CREDIT_GAP",
+    key: str = "Q.US+CN+JP+XM.P.A.C",
+    *,
+    version: str = "1.0",
+    fmt: str = "sdmx-json",
+    start_period: str | None = None,
+    cached_fallback: dict[str, Any] | None = None,
+    timeout: int = 15,
+) -> dict[str, Any]:
+    """Graceful wrapper over `fetch_bis_sdmx_v2` handling intermittent BIS HTTP 503 outages.
+
+    Preserves `cached_fallback` with explicit `status="stale_cache_degraded"` when `stats.bis.org`
+    returns HTTP 503/502/504/429 or times out, rather than aborting a multi-source batch.
+    """
+    try:
+        parsed, receipt = fetch_bis_sdmx_v2(
+            dataflow=dataflow,
+            key=key,
+            version=version,
+            fmt=fmt,
+            start_period=start_period,
+            timeout=timeout,
+        )
+        return {
+            **parsed,
+            "status": "live_ok",
+            "stale": False,
+            "receipt": receipt.as_dict(),
+            "degradation_note": None,
+        }
+    except Exception as exc:  # noqa: BLE001
+        err_msg = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:180]
+        if cached_fallback is not None:
+            return {
+                **dict(cached_fallback),
+                "source": "bis_sdmx_v2",
+                "tier": L1_OFFICIAL_TIER,
+                "status": "stale_cache_degraded",
+                "stale": True,
+                "degradation_note": f"{BIS_SDMX_DEGRADATION_NOTE} Upstream error: {err_msg}",
+            }
+        return {
+            "source": "bis_sdmx_v2",
+            "tier": L1_OFFICIAL_TIER,
+            "status": "degraded_unavailable",
+            "stale": True,
+            "series_count": 0,
+            "latest_by_series": {},
+            "series": {},
+            "degradation_note": f"{BIS_SDMX_DEGRADATION_NOTE} Upstream error: {err_msg}",
+        }
 
 
 class _BojTableParser(HTMLParser):
@@ -3270,22 +3667,31 @@ def compute_zero_new_source_signals(
 
 __all__ = [
     "AMFI_INDIA_NAV_URL",
+    "BIS_SDMX_DEGRADATION_NOTE",
     "BIS_SDMX_V2_URL_TEMPLATE",
     "BOJ_STAT_URLS",
     "CFTC_DISAGGREGATED_COT_API_URL",
     "CFTC_TFF_API_URL",
+    "EIA_WPSR_DEGRADATION_NOTE",
     "HKEX_DAYQUOT_URL",
     "HKEX_SOUTHBOUND_URL",
     "HKMA_INTERBANK_URL",
     "HKMA_MONETARY_BASE_URL",
     "IMF_DATAMAPPER_URL_TEMPLATE",
     "JAPAN_MOF_WEEKLY_URL",
+    "KALSHI_MACRO_SERIES_TICKERS",
+    "KALSHI_V2_MARKETS_URL",
     "MARGIN_TURNOVER_THRESHOLDS",
     "NATIONAL_TEAM_BIG12_ETFS",
     "NYFED_PRIMARY_DEALERS_URL",
     "NYFED_REPO_URL",
     "NYFED_SOMA_URL",
     "PBOC_TSF_M2_URL",
+    "POLYMARKET_ECONOMY_EVENTS_URL",
+    "POLYMARKET_GEOPOLITICS_EVENTS_URL",
+    "POLYMARKET_LIQUIDITY_GATE_DEFAULTS",
+    "POLYMARKET_PRICES_HISTORY_V2_URL",
+    "SAFE_FX_SETTLEMENT_URL",
     "SAFE_GOLD_RESERVES_URL",
     "TEN_K_TROY_OZ_TO_TONNES",
     "TREASURY_DTS_TGA_URL",
@@ -3305,6 +3711,7 @@ __all__ = [
     "estimate_pboc_counter_cyclical_factor",
     "fetch_amfi_india_nav",
     "fetch_bis_sdmx_v2",
+    "fetch_bis_sdmx_v2_resilient",
     "fetch_boj_stat_series",
     "fetch_cftc_disaggregated_cot",
     "fetch_cftc_tff_positioning",
@@ -3313,11 +3720,15 @@ __all__ = [
     "fetch_hkma_liquidity_pack",
     "fetch_imf_datamapper",
     "fetch_japan_mof_weekly_flow",
+    "fetch_kalshi_macro_series",
     "fetch_nyfed_and_qra_pack",
     "fetch_pboc_tsf_m2",
+    "fetch_polymarket_macro_events",
+    "fetch_polymarket_prices_history_v2",
     "fetch_safe_gold_reserves",
     "fetch_treasury_dts_tga",
     "fetch_twse_monthly_revenue",
+    "filter_polymarket_liquidity_gate",
     "parse_amfi_india_nav_txt",
     "parse_bis_sdmx_v2_series",
     "parse_boj_stat_series",
@@ -3335,6 +3746,7 @@ __all__ = [
     "parse_nyfed_repo_json",
     "parse_nyfed_soma_json",
     "parse_pboc_tsf_m2",
+    "parse_polymarket_prices_history_v2",
     "parse_prediction_market_odds",
     "parse_safe_gold_reserves",
     "parse_sfc_weekly_short_csv",

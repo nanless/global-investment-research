@@ -1260,14 +1260,27 @@ def _latest_contiguous_start(days: Sequence[date], session_days: Sequence[str] |
 
 
 class _DtACIState:
-    """Gibbs & Candes (2024) Dynamically-Tuned Adaptive Conformal Inference (Fixed-Share).
+    """Gibbs & Candes (2024) Dynamically-Tuned Adaptive Conformal Inference (Fixed-Share)
+    with optional saturated `tanh` decaying Conformal PID integrator (Angelopoulos et al. 2023).
 
     Maintains an ensemble of K step-size experts gamma_k / h in log-scale space
     with fixed-share exponential weights (`sigma_mix = 0.05 / h`), reducing post-crash
     over-widening while maintaining long-run 80% coverage calibration.
+    When `ki > 0.0`, adds a bounded saturated `tanh` decaying integral correction
+    (`integrator_cap * tanh(ki * integral_err / c_sat)`) for rapid regime-shift recovery;
+    default `ki = 0.0` preserves exact legacy DtACI behavior bit-for-bit.
     """
 
-    def __init__(self, *, horizon: int, target_alpha: float = _DTACI_ALPHA_TARGET) -> None:
+    def __init__(
+        self,
+        *,
+        horizon: int,
+        target_alpha: float = _DTACI_ALPHA_TARGET,
+        ki: float = 0.0,
+        integrator_decay: float = 0.90,
+        integrator_cap: float = 0.25,
+        c_sat: float = 1.5,
+    ) -> None:
         h = max(1.0, float(horizon))
         self.target_alpha = float(target_alpha)
         self.gammas: tuple[float, ...] = tuple(g / h for g in _DTACI_BASE_GAMMAS)
@@ -1275,10 +1288,21 @@ class _DtACIState:
         self.k: int = len(self.gammas)
         self.weights: list[float] = [1.0 / self.k] * self.k
         self.log_scales: list[float] = [0.0] * self.k
+        self.ki: float = max(0.0, float(ki)) if math.isfinite(float(ki)) else 0.0
+        self.integrator_decay: float = max(0.0, min(0.99, float(integrator_decay)))
+        self.integrator_cap: float = max(0.0, min(0.50, float(integrator_cap)))
+        self.c_sat: float = max(0.1, float(c_sat))
+        self.integral_err: float = 0.0
+
+    @property
+    def pid_integral_shift(self) -> float:
+        if self.ki <= 0.0 or self.integrator_cap <= 0.0:
+            return 0.0
+        return self.integrator_cap * math.tanh((self.ki * self.integral_err) / self.c_sat)
 
     @property
     def aci_scale(self) -> float:
-        log_s = sum(w * u for w, u in zip(self.weights, self.log_scales))
+        log_s = sum(w * u for w, u in zip(self.weights, self.log_scales)) + self.pid_integral_shift
         return math.exp(max(_DTACI_LOG_MIN, min(_DTACI_LOG_MAX, log_s)))
 
     def snapshot_log_scales(self) -> tuple[float, ...]:
@@ -1291,6 +1315,12 @@ class _DtACIState:
         # Realized log-scale required to cover |z| with the 80% central band
         beta = math.log(max(1e-4, abs_z) / base_r80)
         q_level = 1.0 - self.target_alpha  # 0.80
+
+        # 0. Optional saturated decaying Conformal PID integrator (evaluated on issued ensemble scale)
+        if self.ki > 0.0:
+            u_ens_issued = sum(w * float(u) for w, u in zip(self.weights, issued_log_scales)) + self.pid_integral_shift
+            miss_ens = 1.0 if beta > u_ens_issued else 0.0
+            self.integral_err = self.integrator_decay * self.integral_err + (miss_ens - self.target_alpha)
 
         # 1. Pinball loss of each expert's issued log-scale & exponential weight update
         raw_weights: list[float] = []
@@ -1320,6 +1350,88 @@ class _DtACIState:
 
 # Public alias for horizon-scaled DtACI/AgACI expert aggregation
 DtACIState = _DtACIState
+
+
+def compute_acmcp_intraday_shock_hint(
+    recent_log_returns: Sequence[float],
+    baseline_daily_vol: float,
+    *,
+    horizon: int = 20,
+    recent_window: int = 5,
+    max_mult: float = 1.45,
+) -> dict[str, Any]:
+    """Strictly causal ACMCP-inspired in-flight volatility shock sensor for multi-step risk cones.
+
+    Detects abrupt short-window volatility surges among already-observed returns inside an
+    unmatured `h`-step window (e.g. `h=20`) WITHOUT mutating or contaminating the matured
+    `realized_residuals` conformal calibration pool. Calm markets yield exact `1.0`.
+    """
+    h = max(1, int(horizon)) if not isinstance(horizon, bool) else 20
+    cap_mult = max(1.0, min(2.0, float(max_mult))) if math.isfinite(float(max_mult)) else 1.45
+
+    if (
+        isinstance(baseline_daily_vol, bool)
+        or not isinstance(baseline_daily_vol, (int, float))
+        or not math.isfinite(float(baseline_daily_vol))
+        or float(baseline_daily_vol) <= 1e-8
+    ):
+        return {
+            "vol_hint_mult": 1.0,
+            "shock_detected": False,
+            "shock_ratio": None,
+            "max_abs_z": None,
+            "recent_window_used": 0,
+            "horizon": h,
+            "contaminates_calibration_pool": False,
+            "status": "invalid_baseline_vol",
+        }
+
+    base_vol = float(baseline_daily_vol)
+    clean_rets = [
+        float(r)
+        for r in recent_log_returns
+        if isinstance(r, (int, float)) and not isinstance(r, bool) and math.isfinite(float(r))
+    ]
+    if not clean_rets:
+        return {
+            "vol_hint_mult": 1.0,
+            "shock_detected": False,
+            "shock_ratio": 1.0,
+            "max_abs_z": 0.0,
+            "recent_window_used": 0,
+            "horizon": h,
+            "contaminates_calibration_pool": False,
+            "status": "empty_returns",
+        }
+
+    win = max(1, min(len(clean_rets), int(recent_window), max(2, h // 2)))
+    tail = clean_rets[-win:]
+    rv_recent = math.sqrt(sum(r * r for r in tail) / float(len(tail)))
+    shock_ratio = rv_recent / base_vol
+    max_abs_z = max(abs(r) for r in tail) / base_vol
+
+    # Trigger only when realized short-window volatility or single-day shock genuinely elevates
+    excess_ratio = max(0.0, shock_ratio - 1.25)
+    excess_z = max(0.0, max_abs_z - 2.50) * 0.25
+    raw_drive = excess_ratio + excess_z
+    if raw_drive <= 1e-9:
+        mult = 1.0
+        detected = False
+    else:
+        # Smoothly saturated boost bounded in (1.0, cap_mult]
+        mult = 1.0 + (cap_mult - 1.0) * math.tanh(0.65 * raw_drive)
+        detected = True
+
+    return {
+        "vol_hint_mult": round(mult, 4),
+        "shock_detected": detected,
+        "shock_ratio": round(shock_ratio, 4),
+        "max_abs_z": round(max_abs_z, 4),
+        "recent_window_used": win,
+        "horizon": h,
+        "contaminates_calibration_pool": False,
+        "status": "ok",
+    }
 
 
 def _tier1_log_har_features(
@@ -1574,6 +1686,7 @@ def _build_risk_cone_core(
     vrp_mult: float = 1.0,
     event_var_mult: float = 1.0,
     axis_vol_mult: float = 1.0,
+    pid_ki: float = 0.0,
     raise_on_insufficient: bool = False,
     allow_unvalidated_live_overlay: bool = False,
     origin_trace: list[tuple[str, int, float, float]] | None = None,
@@ -1713,7 +1826,7 @@ def _build_risk_cone_core(
             track_history=False,
         )
 
-    dtaci = _DtACIState(horizon=horizon, target_alpha=_DTACI_ALPHA_TARGET)
+    dtaci = _DtACIState(horizon=horizon, target_alpha=_DTACI_ALPHA_TARGET, ki=pid_ki)
     realized_residuals: list[float] = []
     realized_vol_history: list[float] = []
     # Strictly causal maturity queue: (settle_idx, z_val, sigma_origin, r80_base_or_none, expert_scales_or_none)
@@ -2015,6 +2128,7 @@ def build_risk_cone(
     vrp_mult: float = 1.0,
     event_var_mult: float = 1.0,
     axis_vol_mult: float = 1.0,
+    pid_ki: float = 0.0,
 ) -> dict[str, Any]:
     """Build a 4-tier graceful risk cone (never crashes on short N < 30; never blends unvalidated last-bar IV)."""
     return _build_risk_cone_core(
@@ -2032,6 +2146,7 @@ def build_risk_cone(
         vrp_mult=vrp_mult,
         event_var_mult=event_var_mult,
         axis_vol_mult=axis_vol_mult,
+        pid_ki=pid_ki,
         raise_on_insufficient=False,
         allow_unvalidated_live_overlay=False,
     )

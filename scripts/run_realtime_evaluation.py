@@ -111,16 +111,23 @@ def _risk_series_at_cutoff(core: dict[str, Any], state: dict[str, Any]) -> dict[
         if available and (market or key == "cmd_XAU"):
             first, last = min(bar[0] for bar in available), max(bar[0] for bar in available)
             declared_last = min(valid_iso_date(entry.get("latest_date")), day_limit)
+            core_first = valid_iso_date(entry.get("core_first_date"))
+            calendar_start = core_first if (core_first and core_first > first and core_first <= day_limit) else first
             try:
-                sessions = _risk_sessions(market, first, day_limit, stop_iso, overrides)
+                recent_sessions = _risk_sessions(market, calendar_start, day_limit, stop_iso, overrides)
             except ValueError:
                 series["calendar_unavailable"] = True
                 if market:
                     series["bars"] = []
             else:
+                if calendar_start > first:
+                    prefix_days = sorted({bar[0] for bar in available if bar[0] < calendar_start})
+                    sessions = prefix_days + [day for day in recent_sessions if day >= calendar_start]
+                else:
+                    sessions = recent_sessions
                 open_days = set(sessions)
                 series["session_days"] = [day for day in sessions if day <= max(last, declared_last)]
-                series["latest_completed_session"] = sessions[-1] if sessions else None
+                series["latest_completed_session"] = recent_sessions[-1] if recent_sessions else (sessions[-1] if sessions else None)
                 series["bars"] = [bar for bar in available if bar[0] in open_days]
         selected[key] = series
     return selected
@@ -179,6 +186,17 @@ def _estimate_risk_cones(
                 status[label][period] = "unavailable"
                 errors[f"{label}/{period}"] = "empty_result"
                 continue
+            if (
+                result.get("cone_tier") == "log_har_ewma_dtaci"
+                and iv_hint is not None
+                and result.get("live_overlay") is None
+            ):
+                # Tier 1 never blends unvalidated 30% last-bar IV; attach read-only reference metadata only.
+                result["live_overlay"] = {
+                    "implied_vol_ann_pct": round(float(iv_hint), 2),
+                    "blend_weight": 0.0,
+                    "mode": "tier1_pit_reference_only",
+                }
             estimates[period][label] = result
             if historical:
                 result["latest_completed_session"] = latest
@@ -658,7 +676,13 @@ def _evaluate_locked(
         except Exception:  # noqa: BLE001
             all_assets_res = None
 
-    series = _risk_series_at_cutoff(risk_core, state)
+    spliced_risk_core = ashare_valuation.splice_long_history_klines(
+        repo,
+        risk_core,
+        cutoff_iso=cutoff,
+        max_bars=ashare_valuation.MAX_CONE_BARS,
+    )
+    series = _risk_series_at_cutoff(spliced_risk_core, state)
     vix_close = safe_float(gold_inputs.get("vix_close"))
     vxn_close = safe_float(gold_inputs.get("vxn_close"))
     if vxn_close is None:

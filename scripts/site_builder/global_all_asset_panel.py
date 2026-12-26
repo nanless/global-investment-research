@@ -288,11 +288,11 @@ def _render_scoreboard_cards(
             anchor = next((row for row in rows if row.get("code") == code), {})
             adj = equity_current_valuation(anchor)
             status = equity_status(anchor)
-            metric = "波动观察（未获方向授权）" if suppress_directional else f"本期相对估值 {_fmt_signed(adj)}"
+            metric = "波动观察" if suppress_directional else f"本期相对估值 {_fmt_signed(adj)}"
         else:
             adj = c.get("adjusted_mispricing_pct")
             if suppress_directional:
-                metric = "波动观察（未获方向授权）"
+                metric = "波动观察"
             else:
                 metric = f"综合估值偏离 {_fmt_signed(adj)}" if isinstance(adj, (int, float)) else "利率与渠道综合评分"
         val_cls_txt = "" if suppress_directional else f" {_val_cls(adj)}" if _val_cls(adj) else ""
@@ -322,7 +322,8 @@ def _render_scoreboard_cards(
         )
     else:
         more_link = ""
-    return f'<div class="gaa-score-grid">{"".join(cards)}</div>{more_link}'
+    grid_mod = " gaa-grid-6" if len(cards) == 6 else (" gaa-grid-5" if len(cards) == 5 else "")
+    return f'<div class="gaa-score-grid{grid_mod}">{"".join(cards)}</div>{more_link}'
 
 
 def _join_alerts(alerts: list[Any], *, limit: int = 2) -> str:
@@ -440,7 +441,7 @@ def _render_us_pane(us: dict[str, Any] | None, *, suppress_directional: bool = F
             else equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")
         )
         val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else equity_valuation_cell(x)
         )
@@ -465,7 +466,7 @@ def _render_us_pane(us: dict[str, Any] | None, *, suppress_directional: bool = F
             else equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")
         )
         val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else equity_valuation_cell(s)
         )
@@ -504,7 +505,7 @@ def _render_us_pane(us: dict[str, Any] | None, *, suppress_directional: bool = F
             if annual != "待核" and underlying != "待核" else ""
         )
         etf_val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
         )
@@ -539,7 +540,7 @@ def _render_us_pane(us: dict[str, Any] | None, *, suppress_directional: bool = F
             else equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")
         )
         val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else equity_valuation_cell(st)
         )
@@ -616,7 +617,7 @@ def _render_hk_pane(hk: dict[str, Any] | None, *, suppress_directional: bool = F
             else equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")
         )
         val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else equity_valuation_cell(x)
         )
@@ -641,7 +642,7 @@ def _render_hk_pane(hk: dict[str, Any] | None, *, suppress_directional: bool = F
             else equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")
         )
         val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else equity_valuation_cell(s)
         )
@@ -666,7 +667,7 @@ def _render_hk_pane(hk: dict[str, Any] | None, *, suppress_directional: bool = F
         dev_txt = _fmt_signed(dev) if isinstance(dev, (int, float)) else "待核"
         ter = e.get("look_through_ter_pct") or e.get("fee_pct")
         etf_val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
         )
@@ -699,7 +700,7 @@ def _render_hk_pane(hk: dict[str, Any] | None, *, suppress_directional: bool = F
             else equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")
         )
         val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else equity_valuation_cell(st)
         )
@@ -769,7 +770,7 @@ def _render_satellites_pane(gs: dict[str, Any] | None, *, suppress_directional: 
             else equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")
         )
         val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else equity_valuation_cell(x)
         )
@@ -807,7 +808,7 @@ def _render_satellites_pane(gs: dict[str, Any] | None, *, suppress_directional: 
         fee_text = ("计费基数待核，模型情景 " + _fmt_num(e.get("fee_scenario_pct"), "%")
                     if e.get("fee_basis_disputed") else "费用估算 " + _fmt_num(e.get("lookthrough_ter_pct"), "%"))
         etf_val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
         )
@@ -944,7 +945,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None, *, suppress_directional:
         roll = b.get("shfe_roll_yield_ann_pct")
         roll_txt = _fmt_signed(roll, "%", 1) if isinstance(roll, (int, float)) else "—"
         bm_val_cells = (
-            '<td class="num-cell">—</td><td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell">—</td><td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else (
                 f'<td class="num-cell {_val_cls(val.get("base_mispricing_pct"))}">{_fmt_signed(val.get("base_mispricing_pct"))}</td>'
@@ -982,7 +983,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None, *, suppress_directional:
             notes.append("美籍遗产税提示")
         note_html = f'<div class="causal-caveat">{_esc(" · ".join(notes))}</div>' if notes else ""
         etf_val_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else f'<td class="num-cell"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong><div class="sec-sub">商品模型情景</div></td>'
         )
@@ -1184,7 +1185,7 @@ def _render_rates_pane(fi: dict[str, Any] | None, *, suppress_directional: bool 
         if not isinstance(e, dict):
             continue
         ret_cell = (
-            '<td class="num-cell"><span class="sec-sub">波动观察（未获方向授权）</span></td>'
+            '<td class="num-cell"><span class="sec-sub">波动观察</span></td>'
             if suppress_directional
             else f'<td class="num-cell {_val_cls(e.get("expected_return_20d_pct"))}"><strong>{_fmt_signed(e.get("expected_return_20d_pct"))}</strong></td>'
         )
@@ -1260,7 +1261,7 @@ def render_global_all_asset_panel(
         )
     )
     mode_badge = (
-        '<span class="status-chip chip-warn">波动观察模式（未获方向授权 · 保留风险区间覆盖）</span>'
+        '<span class="status-chip chip-warn">波动观察（未获方向授权） · 保留风险区间覆盖</span>'
         if (is_reader and not any_promoted)
         else '<span class="status-chip chip-neutral">分资产独立建模 · 正(+%)偏低估 · 负(-%)偏高估</span>'
     )

@@ -4,6 +4,7 @@
    Pure System Fonts | 3-Namespace Color System | Light + Obsidian Dark | Print
    ========================================================================== */
 :root {
+  color-scheme: light;
   --bg: #f7f5f0;
   --surface: #ffffff;
   --surface-subtle: #f1eee6;
@@ -91,6 +92,7 @@ body[data-market="hk-stock"] { --accent: var(--accent-hk); }
 body[data-market="us-stock"] { --accent: var(--accent-us); }
 /* Rich Obsidian Study — Zero Pure #000 Halation, Zero Blinding #fff Pills */
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0e1117;
   --surface: #151a23;
   --surface-subtle: #1c2330;
@@ -153,5 +155,30 @@ body[data-market="us-stock"] { --accent: var(--accent-us); }
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-md: 0 8px 22px rgba(0, 0, 0, 0.36);
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.56);
+}
+/* Okabe-Ito Color-Vision-Deficiency Safe Palette (Blue #0072B2 / Vermilion #D55E00) */
+[data-color-mode="cvd"] {
+  --delta-up: #d55e00;
+  --delta-dn: #0072b2;
+  --st-red: #d55e00;
+  --st-red-bg: #fff5ee;
+  --st-red-brd: #f4b68c;
+  --st-red-txt: #9a3f00;
+  --st-green: #0072b2;
+  --st-green-bg: #eef6fc;
+  --st-green-brd: #96c7e5;
+  --st-green-txt: #005180;
+}
+[data-theme="dark"][data-color-mode="cvd"] {
+  --delta-up: #fb923c;
+  --delta-dn: #56b4e9;
+  --st-red: #fb923c;
+  --st-red-bg: rgba(213, 94, 0, 0.22);
+  --st-red-brd: rgba(251, 146, 60, 0.45);
+  --st-red-txt: #fed7aa;
+  --st-green: #56b4e9;
+  --st-green-bg: rgba(0, 114, 178, 0.24);
+  --st-green-brd: rgba(86, 180, 233, 0.48);
+  --st-green-txt: #bae6fd;
 }
 }

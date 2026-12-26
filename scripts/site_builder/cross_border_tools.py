@@ -201,7 +201,7 @@ def render_three_route_comparator(*, compact: bool = False, usd_cny: float | Non
         '<div><div class="wcalc-title">🌍 全球跨境三路线费用与税负对比器（QDII vs 美籍 ETF vs 爱尔兰 UCITS）</div>'
         f'<div class="sec-sub">{subtitle}</div></div>'
         "</div>"
-        '<div class="route3-controls">'
+        '<div class="route3-controls" style="align-items:end;">'
         '<label class="route3-field"><span>投入本金（万元人民币）</span>'
         '<input type="number" class="wcalc-input" data-r3-amt="1" min="1" max="5000" step="5" value="50"></label>'
         '<label class="route3-field"><span>计划持有年限（年）</span>'
@@ -212,23 +212,23 @@ def render_three_route_comparator(*, compact: bool = False, usd_cny: float | Non
         '<input type="number" class="wcalc-input" data-r3-div="1" min="0" max="10" step="0.1" value="1.4"></label>'
         '<label class="route3-field"><span>QDII 场内买入溢价（%）</span>'
         '<input type="number" class="wcalc-input" data-r3-prem="1" min="0" step="any" value="2.0"></label>'
-        '<label class="route3-field"><span>QDII 场外申购费（2026 费改）</span>'
+        '<label class="route3-field"><span title="QDII 场外申购费（2026 费改）">QDII 场外申购费</span>'
         '<select class="wcalc-input" data-r3-qdiifee="1">'
-        '<option value="0" selected>0.00%（2026 费改·基金公司直销 0 申购费）</option>'
-        '<option value="0.12">0.12%（代销费率示例）</option>'
+        '<option value="0" selected>0.00% 费改直销</option>'
+        '<option value="0.12">0.12% 代销示例</option>'
         "</select></label>"
         '<label class="route3-field"><span>美籍股息预扣税口径</span>'
         '<select class="wcalc-input" data-r3-ustax="1">'
-        '<option value="10" selected>10%（协定受益人，假设可抵10%）</option>'
-        '<option value="30">30%（有协定资格但发生超扣）</option>'
-        '<option value="non_treaty">30%（不适用协定，另核税收居民身份）</option>'
+        '<option value="10" selected>10% 中美协定</option>'
+        '<option value="30">30% 超扣待核</option>'
+        '<option value="non_treaty">30% 非协定</option>'
         "</select></label>"
-        '<label class="route3-field"><span>预扣30%时已核可抵免额占毛股息比例（%，留空待核）</span>'
-        '<input type="number" class="wcalc-input" data-r3-credit="1" min="0" max="20" step="any"></label>'
-        '<label class="route3-field"><span>爱尔兰 UCITS 份额类型</span>'
+        '<label class="route3-field"><span title="预扣30%时已核可抵免额占毛股息比例（%，留空待核）">预扣30%可抵免（%）</span>'
+        '<input type="number" class="wcalc-input" data-r3-credit="1" min="0" max="20" step="any" placeholder="留空待核"></label>'
+        '<label class="route3-field"><span title="爱尔兰 UCITS 份额类型">爱尔兰 UCITS 份额</span>'
         '<select class="wcalc-input" data-r3-ucits-mode="1">'
-        '<option value="acc" selected>累积型 Acc（如 CSPX/IWDA：内部 15% 预扣，退出按 20% 利得税）</option>'
-        '<option value="dist">派息型 Dist（如 VUSD：15% 源头 + 20% 境内 = 32% 有效股息税）</option>'
+        '<option value="acc" selected>累积 Acc 15%税</option>'
+        '<option value="dist">派息 Dist 32%税</option>'
         "</select></label>"
         '<label class="route3-field"><span>离岸往返汇兑点差（%）</span>'
         '<input type="number" class="wcalc-input" data-r3-fxrt="1" min="0" max="5" step="0.1" value="0.60"></label>'
@@ -241,11 +241,14 @@ def render_three_route_comparator(*, compact: bool = False, usd_cny: float | Non
         "</div>"
         '<div class="route3-results" data-r3-results="1"></div>'
         '<div class="sec-sub" style="margin-top:8px;" data-r3-note="1">'
-        "假设已具备合规渠道与资金。个人便利化购汇额度不得用于境外证券投资。境内 QDII 个人买卖暂免资本利得个税，按主流宽基管理+托管费 0.65%/年计（场外直销可选 2026 费改 0% 申购费零溢价，场内按所填溢价折损）；"
+        "假设已具备合规渠道与资金。<strong>购汇额度澄清：</strong>人民币申购人民币份额 QDII 不占用个人 5 万美元购汇额度，仅新购汇申购美元份额时占用（且个人便利化购汇额度不得用于直接境外证券投资）。境内 QDII 个人买卖暂免资本利得个税，按主流宽基管理+托管费 0.65%/年计（场外直销可选 2026 费改 0% 申购费零溢价，场内按所填溢价折损）；"
         "离岸美籍 ETF（如 VOO/QQQ）按示例年费 0.03% + 往返汇兑与电汇成本计，默认情景按中美协定 10% 美方预扣抵免后补缴 10%（合计 20% 股息税）+ 退出时按 20% 计征境外财产转让个税，且非美国公民/非美国住所者适用 6 万美元美国所在地资产遗产申报条件；"
         "爱尔兰 UCITS（如 CSPX/VUSD）按示例年费 0.07% 计：累积型（Acc）在基金内扣 15% 美爱股息预扣税、退出时递延按 20% 计征财产转让税，派息型（Dist）爱尔兰端零预扣无法抵免、中国居民收息再扣 20%（有效股息税 1 - 0.85×0.80 = 32%）。"
-        '<div style="margin-top:4px;color:var(--st-red-txt,#b91c1c);">'
-        "CRS 是金融账户信息交换标准。按来源国和凭证核定抵免，协定外超扣不能直接抵免，境外退税另核。"
+        '<div style="margin-top:6px;color:var(--st-red-txt,#b91c1c);">'
+        "<strong>CRS 境外补税三大实操提醒：</strong>"
+        "① <strong>人民币汇兑损益税负</strong>：境外所得按人民币折算计税，外币盈利叠加人民币贬值产生的汇兑收益同样计入应纳税所得额；"
+        "② <strong>缺 IRS 1042-S 变 30% 双重征税</strong>：按来源国与完税凭证核定抵免，若缺少境外券商出具的 IRS Form 1042-S 等完税证明，美方已预扣的 10% 股息税可能无法抵免、叠加境内 20% 补税演变为 30% 双重征税（协定外超扣亦不能直接抵免，境外退税另核）；"
+        "③ <strong>每日万五滞纳金</strong>：未按期办理境外所得年度汇算清缴补税的，自滞纳税款之日起按日加收滞纳税款万分之五（0.05%/日，折合年化 18.25%）滞纳金。"
         '<a href="https://www.chinatax.gov.cn/chinatax/n810214/n810641/n2985871/n2985888/n2985983/c5143075/content.html">境外抵免规则</a>。'
         '美国公开交易合伙企业（PTP，如 USO / UNG / DBC）适用第1446(f)条且没有适用例外时，经纪商一般按转让实现总额预扣10%。另查当期合格通知。'
         '<a href="https://www.irs.gov/publications/p515">美国国税局预扣说明</a>。'
@@ -833,7 +836,9 @@ def render_seven_route_decision_tree(
         '<div class="table-wrap"><table class="data-table">'
         '<thead><tr><th>跨境路径</th><th class="num-cell">模拟终值</th><th class="num-cell">净年化</th><th class="num-cell">有效股息税</th><th>结论</th><th>合规与税制边界</th></tr></thead>'
         f'<tbody>{"".join(rows_html)}</tbody></table></div>'
-        f'<div class="calc-note">{escape(res["safe_quota_notice_zh"])}</div>'
+        f'<div class="calc-note">{escape(res["safe_quota_notice_zh"])} '
+        '人民币申购人民币份额 QDII 不占用个人 5 万美元购汇额度，仅新购汇申购美元份额时占用；'
+        'CRS 境外补税须留意人民币汇兑损益税负、留存 IRS 1042-S 防 30% 双重征税及逾期每日万五滞纳金。</div>'
         "</section>"
     )
 

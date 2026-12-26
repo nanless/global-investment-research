@@ -132,8 +132,9 @@ def _render_cone_rows(
     *,
     gold_locked: bool,
     gold_left_base_only: bool = False,
-) -> str:
+) -> tuple[str, list[str]]:
     rows: list[str] = []
+    table_notes: list[str] = []
     for key, (label, code) in _BENCHMARK_LABELS.items():
         item = cones.get(key)
         lock_note = (
@@ -145,7 +146,7 @@ def _render_cone_rows(
         if state in {"insufficient_data", "unavailable"}:
             text = "缺少截点前合格行情，或可用样本不足。" if state == "insufficient_data" else "本期计算未完成，结果待复核。"
             rows.append(
-                f'<tr data-risk-state="{state}"><td><strong>{_esc(label)}</strong> '
+                f'<tr data-risk-state="{state}"><td data-col="benchmark"><strong>{_esc(label)}</strong> '
                 f'<span class="code-tag">{_esc(code)}</span>{_esc(lock_note)}</td>'
                 f'<td colspan="5" class="sec-sub">{text}</td></tr>'
             )
@@ -175,28 +176,29 @@ def _render_cone_rows(
             if isinstance(cov80, (int, float)) and isinstance(cov90, (int, float))
             else "待核"
         )
-        overlay_info = ""
+        overlay_marker = ""
         overlay = item.get("live_overlay")
         if overlay:
-            overlay_info = (
-                f'<div class="sec-sub">基础模型 {_fmt_pct(item.get("base_forecast_ann_vol_pct"), signed=False)}；'
-                f'本次叠加波动率指数 {_fmt_pct(overlay["implied_vol_ann_pct"], signed=False)}，权重 30%。'
-                '叠加版本独立验证 0 期，成绩待核。</div>'
+            overlay_marker = '<sup>*</sup><div class="sec-sub">含隐含波动叠加<sup>*</sup></div>'
+            table_notes.append(
+                f'* {_esc(label)}（{_esc(code)}）：基础模型年化波动 {_fmt_pct(item.get("base_forecast_ann_vol_pct"), signed=False)}；'
+                f'本次叠加波动率指数 {_fmt_pct(overlay["implied_vol_ann_pct"], signed=False)}（权重 30%）。'
+                '叠加版本独立验证 0 期，成绩待核。'
             )
         rows.append(
             f'<tr{risk_attr}>'
-            f'<td><strong>{_esc(label)}</strong> <span class="code-tag">{_esc(code)}</span>'
+            f'<td data-col="benchmark"><strong>{_esc(label)}</strong> <span class="code-tag">{_esc(code)}</span>'
             f'<div class="sec-sub">截至 {_esc(item.get("as_of_date") or "待核")}{_esc(lock_note)}</div>{history}</td>'
-            f'<td class="num-cell">{_fmt_pct(item.get("forecast_ann_vol_pct"), signed=False, digits=1)}{overlay_info}</td>'
-            f'<td class="num-cell">{_fmt_pct(c.get("p10"))} ～ {_fmt_pct(c.get("p90"))}'
+            f'<td class="num-cell" data-col="ann-vol">{_fmt_pct(item.get("forecast_ann_vol_pct"), signed=False, digits=1)}{overlay_marker}</td>'
+            f'<td class="num-cell" data-col="cone-80">{_fmt_pct(c.get("p10"))} ～ {_fmt_pct(c.get("p90"))}'
             f'<div class="sec-sub">中位 {_fmt_pct(c.get("p50"))}</div></td>'
-            f'<td class="num-cell val-neg">{_fmt_pct(item.get("cvar_05_pct"))}</td>'
-            f'<td class="num-cell {skill_cls}"><strong>{skill_txt}</strong>'
+            f'<td class="num-cell val-neg" data-col="cvar-05">{_fmt_pct(item.get("cvar_05_pct"))}</td>'
+            f'<td class="num-cell {skill_cls}" data-col="skill"><strong>{skill_txt}</strong>'
             f'<div class="sec-sub">样本 {int(ev.get("samples") or 0)} 期</div></td>'
-            f'<td class="num-cell">{cov_txt}</td>'
+            f'<td class="num-cell" data-col="coverage">{cov_txt}</td>'
             "</tr>"
         )
-    return "".join(rows)
+    return "".join(rows), table_notes
 
 
 def _render_valuation_inputs(tracks: dict[str, Any]) -> str:
@@ -679,8 +681,8 @@ def render_realtime_eval_panel(
         all_pills = "".join(_render_sleeve_pill(k) for k, _ in ordered_rp_items)
         rp_body_html = f'<div class="rt-rp-grid">{all_pills}</div>'
 
-    rows_5d = _render_cone_rows(cones_5d, risk_status, "5d", gold_locked=gold_locked, gold_left_base_only=gold_left_base_only)
-    rows_20d = _render_cone_rows(cones_20d, risk_status, "20d", gold_locked=gold_locked, gold_left_base_only=gold_left_base_only)
+    rows_5d, notes_5d = _render_cone_rows(cones_5d, risk_status, "5d", gold_locked=gold_locked, gold_left_base_only=gold_left_base_only)
+    rows_20d, notes_20d = _render_cone_rows(cones_20d, risk_status, "20d", gold_locked=gold_locked, gold_left_base_only=gold_left_base_only)
 
     compact_cta_label = "查看公开预测记分卡 →" if is_reader else "查看完整 5 日 / 20 日评估明细 →"
     heading = (
@@ -696,19 +698,31 @@ def render_realtime_eval_panel(
         "</div>"
     )
 
+    table_colgroup = (
+        "<colgroup>"
+        '<col style="width:26%;">'
+        '<col style="width:14%;">'
+        '<col style="width:20%;">'
+        '<col style="width:13%;">'
+        '<col style="width:14%;">'
+        '<col style="width:13%;">'
+        "</colgroup>"
+    )
     table_head = (
         "<thead><tr>"
-        "<th>核心基准</th>"
-        '<th class="num-cell">预测年化波动</th>'
-        '<th class="num-cell">80% 收益区间（10%–90%）</th>'
-        '<th class="num-cell">5% 尾部预期亏损</th>'
-        '<th class="num-cell">基础模型误差改善</th>'
-        '<th class="num-cell">80% / 90% 实测覆盖</th>'
+        '<th data-col="benchmark">核心基准</th>'
+        '<th class="num-cell" data-col="ann-vol">预测年化波动</th>'
+        '<th class="num-cell" data-col="cone-80">80% 收益区间（10%–90%）</th>'
+        '<th class="num-cell" data-col="cvar-05">5% 尾部预期亏损</th>'
+        '<th class="num-cell" data-col="skill">基础模型误差改善</th>'
+        '<th class="num-cell" data-col="coverage">80% / 90% 实测覆盖</th>'
         "</tr></thead>"
     )
 
     rows_5d_body = rows_5d or '<tr><td colspan="6" class="sec-sub">本期暂缺 5 日风险区间。</td></tr>'
     rows_20d_body = rows_20d or '<tr><td colspan="6" class="sec-sub">20 日波段样本积累中，暂未生成覆盖统计。</td></tr>'
+    notes_5d_html = "".join(f'<p class="risk-table-note">{note}</p>' for note in notes_5d)
+    notes_20d_html = "".join(f'<p class="risk-table-note">{note}</p>' for note in notes_20d)
     tables_html = (
         '<div class="rt-cone-tabs" data-rt-cone-tabs="1">'
         '<div class="filter-row" role="tablist" style="margin-bottom:10px;">'
@@ -716,10 +730,12 @@ def render_realtime_eval_panel(
         '<button type="button" role="tab" aria-selected="false" class="filter-pill" data-rt-horizon="20d">20 个交易日波段风险锥</button>'
         "</div>"
         '<div class="table-wrap" role="tabpanel" data-rt-pane="5d">'
-        f'<table class="data-table">{table_head}<tbody>{rows_5d_body}</tbody></table>'
+        f'<table class="data-table" style="table-layout:fixed;min-width:680px;">{table_colgroup}{table_head}<tbody>{rows_5d_body}</tbody></table>'
+        f"{notes_5d_html}"
         "</div>"
         '<div class="table-wrap" role="tabpanel" data-rt-pane="20d" hidden>'
-        f'<table class="data-table">{table_head}<tbody>{rows_20d_body}</tbody></table>'
+        f'<table class="data-table" style="table-layout:fixed;min-width:680px;">{table_colgroup}{table_head}<tbody>{rows_20d_body}</tbody></table>'
+        f"{notes_20d_html}"
         "</div>"
         "</div>"
     )

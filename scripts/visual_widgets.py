@@ -42,10 +42,26 @@ TONE_PALETTE: dict[str, dict[str, str]] = {
 }
 
 STANCE_STYLE: dict[str, tuple[str, str, str]] = {
-    "base": ("#15803d", "#f0fdf4", "#bbf7d0"),
-    "lock": ("#1d4ed8", "#eff6ff", "#bfdbfe"),
-    "watch": ("#b45309", "#fffbeb", "#fde68a"),
-    "avoid": ("#dc2626", "#fef2f2", "#fecaca"),
+    "base": ("#166534", "#f0fdf4", "#bbf7d0"),
+    "lock": ("#1e3a8a", "#eff6ff", "#bfdbfe"),
+    "watch": ("#92400e", "#fffbeb", "#fde68a"),
+    "avoid": ("#991b1b", "#fef2f2", "#fecaca"),
+}
+
+_VISUAL_TEXT_DARKEN_MAP: dict[str, str] = {
+    "#009e73": "#007a59",
+    "#d55e00": "#b54900",
+    "#e67e22": "#b45309",
+    "#d97706": "#b45309",
+    "#ea580c": "#c2410c",
+    "#dc2626": "#b91c1c",
+    "#94a3b8": "#475569",
+    "#64748b": "#475569",
+    "#0d9488": "#0f766e",
+    "#0284c7": "#0369a1",
+    "#3b82f6": "#1d4ed8",
+    "#16a34a": "#15803d",
+    "#f59e0b": "#92400e",
 }
 
 
@@ -56,6 +72,12 @@ def _esc(val: Any) -> str:
 def _safe_color(val: Any, default: str = "#1d4ed8") -> str:
     s = str(val or "").strip()
     return s if HEX_COLOR_RE.fullmatch(s) else default
+
+
+def _text_color(val: Any, default: str = "#1e293b") -> str:
+    """Ensure SVG text colors meet WCAG AA (>= 4.5:1) in both light & dark filtered themes."""
+    c = _safe_color(val, default)
+    return _VISUAL_TEXT_DARKEN_MAP.get(c.lower(), c)
 
 
 def _char_width_u(ch: str) -> float:
@@ -380,7 +402,7 @@ def _render_waterfall(data: dict[str, Any]) -> str:
         lbl_g = _clip_text(lbl_g, (plot_l - 12.0) / 9.5)
         svg.append(
             f'<text x="{plot_l - 8:.1f}" y="{gy + 3.5:.1f}" text-anchor="end" '
-            f'font-size="9.5" fill="#64748b" font-family="sans-serif">{_esc(lbl_g)}</text>'
+            f'font-size="9.5" fill="#475569" font-family="sans-serif">{_esc(lbl_g)}</text>'
         )
 
     # Zero baseline
@@ -488,9 +510,10 @@ def _render_waterfall(data: dict[str, Any]) -> str:
                 val_y, val_fill = cy_cand, cf_cand
                 break
 
+        val_fill_aa = "#ffffff" if val_fill.lower() == "#ffffff" else _text_color(val_fill)
         svg.append(
             f'<text x="{val_x:.1f}" y="{val_y:.1f}" text-anchor="middle" font-size="10.5" '
-            f'font-weight="700" fill="{val_fill}" font-family="sans-serif">{_esc(v_txt)}</text>'
+            f'font-weight="700" fill="{val_fill_aa}" font-family="sans-serif">{_esc(v_txt)}</text>'
         )
 
         # X-axis label (up to 2 crisp wrapped lines + optional tag)
@@ -509,7 +532,7 @@ def _render_waterfall(data: dict[str, Any]) -> str:
             ty = plot_b + 16.0 + len(lbl_lines) * 13.5 + 3.0
             svg.append(
                 f'<text x="{cx:.1f}" y="{min(vb_h - 10.0, ty):.1f}" text-anchor="middle" font-size="9" '
-                f'fill="#64748b" font-family="sans-serif">{_esc(tag_clipped)}</text>'
+                f'fill="#475569" font-family="sans-serif">{_esc(tag_clipped)}</text>'
             )
 
         if kind != "compare":
@@ -529,7 +552,7 @@ def _render_waterfall(data: dict[str, Any]) -> str:
         )
         svg.append(
             f'<text x="{b_px + pill_w / 2.0:.1f}" y="{b_py + 10.8:.1f}" text-anchor="middle" '
-            f'font-size="9.2" font-weight="700" fill="{bcol}" font-family="sans-serif">{_esc(blbl)}</text>'
+            f'font-size="9.2" font-weight="700" fill="{_text_color(bcol)}" font-family="sans-serif">{_esc(blbl)}</text>'
         )
 
     return _wrap_chart_box(title, subtitle, "".join(svg), vb_h, takeaway=takeaway, note=note)
@@ -635,7 +658,7 @@ def _render_bar_compare(data: dict[str, Any]) -> str:
         v_lbl = _clip_text(v_base, val_max_u_with_tag if tag else val_max_u_no_tag)
         svg.append(
             f'<text x="{val_x:.1f}" y="{cy + 4:.1f}" text-anchor="start" font-size="10.5" '
-            f'font-weight="700" fill="{bcol}" font-family="sans-serif">{_esc(v_lbl)}</text>'
+            f'font-weight="700" fill="{_text_color(bcol)}" font-family="sans-serif">{_esc(v_lbl)}</text>'
         )
 
         if tag:
@@ -667,7 +690,7 @@ def _render_bar_compare(data: dict[str, Any]) -> str:
             tlbl_x = max(14.0 + tlbl_half, min(626.0 - tlbl_half, tx))
             svg.append(
                 f'<text x="{tlbl_x:.1f}" y="{vb_h - 5.0:.1f}" text-anchor="middle" font-size="9" '
-                f'font-weight="700" fill="{tcol}" font-family="sans-serif">{_esc(tlbl)}</text>'
+                f'font-weight="700" fill="{_text_color(tcol)}" font-family="sans-serif">{_esc(tlbl)}</text>'
             )
 
     return _wrap_chart_box(title, subtitle, "".join(svg), vb_h, takeaway=takeaway, note=note)
@@ -694,9 +717,9 @@ def _render_anchor_range(data: dict[str, Any]) -> str:
     svg: list[str] = [
         f'<rect x="0" y="0" width="640" height="{vb_h}" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>',
         # Column headers
-        f'<text x="16" y="19" font-size="9.5" font-weight="700" fill="#64748b" font-family="sans-serif">{_esc(col_left_label)}</text>',
-        f'<text x="{track_l + track_w / 2:.1f}" y="19" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b" font-family="sans-serif">绿带 = 左侧安全锚区 ｜ 圆点 = 最新现价位置</text>',
-        f'<text x="{right_x:.1f}" y="19" font-size="9.5" font-weight="700" fill="#64748b" font-family="sans-serif">偏离度与实操纪律</text>',
+        f'<text x="16" y="19" font-size="9.5" font-weight="700" fill="#475569" font-family="sans-serif">{_esc(col_left_label)}</text>',
+        f'<text x="{track_l + track_w / 2:.1f}" y="19" text-anchor="middle" font-size="9.5" font-weight="700" fill="#475569" font-family="sans-serif">绿带 = 左侧安全锚区 ｜ 圆点 = 最新现价位置</text>',
+        f'<text x="{right_x:.1f}" y="19" font-size="9.5" font-weight="700" fill="#475569" font-family="sans-serif">偏离度与实操纪律</text>',
         '<line x1="12" y1="25" x2="628" y2="25" stroke="#e2e8f0" stroke-width="1"/>',
     ]
 
@@ -719,7 +742,7 @@ def _render_anchor_range(data: dict[str, Any]) -> str:
             f'<text x="16" y="{ry + 20:.1f}" font-size="11" font-weight="700" fill="#0f172a" font-family="sans-serif">{_esc(name)}</text>'
         )
         svg.append(
-            f'<text x="16" y="{ry + 36:.1f}" font-size="9.2" fill="#64748b" font-family="sans-serif">{_esc(code)}</text>'
+            f'<text x="16" y="{ry + 36:.1f}" font-size="9.2" fill="#475569" font-family="sans-serif">{_esc(code)}</text>'
         )
         # Compact stance pill
         svg.append(
@@ -775,6 +798,7 @@ def _render_anchor_range(data: dict[str, Any]) -> str:
         # Current price pin + label ABOVE track, clipped and clamped inside [track_l, right_x - 8]
         above_anchor = cur > ahi
         pin_col = "#dc2626" if (stance == "avoid" or above_anchor) else "#0f766e"
+        pin_txt_col = _text_color(pin_col)
         svg.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5.5" fill="{pin_col}" stroke="#ffffff" stroke-width="1.8"/>')
         p_max_u = (right_x - 8.0 - track_l - 6.0) / (9.5 * 1.04)
         p_txt = _clip_text(f"现 {cur:g}{unit}", min(24.0, p_max_u))
@@ -782,7 +806,7 @@ def _render_anchor_range(data: dict[str, Any]) -> str:
         p_cx = max(track_l + p_half, min(right_x - 8.0 - p_half, cx))
         svg.append(
             f'<text x="{p_cx:.1f}" y="{cy - 11.5:.1f}" text-anchor="middle" font-size="9.5" '
-            f'font-weight="700" fill="{pin_col}" font-family="sans-serif">{_esc(p_txt)}</text>'
+            f'font-weight="700" fill="{pin_txt_col}" font-family="sans-serif">{_esc(p_txt)}</text>'
         )
 
         # Right column: gap & discipline hint
@@ -790,7 +814,7 @@ def _render_anchor_range(data: dict[str, Any]) -> str:
         hint = _clip_text(str(it.get("hint") or ""), (632.0 - right_x) / 9.2)
         svg.append(
             f'<text x="{right_x:.1f}" y="{ry + 21:.1f}" font-size="10.2" font-weight="700" '
-            f'fill="{pin_col}" font-family="sans-serif">{_esc(gap_lbl)}</text>'
+            f'fill="{pin_txt_col}" font-family="sans-serif">{_esc(gap_lbl)}</text>'
         )
         if hint:
             svg.append(
@@ -864,7 +888,7 @@ def _render_flow_chain(data: dict[str, Any]) -> str:
 
             svg.append(
                 f'<text x="{cx_l + 9:.1f}" y="{ry + 20:.1f}" font-size="9" font-weight="700" '
-                f'fill="{pal["bar"]}" font-family="sans-serif">{_esc(step_lbl)}</text>'
+                f'fill="{pal["text"]}" font-family="sans-serif">{_esc(step_lbl)}</text>'
             )
             svg.append(
                 f'<text x="{cx_l + 9:.1f}" y="{ry + 36:.1f}" font-size="10.8" font-weight="800" '
