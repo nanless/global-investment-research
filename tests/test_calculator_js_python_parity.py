@@ -28,7 +28,8 @@ def _run_node_json(script_body: str) -> object:
     if not NODE_BIN:
         raise unittest.SkipTest("node binary not available")
     proc = subprocess.run(
-        [NODE_BIN, "-e", script_body],
+        [NODE_BIN],
+        input=script_body,
         cwd=ROOT,
         capture_output=True,
         text=True,

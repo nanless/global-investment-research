@@ -313,7 +313,7 @@ console.log(JSON.stringify({
   fxd: c.fxDepositBreakeven({fx_rate_pct:4.20, rmb_rate_pct:1.65, spread_pct:0.40, years:1.0}),
 }));
 """
-            run = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True)
+            run = subprocess.run([node], input=js, capture_output=True, text=True, check=True)
             js_out = json.loads(run.stdout)
             self.assertAlmostEqual(js_out["peet"]["effective_after_tax_cagr_pct"], peet_backend["effective_after_tax_cagr_pct"], places=2)
             self.assertEqual(js_out["fac"]["a_never_breaks_even_under_1yr_cap"], True)
@@ -380,7 +380,7 @@ console.log(JSON.stringify({
                 + "renderNavTierBadge({nav_tier:'tier_3'})"
                 + "]));"
             )
-            run = subprocess.run([node, "-e", js_chk], capture_output=True, text=True, check=True)
+            run = subprocess.run([node], input=js_chk, capture_output=True, text=True, check=True)
             rendered = json.loads(run.stdout)
             self.assertIn("nav-tier-1", rendered[0])
             self.assertIn("nav-tier-2", rendered[1])

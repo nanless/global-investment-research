@@ -66,7 +66,7 @@ def _run_node_json(js_code: str) -> object:
     node = shutil.which("node")
     if not node:
         raise unittest.SkipTest("node not installed")
-    proc = subprocess.run([node, "-e", js_code], capture_output=True, text=True)
+    proc = subprocess.run([node], input=js_code, capture_output=True, text=True)
     if proc.returncode != 0:
         raise AssertionError(f"Node execution failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}")
     return json.loads(proc.stdout)
