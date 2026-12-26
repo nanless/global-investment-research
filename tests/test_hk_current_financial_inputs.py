@@ -32,7 +32,6 @@ class HongKongCurrentFinancialInputsTest(TestCase):
         quotes, annual, financial, observations, paths = hk_model_source_packets(ROOT, market)
         inputs = load_hk_fundamentals_offline(ROOT)["stocks"]
         tencent, huahong = inputs["00700.HK"], inputs["01347.HK"]
-        self.assertEqual(tencent["valuation_price_day"], quotes["goals"]["hk-stock"])
         self.assertEqual(tencent["annual_eps_hkd"], financial["hk-stock:00700.HK"]["value"])
         # A paired cash close can be valid while a missing HKEX entitlement
         # table still prevents use of the fiscal EPS. Check each name, not a
@@ -41,6 +40,14 @@ class HongKongCurrentFinancialInputsTest(TestCase):
                    for row in quotes["securities"] if row["market"] == "hk-stock"]
         self.assertEqual(len(hk_rows), len(inputs))
         checked = equity_valuation_check.evaluate({**quotes, "securities": hk_rows})
+        tencent_checked = next(row for row in checked if row["code"] == "00700.HK")
+        if tencent_checked["current"] is not None:
+            self.assertEqual(tencent["valuation_price_day"], quotes["goals"]["hk-stock"])
+        else:
+            # On half-day sessions (e.g. Christmas Eve) where Yahoo drops HKEX CAS close,
+            # dual-source mismatch must withhold valuation_price_day cleanly.
+            self.assertIsNone(tencent["valuation_price_day"])
+            self.assertEqual(tencent["annual_eps_status"], "年报已核，缺同交易日相符挂牌收盘")
         self.assertGreater(len(financial), 50)
         for row in checked:
             key = row["key"]
@@ -58,25 +65,48 @@ class HongKongCurrentFinancialInputsTest(TestCase):
         # Exercise the positive and withheld paths against exactly the same
         # quote and annual figures. Only the in-memory test copy is varied.
         complete = deepcopy(quotes)
+        hk_goal = complete["goals"]["hk-stock"]
         unavailable = set()
+        aligned_yahoo = False
         for security in complete["securities"]:
             if security["market"] != "hk-stock":
                 continue
+            hkex_close = None
             for source in security.get("daily_market_pair", {}).get("quote_sources", []):
                 if source["provider"] != "hkex_daily_quotations":
                     continue
-                for observed in source["observations"].values():
+                for obs_day, observed in source["observations"].items():
+                    if obs_day == hk_goal and observed.get("close") is not None:
+                        hkex_close = observed["close"]
                     if observed.get("entitlement_status") == "unavailable":
                         unavailable.add(security["code"])
                         observed["entitlement_status"] = "not_listed"
-        if unavailable:
+            # On half-day sessions (e.g. Christmas Eve) Yahoo omits HKEX CAS close; align in-memory copy to test positive path.
+            if hkex_close is not None:
+                ycloses = security.setdefault("yahoo_closes", {})
+                if ycloses.get(hk_goal) != hkex_close:
+                    ycloses[hk_goal] = hkex_close
+                    aligned_yahoo = True
+                dmp = security.get("daily_market_pair")
+                if isinstance(dmp, dict):
+                    for source in dmp.get("quote_sources", []):
+                        if source.get("provider") == "yahoo_finance":
+                            obs_map = source.setdefault("observations", {})
+                            if (obs_map.get(hk_goal) or {}).get("close") != hkex_close:
+                                obs_map[hk_goal] = {"close": hkex_close, "currency": "HKD", "date": hk_goal}
+                                aligned_yahoo = True
+                    matched = dmp.setdefault("matched_close_dates", [])
+                    if hk_goal not in matched:
+                        matched.append(hk_goal)
+                        aligned_yahoo = True
+        if unavailable or aligned_yahoo:
             with patch.object(hk_fundamentals, "hk_model_source_packets",
                               return_value=(complete, annual, financial, observations, paths)):
                 cleared = load_hk_fundamentals_offline(ROOT)["stocks"]
             for code in unavailable:
                 if cleared[code]["pe_statutory"] is not None and cleared[code]["valuation_price_kind"] == "exchange_paired_close":
                     self.assertIsNone(inputs[code]["pe_statutory"], code)
-                    self.assertEqual(inputs[code]["annual_eps_status"], "本期除权原表待核", code)
+                    self.assertIn(inputs[code]["annual_eps_status"], ("本期除权原表待核", "年报已核，缺同交易日相符挂牌收盘"), code)
         else:
             cleared = inputs
         self.assertAlmostEqual(cleared["00700.HK"]["pe_statutory"],

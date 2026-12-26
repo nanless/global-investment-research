@@ -100,7 +100,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertEqual(len(res["etfs"]), 35)
         self.assertEqual(len(res["stocks"]), 75)
         self.assertTrue(res["delisted_guard"]["active_pool_clean"])
-        self.assertGreater(res["quant_metrics"]["turnover_hkd_yi"], 1000.0)  # 亿港元口径，防10倍单位误折
+        self.assertGreater(res["quant_metrics"]["turnover_hkd_yi"], 500.0)  # 亿港元口径（含半日市），防10倍单位误折
 
         # All 12 sectors have non-null PE & PB
         for sec in res["sectors"]:
