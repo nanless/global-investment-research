@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-26_1130_r3",
+  "step": "hk-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T16:03:02+08:00",
+      "finished_at": "2026-12-26T16:03:02+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "hk_annual_evidence.py",
+        "refresh",
+        "--quote-date",
+        "2026-12-24"
+      ],
+      "output_sha256": "762ce9f9156892c8baf1b444668699b11e39652d4ff9e3561807a61b8a6b6d0b",
+      "summary": "{\"quote_date\": \"2026-12-24\", \"total\": 75, \"covered\": 65, \"positive\": 62, \"currency\": {\"USD\": 5, \"HKD\": 10, \"CNY\": 50}, \"gaps\": {\"hk-stock:01038.HK\": \"正式年报第53及相关附注仅给每股盈利，未明确摊薄数字或基本与摊薄相等。\", \"hk-stock:06823.HK\": \"香港电讯披露每股份合订单位盈余，证券含合订权益。\", \"hk-stock:00823.HK\": \"领展披露每基金单位盈亏，属于房地产投资信托。\", \"hk-stock:03308.HK\": \"年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。\", \"hk-stock:02475.HK\": \"年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。\", \"hk-stock:01347.HK\": \"已查到新年度披露，须重核原文盈利和股份类别\", \"hk-stock:02020.HK\": \"The read operation timed out\", \"hk-stock:01928.HK\": \"The read operation timed out\", \"hk-stock:06181.HK\": \"<urlopen error _ssl.c:1015: The handshake operation timed out>\", \"hk-stock:03606.HK\": \"The read operation timed out\"}}"
+    }
+  ]
+}

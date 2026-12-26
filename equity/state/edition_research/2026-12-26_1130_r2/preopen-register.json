@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-26_1130_r2",
+  "step": "preopen-register",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T15:38:44+08:00",
+      "finished_at": "2026-12-26T15:38:44+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_forward_trial.py",
+        "register",
+        "--eligible-only",
+        "--allow-legacy-v1-write"
+      ],
+      "output_sha256": "b72bb23d6ee6ad34b9f5d4dfc6b9aa5e023a984c469ad8dcc9edbe4d83c59c46",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_forward_trial.py\", line 706, in <module>\n  File \"./scripts/equity_forward_trial.py\", line 159, in build\n    raise ValueError(\"市场与个股行情起点未对齐\")\nValueError: 市场与个股行情起点未对齐"
+    }
+  ]
+}

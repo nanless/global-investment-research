@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-26_1130",
+  "step": "cross-market",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T15:00:04+08:00",
+      "finished_at": "2026-12-26T15:00:05+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "forecast_research.py",
+        "refresh-cross-market"
+      ],
+      "output_sha256": "68f15ff2e08719097fd68b9002d800f776a79a7488b53566c8df3e6acafad7f5",
+      "summary": "新登记 3 条，首发 18 项，含修订 21 项。"
+    }
+  ]
+}

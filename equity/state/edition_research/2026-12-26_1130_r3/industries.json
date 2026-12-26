@@ -1,0 +1,38 @@
+{
+  "edition_id": "2026-12-26_1130_r3",
+  "step": "industries",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T16:02:21+08:00",
+      "finished_at": "2026-12-26T16:02:22+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-12-11",
+        "--end",
+        "2026-12-25"
+      ],
+      "output_sha256": "e753d62e990df74d4abfd3950a7f39526945481e9931046a6bc976f85d712a25",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/a_share_industries.py\", line 404, in <module>\n  File \"./scripts/market_observations.py\", line 100, in _download\n    raise ValueError(f\"source unavailable: {url}: {error}\")\nValueError: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000985&startDate=20261127&endDate=20261225: HTTP Error 403: Forbidden"
+    },
+    {
+      "started_at": "2026-12-26T16:11:12+08:00",
+      "finished_at": "2026-12-26T16:11:12+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-12-11",
+        "--end",
+        "2026-12-25"
+      ],
+      "output_sha256": "af4904592d65ae33940d2de10d504944ede52dccb1e7fc6e31226fb206461aa5",
+      "summary": "已读取 11 个交易日，新增或有修订 0 日\n{\n    }\n  }\n}"
+    }
+  ]
+}

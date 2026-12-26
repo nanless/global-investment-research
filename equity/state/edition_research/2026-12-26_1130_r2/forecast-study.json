@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-26_1130_r2",
+  "step": "forecast-study",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T15:43:46+08:00",
+      "finished_at": "2026-12-26T15:43:46+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "forecast_research.py",
+        "refresh"
+      ],
+      "output_sha256": "659b54d1b3bcd2518e3104c04207be14519f1298f51ff80eaf555d6dd322721d",
+      "summary": "新登记 0 条，首发 18 项，含修订 21 项。"
+    }
+  ]
+}

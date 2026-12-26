@@ -8852,6 +8852,24 @@
         "date_precision": "window_tbd",
         "available_at": "2026-12-22T12:10:50.984844+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:cn_personal_pension_2026_deadline_20261231",
+        "title": "个人养老金2026年度1.2万元抵税截止与公募销售费整改收官",
+        "detail": "距年底仅剩5天，个人养老金年度1.2万元税前扣除额度将于12月31日清零（领取单独按3%计税），同期公募基金销售费用存量整改收官。",
+        "category": "fiscal_policy",
+        "status": "已排期",
+        "source_url": "https://szs.mof.gov.cn/zhengcefabu/202412/t20241213_3949608.htm",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-31",
+        "scheduled_time_cst": "以开户行实际受理时间为准",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-26T15:35:59.463424+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:in_cpi_wpi_nov_20261214": [
@@ -10944,6 +10962,387 @@
         "scheduled_time_cst": "上午招标",
         "date_precision": "window_tbd",
         "available_at": "2026-12-22T21:51:35.910891+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_pboc_q4_mpc_20261225": [
+      {
+        "event_id": "brief:cn_pboc_q4_mpc_20261225",
+        "title": "央行Q4例会重申适度宽松，首提宏观审慎防范债市非理性交易",
+        "detail": "12月25日央行货币政策委员会2026年第四季度例会强调加大逆周期调节，综合运用降准降息，并首次从宏观审慎角度防范债券市场非理性交易。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/2026122518032163180/index.html",
+        "markets": [
+          "a_share",
+          "rates_bonds_core",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "中国人民银行",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_mof_work_conf_20261225": [
+      {
+        "event_id": "brief:cn_mof_work_conf_20261225",
+        "title": "全国财政工作会议部署2027年十方面重点任务与化债路线图",
+        "detail": "全国财政工作会议明确2027年继续实施更加积极有效的财政政策，强化内需支持、民生保障与地方债务有序化解。",
+        "category": "fiscal_policy",
+        "status": "已公布",
+        "source_url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202612/t20261225_4007323.htm",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "财政部",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_miit_work_conf_20261226": [
+      {
+        "event_id": "brief:cn_miit_work_conf_20261226",
+        "title": "全国工信会议整治光伏锂电无序竞争，推进6G与超大规模智算中心",
+        "detail": "12月25至26日全国工业和信息化工作会议明确保持制造业合理比重、综合整治光伏与锂电等行业“内卷式”无序竞争，并加快6G研发与智算布局。",
+        "category": "fiscal_policy",
+        "status": "已公布",
+        "source_url": "https://finance.eastmoney.com/a/202612263964910331.html",
+        "markets": [
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-26",
+        "authority": "工信部",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_pboc_csrc_hkma_20261225": [
+      {
+        "event_id": "brief:cn_pboc_csrc_hkma_20261225",
+        "title": "潘功胜与吴清共商优化类“平准基金”作用，并会见余伟文深化两地协同",
+        "detail": "金融监管高层协同研究支持中央汇金发挥类“平准基金”稳市机制，同步深化内地与香港互联互通与离岸流动支持。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.csrc.gov.cn/csrc/c100028/c7679746/content.shtml",
+        "markets": [
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "人民银行 / 证监会",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_icbc_abc_capital_20261225": [
+      {
+        "event_id": "brief:cn_icbc_abc_capital_20261225",
+        "title": "工行与农行合计2,600亿元A股定增落地补充核心一级资本",
+        "detail": "工商银行1,000亿元定增（9.48元/股）实收验资落地，协同农行定增合计募资2,600亿元，大幅夯实国有大行资本充足率。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://wallstreetcn.com/livenews/3220638",
+        "markets": [
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "工商银行 / 农业银行",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:global_hormuz_gas_shock_20261225": [
+      {
+        "event_id": "brief:global_hormuz_gas_shock_20261225",
+        "title": "圣诞休市期霍尔木兹油轮遇袭起火，欧洲储气率降至54.8%",
+        "detail": "12月25日欧美期油休市期间霍尔木兹海峡以东发生油轮起火及液化天然气船遇袭事件，且欧洲圣诞前天然气库存已显著低于五年同期均值。",
+        "category": "geopolitics_energy",
+        "status": "已公布",
+        "source_url": "https://wallstreetcn.com/livenews/3221093",
+        "markets": [
+          "us_stock",
+          "gold",
+          "rates_bonds_core",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "国际航运与能源监测",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:asia_tsmc_japan_budget_20261225": [
+      {
+        "event_id": "brief:asia_tsmc_japan_budget_20261225",
+        "title": "日本敲定151.7万亿日元新财年预算且东京CPI升至3.1%，台积电先进制程拟提价",
+        "detail": "12月25日东京核心CPI创18个月新高3.1%叠创纪录FY2027预算；同期台积电2nm/3nm产能利用率达97%拟2027提价5%–10%带动台股大涨2.06%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://wallstreetcn.com/livenews/3220704",
+        "markets": [
+          "non_us_global_satellite",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "日本内阁 / 供应链监测",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_513300_halt_sge_fee_20261226": [
+      {
+        "event_id": "brief:cn_513300_halt_sge_fee_20261226",
+        "title": "华夏纳指513300公告周一早盘临停，上金所明确2027费率与白银延期调整",
+        "detail": "12月26日华夏基金公告513300（溢价+18.83%）将于12月28日09:30–10:30停牌一小时；上金所公布2027手续费减免及白银延期补偿费率安排。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.chinaamc.com/c/2026-12-26/1023082.shtml",
+        "markets": [
+          "a_share",
+          "us_stock",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-26",
+        "authority": "华夏基金 / 上金所",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_coin_christmas_hack_20261225": [
+      {
+        "event_id": "brief:us_coin_christmas_hack_20261225",
+        "title": "Coinbase（COIN）圣诞休市爆发约8,000万至8,600万美元企业资金漏洞",
+        "detail": "12月25日美股休市期间Coinbase遭存款逻辑漏洞攻击，尚未提交8-K，12/24常规收盘价101.72美元完全未计价。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sec.gov/edgar/browse/?CIK=0001679788",
+        "markets": [
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "链上安全监测",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_s6088_trump_sign_nvda_20261224": [
+      {
+        "event_id": "brief:us_s6088_trump_sign_nvda_20261224",
+        "title": "特朗普确认将签署S. 6088出口管制法案，中国商务部回应必坚决反制",
+        "detail": "美方确认不否决S. 6088法案，中国商务部12月25日强硬回应；同期标普下调英伟达长期信用评级至AA-（展望负面）。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.congress.gov/bill/119th-congress/senate-bill/6088",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-24",
+        "authority": "美国白宫 / 商务部 / 标普",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_core_pce_34_gdp_43_20261223": [
+      {
+        "event_id": "brief:us_core_pce_34_gdp_43_20261223",
+        "title": "美国Q3 GDP终值+4.3%、11月核心PCE同比升至3.4%锁定5.04%美债高墙",
+        "detail": "美国增长与核心通胀黏性超预期，抵消消费者信心骤降至92.2与新屋销售创四年新低的走弱信号。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.bea.gov/news/schedule",
+        "markets": [
+          "us_stock",
+          "gold",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-23",
+        "authority": "美国经济分析局",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_ndrc_reits_cb_warning_20261225": [
+      {
+        "event_id": "brief:cn_ndrc_reits_cb_warning_20261225",
+        "title": "发改委召开REITs推进会提振932047，广核转债127110周一迎最后转股日",
+        "detail": "发改委推动公募REITs高质量发展；转债端广核转债127110 12月28日为最后转股日，未转股将被按100.19元强赎。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sse.com.cn/disclosure/bond/announcement/",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-25",
+        "authority": "发改委 / 沪深交易所",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_nbs_industrial_profit_20261227": [
+      {
+        "event_id": "schedule:cn_nbs_industrial_profit_20261227",
+        "title": "中国1—11月规模以上工业企业利润发布",
+        "detail": "北京时间周日09:30国家统计局公布1—11月工企利润，检验中游制造业毛利修复力度。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.stats.gov.cn/sj/zxfb/",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-27",
+        "scheduled_time_cst": "09:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:jp_boj_summary_opinions_20261228": [
+      {
+        "event_id": "schedule:jp_boj_summary_opinions_20261228",
+        "title": "日本央行12月加息会议意见摘要公布",
+        "detail": "核验12月18日加息至1.50%后内部对AI溢出效应与2027年利率终点的讨论。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.boj.or.jp/en/mopo/mpmsche_minu/opinion_2026/index.htm",
+        "markets": [
+          "non_us_global_satellite",
+          "us_stock",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-28",
+        "scheduled_time_cst": "07:50",
+        "date_precision": "exact",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_513300_halt_reopen_20261228": [
+      {
+        "event_id": "schedule:cn_513300_halt_reopen_20261228",
+        "title": "华夏纳指513300开盘临停至10:30 · 欧美港圣诞后复市（英国补休）",
+        "detail": "513300高溢价临停一小时；港股与美股圣诞后首度复市计价霍尔木兹油轮遇袭与COIN漏洞，英国补休无伦敦金定盘。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.chinaamc.com/c/2026-12-26/1023082.shtml",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-28",
+        "scheduled_time_cst": "09:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_newyear_repo_golden_day_20261230": [
+      {
+        "event_id": "schedule:cn_newyear_repo_golden_day_20261230",
+        "title": "元旦跨节逆回购黄金操作日（买1天期计4天息）",
+        "detail": "12月29日周二买1天期仅计1天息须避坑；12月30日周三15:00前买1天期GC001/R-001享4天跨节息，1月4日可用。",
+        "category": "liquidity_treasury",
+        "status": "已排期",
+        "source_url": "https://www.sse.com.cn/market/bonddata/repo/",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-30",
+        "scheduled_time_cst": "14:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_fomc_dec_minutes_20261231": [
+      {
+        "event_id": "schedule:us_fomc_dec_minutes_20261231",
+        "title": "美联储12月加息FOMC会议纪要发布",
+        "detail": "揭示沃什领衔12比0加息25bp并将2027点阵抬至4.6%背后的内部通胀与缩表讨论。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+        "markets": [
+          "us_stock",
+          "gold",
+          "rates_bonds_core",
+          "hk_stock"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-31",
+        "scheduled_time_cst": "03:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_ism_mfg_dec_20270105": [
+      {
+        "event_id": "schedule:us_ism_mfg_dec_20270105",
+        "title": "美国12月ISM制造业PMI发布（非1月4日）",
+        "detail": "新年首份核心美国景气与支付价格分项数据。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-report-on-business/",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2027-01-05",
+        "scheduled_time_cst": "23:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:global_bcom_gsci_rebalance_end_20270115": [
+      {
+        "event_id": "schedule:global_bcom_gsci_rebalance_end_20270115",
+        "title": "两大全球大宗商品指数（BCOM / GSCI）年度权重再平衡窗口",
+        "detail": "2027年1月8日至1月15日为两大商品指数年度权重再平衡窗口，市场关注贵金属与能源被动资金调仓。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.spglobal.com/spdji/en/index-family/commodities/",
+        "markets": [
+          "gold",
+          "us_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2027-01-15",
+        "scheduled_time_cst": "21:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-26T14:59:46.316005+08:00",
         "provenance": "现行政策日历"
       }
     ]

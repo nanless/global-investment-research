@@ -1,0 +1,32 @@
+{
+  "edition_id": "2026-12-26_1130_r3",
+  "step": "markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T16:02:21+08:00",
+      "finished_at": "2026-12-26T16:02:21+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-26T16:02:21.546488+08:00"
+      ],
+      "output_sha256": "2f641728deeeae249b1ca52c94ba2708c8db3c44fd6e6086b153c214c9389ff8",
+      "summary": "a_share 000987: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000987&startDate=20250420&endDate=20261225: HTTP Error 403: Forbidden\na_share 000989: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000989&startDate=20250420&endDate=20261225: HTTP Error 403: Forbidden\na_share 000990: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000990&startDate=20250420&endDate=20261225: HTTP Error 403: Forbidden\na_share 000991: source unavailable: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000991&startDate=20250420&endDate=20261225: HTTP Error 403: Forbidden\nmarket observations: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000985&startDate=20250420"
+    },
+    {
+      "started_at": "2026-12-26T16:10:56+08:00",
+      "finished_at": "2026-12-26T16:11:12+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-26T16:10:56.775875+08:00"
+      ],
+      "output_sha256": "9afb768abde02ee68a021de1c2318f88f157b93ff2340cf4bf967e2629c5753e",
+      "summary": "observation-20261226T081056Z saved separately in ./equity/state/market_observations_history/observation-20261226T081056Z-08db8bbdb20393cc.json"
+    }
+  ]
+}

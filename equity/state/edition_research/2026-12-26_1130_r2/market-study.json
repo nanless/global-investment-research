@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-26_1130_r2",
+  "step": "market-study",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T15:43:41+08:00",
+      "finished_at": "2026-12-26T15:43:41+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "19edd486f142dbbb9509331a83192a4e6fe87e45328e2fde918dbce681a6e388",
+      "summary": "402 项逐行方向检验；冻结输入 9d24ad5357247feebb269ac503b5b447fda52e28a13d9906da7d03fa121c407c"
+    }
+  ]
+}

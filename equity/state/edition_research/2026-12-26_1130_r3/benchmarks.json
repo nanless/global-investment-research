@@ -1,0 +1,30 @@
+{
+  "edition_id": "2026-12-26_1130_r3",
+  "step": "benchmarks",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T16:02:21+08:00",
+      "finished_at": "2026-12-26T16:02:22+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "non_equity_benchmarks.py",
+        "capture"
+      ],
+      "output_sha256": "609fa53e9549de4582b10537498e22c005a213118ba20f18f223ce30a822729c",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/non_equity_benchmarks.py\", line 585, in <module>\n  File \"./scripts/non_equity_benchmarks.py\", line 540, in capture\n    raise ValueError(\"本次三个指数均未取到新回包\")\nValueError: 本次三个指数均未取到新回包"
+    },
+    {
+      "started_at": "2026-12-26T16:11:12+08:00",
+      "finished_at": "2026-12-26T16:11:13+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_benchmarks.py",
+        "capture"
+      ],
+      "output_sha256": "027b6ab4ec9c560412b0b90bf2f787428a7b9d12a752aea3c3be9b73b1c72918",
+      "summary": "2026-12-26T08:11:13.130362+00:00 [('932047', 923.22, '2026-12-25', 2), ('932006', 667.88, '2026-12-25', 2), ('000832', 412.09, '2026-12-25', 2)] []"
+    }
+  ]
+}

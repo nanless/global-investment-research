@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-26_1130_r3",
+  "step": "rates",
+  "attempts": [
+    {
+      "started_at": "2026-12-26T16:02:21+08:00",
+      "finished_at": "2026-12-26T16:02:33+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "0f097ebf930b83b2d0448775d52887de292d4018d75a888792e94f759d74811b",
+      "summary": "2026-12-26T08:02:33+00:00 可用行情 89 共 117 滚动检验 105 可登记 16 异常 [{'source': 'eurocurve', 'method': 'GET', 'received_at': '2026-12-14T09:27:46+00:00', 'refresh_issue': 'HTTPError', 'sha256': 'b1a3db6780281261f48a166d6c933d720a2cdcd2ce556b016e3f2145f219660b', 'url': 'https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.PY_2Y+PY_10Y?startPeriod=2025-01-01&endPeriod=2026-12-14&format=csvdata'}, {'source': 'ecb', 'method': 'GET', 'received_at': '2026-12-14T09:27:49+00:00', 'refresh_issue': 'HTTPError', 'sha256': '0b6093b5d610c98ea2e4bc818c427532f71e82560f2ca89e89c5efacc7a42267', 'url': 'https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP+JPY+HKD+CNY+KRW+CHF+CAD+AUD+INR.EUR.SP00.A?startPeriod=2025-01-01&endPeriod=2026-12-14&format=csvdata'}, {'source': 'hk_govbond', 'url': 'https://api.hkma.gov.hk/public/market-data-and-statistics/monthly-statistical-bulletin/gov-bond/inst"
+    }
+  ]
+}
