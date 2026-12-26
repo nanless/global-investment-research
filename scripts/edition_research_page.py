@@ -353,15 +353,26 @@ def render(root, state, assets):
     names = {"gold": "黄金", "a_share": "A 股", "hk_stock": "港股", "us_stock": "美股"}
     _md_link_re = re.compile(r"\[([^\]]+)\]\((https://[^)\s]+)\)")
     _md_code_re = re.compile(r"`([^`\n]+)`")
+    _md_bold_re = re.compile(r"\*\*([^*\n]+)\*\*")
+
+    def _esc_bold(text_seg: str) -> str:
+        parts: list[str] = []
+        cursor = 0
+        for bm in _md_bold_re.finditer(text_seg):
+            parts.append(escape(text_seg[cursor:bm.start()]))
+            parts.append(f"<strong>{escape(bm.group(1))}</strong>")
+            cursor = bm.end()
+        parts.append(escape(text_seg[cursor:]))
+        return "".join(parts)
 
     def _esc_inline(chunk: str) -> str:
         parts: list[str] = []
         cursor = 0
         for cm in _md_code_re.finditer(chunk):
-            parts.append(escape(chunk[cursor:cm.start()]))
+            parts.append(_esc_bold(chunk[cursor:cm.start()]))
             parts.append(f"<code>{escape(cm.group(1))}</code>")
             cursor = cm.end()
-        parts.append(escape(chunk[cursor:]))
+        parts.append(_esc_bold(chunk[cursor:]))
         return "".join(parts)
 
     def _esc_with_md_links(raw_txt: str) -> str:
